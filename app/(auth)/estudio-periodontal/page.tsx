@@ -710,7 +710,12 @@ function EstudioPeriodontalContent() {
         </div>
 
         <div className="flex justify-between pt-4 border-t border-gray-200 dark:border-gray-700">
-          <Button variant="outline" onClick={() => router.push('/menu-navegacion')}>
+          <Button
+            variant="outline"
+            onClick={() =>
+              router.push(`/menu-navegacion${pacienteId ? `?id=${pacienteId}` : ''}`)
+            }
+          >
             <ChevronLeft className="w-4 h-4 mr-2" />
             Volver al Menú
           </Button>
