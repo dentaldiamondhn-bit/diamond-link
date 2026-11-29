@@ -206,7 +206,7 @@ export default function ConsentimientoPreview() {
     }
   };
 
-  const processTemplateContent = (content: string, patient: Patient, fechaConsentimiento?: string) => {
+  const processTemplateContent = (content: string, patient: Patient, fechaConsentimiento?: string, fotografiasAutorizado: boolean = true) => {
     if (!content || !patient) return content;
 
     const formatConsentDate = (dateStr: string) => {
@@ -218,7 +218,7 @@ export default function ConsentimientoPreview() {
       ? formatConsentDate(fechaConsentimiento) || new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })
       : new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
     
-    return content
+    let processed = content
       .replace(/\{\{PATIENT_NAME\}\}/g, `<span class='font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block'>${patient.nombre_completo || '_________________________'}</span>`)
       .replace(/\{\{PATIENT_ID\}\}/g, `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${patient.numero_identidad || '_____________________'}</span>`)
       .replace(/\{\{PATIENT_ADDRESS\}\}/g, `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${patient.direccion || '__________________________________________'}</span>`)
@@ -228,6 +228,16 @@ export default function ConsentimientoPreview() {
       .replace(/\{\{REP_NUMERO_IDENTIDAD\}\}/g, `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${patient.rep_numero_identidad || '_________________________'}</span>`)
       .replace(/\{\{CLINIC_NAME\}\}/g, `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">Clínica Dental Diamond HN</span>`)
       .replace(/\n/g, '<br>');
+
+    const FOTOGRAFIAS_BULLET = '• Autorizo a la clínica antes dicha a la toma de fotografías publicación con fines demostrativos y educativos para posteriormente publicar en redes sociales.';
+    if (!fotografiasAutorizado && processed.includes(FOTOGRAFIAS_BULLET)) {
+      processed = processed.replace(
+        FOTOGRAFIAS_BULLET,
+        `<span style="text-decoration: line-through; color: #9ca3af;">${FOTOGRAFIAS_BULLET}</span>`
+      );
+    }
+
+    return processed;
   };
 
   const createPrintableContent = (consentimiento: any, patient: Patient) => {
@@ -425,7 +435,7 @@ export default function ConsentimientoPreview() {
           <div 
             className="space-y-6 text-base leading-relaxed"
             dangerouslySetInnerHTML={{ 
-              __html: processTemplateContent(consentimiento.contenido, patient, consentimiento.fecha_consentimiento) || 
+              __html: processTemplateContent(consentimiento.contenido, patient, consentimiento.fecha_consentimiento, consentimiento.fotografias_redes_sociales_autorizado ?? true) || 
                 '<p>El contenido del consentimiento no está disponible.</p>' 
             }}
           />

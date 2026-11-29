@@ -31,6 +31,7 @@ export default function ConsentimientoDocument() {
   const [selectedTemplate, setSelectedTemplate] = useState('general');
   const [consentimientoContent, setConsentimientoContent] = useState('');
   const [consentCreationDate, setConsentCreationDate] = useState<string | null>(null);
+  const [fotografiasToggle, setFotografiasToggle] = useState(false);
   
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -42,6 +43,7 @@ export default function ConsentimientoDocument() {
   // Handler for template selection
   const handleTemplateSelect = (templateId: string) => {
     setSelectedTemplate(templateId);
+    setFotografiasToggle(false);
     const template = getConsentTemplate(templateId);
     if (template) {
       setConsentimientoContent(template.content);
@@ -126,6 +128,8 @@ export default function ConsentimientoDocument() {
           if (consentimiento.fecha_consentimiento) {
             setConsentCreationDate(consentimiento.fecha_consentimiento);
           }
+          // Restore the photo-authorization toggle state (default: authorized = not toggled)
+          setFotografiasToggle(!(consentimiento.fotografias_redes_sociales_autorizado ?? true));
           
           // Check if consentimiento is signed - if so, redirect to preview
           if (consentimiento.estado === 'firmado') {
@@ -230,7 +234,8 @@ export default function ConsentimientoDocument() {
         descripcion: selectedTemplateData?.description || 'Consentimiento informado para tratamientos odontológicos',
         contenido: consentimientoContent,
         fecha_consentimiento: currentDate,
-        estado: 'firmado' as const
+        estado: 'firmado' as const,
+        fotografias_redes_sociales_autorizado: !fotografiasToggle
       };
 
       const savedConsentimiento = await consentimientoService.createConsentimiento(consentimientoData);
@@ -394,69 +399,96 @@ export default function ConsentimientoDocument() {
             
             <div className="space-y-6 text-base leading-relaxed">
               {/* Dynamic Consent Content */}
-              <div 
-                className="text-justify"
-                dangerouslySetInnerHTML={{
-                  __html: (() => {
-                    let content = consentimientoContent;
-                    
-                    // Replace patient info with styled spans
-                    content = content.replace(
-                      /\{\{PATIENT_NAME\}\}/g, 
-                      `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${patient?.nombre_completo || '_________________________'}</span>`
-                    );
-                    
-                    content = content.replace(
-                      /\{\{PATIENT_ID\}\}/g, 
-                      `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${patient?.numero_identidad || '_____________________'}</span>`
-                    );
-                    
-                    content = content.replace(
-                      /\{\{PATIENT_ADDRESS\}\}/g, 
-                      `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${patient?.direccion || '__________________________________________'}</span>`
-                    );
-                    
-                    content = content.replace(
-                      /\{\{DOCTOR_NAME\}\}/g, 
-                      `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${patient?.doctor || '_________________________'}</span>`
-                    );
-                    
-                    // Replace pediatric consent placeholders
-                    const formatConsentDate = (dateStr: string) => {
-                      const [y, m, d] = dateStr.split('-').map(Number);
-                      if (!y || !m || !d) return null;
-                      return new Date(y, m - 1, d).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
-                    };
-                    const currentDateDisplay = consentCreationDate
-                      ? formatConsentDate(consentCreationDate) || new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })
-                      : new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
-                    content = content.replace(
-                      /\{\{CURRENT_DATE\}\}/g, 
-                      `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">San Pedro Sula, ${currentDateDisplay}</span>`
-                    );
-                    
-                    content = content.replace(
-                      /\{\{REPRESENTANTE_LEGAL\}\}/g, 
-                      `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${patient?.representante_legal || '_________________________________________'}</span>`
-                    );
+              <div className="text-justify">
+                {(() => {
+                  let content = consentimientoContent;
+                  
+                  // Replace patient info with styled spans
+                  content = content.replace(
+                    /\{\{PATIENT_NAME\}\}/g, 
+                    `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${patient?.nombre_completo || '_________________________'}</span>`
+                  );
+                  
+                  content = content.replace(
+                    /\{\{PATIENT_ID\}\}/g, 
+                    `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${patient?.numero_identidad || '_____________________'}</span>`
+                  );
+                  
+                  content = content.replace(
+                    /\{\{PATIENT_ADDRESS\}\}/g, 
+                    `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${patient?.direccion || '__________________________________________'}</span>`
+                  );
+                  
+                  content = content.replace(
+                    /\{\{DOCTOR_NAME\}\}/g, 
+                    `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${patient?.doctor || '_________________________'}</span>`
+                  );
+                  
+                  // Replace pediatric consent placeholders
+                  const formatConsentDate = (dateStr: string) => {
+                    const [y, m, d] = dateStr.split('-').map(Number);
+                    if (!y || !m || !d) return null;
+                    return new Date(y, m - 1, d).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
+                  };
+                  const currentDateDisplay = consentCreationDate
+                    ? formatConsentDate(consentCreationDate) || new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })
+                    : new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
+                  content = content.replace(
+                    /\{\{CURRENT_DATE\}\}/g, 
+                    `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">San Pedro Sula, ${currentDateDisplay}</span>`
+                  );
+                  
+                  content = content.replace(
+                    /\{\{REPRESENTANTE_LEGAL\}\}/g, 
+                    `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${patient?.representante_legal || '_________________________________________'}</span>`
+                  );
 
-                    content = content.replace(
-                      /\{\{REP_NUMERO_IDENTIDAD\}\}/g, 
-                      `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${patient?.rep_numero_identidad || '_________________________'}</span>`
-                    );
+                  content = content.replace(
+                    /\{\{REP_NUMERO_IDENTIDAD\}\}/g, 
+                    `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${patient?.rep_numero_identidad || '_________________________'}</span>`
+                  );
 
-                    content = content.replace(
-                      /\{\{CLINIC_NAME\}\}/g, 
-                      `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">Clínica Dental Diamond HN</span>`
-                    );
-                    
-                    // Convert newlines to <br> tags for proper formatting
-                    content = content.replace(/\n/g, '<br>');
-                    
-                    return content;
-                  })()
-                }}
-              />
+                  content = content.replace(
+                    /\{\{CLINIC_NAME\}\}/g, 
+                    `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">Clínica Dental Diamond HN</span>`
+                  );
+                  
+                  // Convert newlines to <br> tags for proper formatting
+                  content = content.replace(/\n/g, '<br>');
+
+                  // Extract the photo-authorization bullet so an interactive toggle
+                  // can be rendered beside it with strikethrough + gray styling.
+                  const FOTOGRAFIAS_BULLET = '• Autorizo a la clínica antes dicha a la toma de fotografías publicación con fines demostrativos y educativos para posteriormente publicar en redes sociales.';
+                  const FOTOGRAFIAS_MARKER = '[[CONSENTIMIENTO_FOTOGRAFIAS_BULLET]]';
+                  content = content.replace(FOTOGRAFIAS_BULLET, FOTOGRAFIAS_MARKER);
+                  const [fotografiasBefore, fotografiasAfter] = content.split(FOTOGRAFIAS_MARKER);
+
+                  return (
+                    <>
+                      {fotografiasBefore && <div dangerouslySetInnerHTML={{ __html: fotografiasBefore }} />}
+                      <div className="flex items-center gap-3 mb-4">
+                        <span
+                          className={`inline-flex items-center ${fotografiasToggle ? 'line-through text-gray-400' : 'text-gray-900 dark:text-white'}`}
+                        >
+                          {FOTOGRAFIAS_BULLET}
+                        </span>
+                        <label className="flex items-center gap-1.5 cursor-pointer select-none text-sm">
+                          <input
+                            type="checkbox"
+                            checked={fotografiasToggle}
+                            onChange={(e) => setFotografiasToggle(e.target.checked)}
+                            className="w-4 h-4 rounded text-teal-600 focus:ring-teal-500 border-gray-300"
+                          />
+                          <span className={`text-gray-600 dark:text-gray-400 ${fotografiasToggle ? 'line-through' : ''}`}>
+                            Tachar autorización de fotografías
+                          </span>
+                        </label>
+                      </div>
+                      {fotografiasAfter && <div dangerouslySetInnerHTML={{ __html: fotografiasAfter }} />}
+                    </>
+                  );
+                })()}
+              </div>
             </div>
 
             {/* Date and Signatures */}

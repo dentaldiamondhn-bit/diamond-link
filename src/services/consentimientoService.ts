@@ -12,6 +12,7 @@ export interface Consentimiento {
   firma_doctor_url?: string;
   estado: 'activo' | 'firmado' | 'cancelado';
   is_historical?: boolean;
+  fotografias_redes_sociales_autorizado?: boolean;
   creado_en?: string;
   actualizado_en?: string;
 }
