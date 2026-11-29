@@ -17,6 +17,7 @@ import {
   AnalysisModal,
   CalibrationModal,
   ClassificationModal,
+  ClearChartModal,
   GeneralHealthEditorModal,
   GeneralHealthFormModal,
   HistoriaTab,
@@ -48,6 +49,7 @@ function EstudioPeriodontalContent() {
   const [readOnly, setReadOnly] = useState(false);
   const [datosCollapsed, setDatosCollapsed] = useState(false);
   const [openModal, setOpenModal] = useState<ClinicalModalKey | null>(null);
+  const [clearModalOpen, setClearModalOpen] = useState(false);
   const [loadedStudy, setLoadedStudy] = useState<{ id: string; version: number | null } | null>(null);
   const importInputRef = React.useRef<HTMLInputElement>(null);
 
@@ -316,13 +318,11 @@ function EstudioPeriodontalContent() {
   };
 
   const handleClearAll = () => {
-    if (
-      !confirm(
-        '¿Limpiar todo el chart periodontal? Se borrarán todos los valores de sondaje, margen gingival, sangrado, placa, movilidad, implantes y furcaciones. Esta acción se puede deshacer.',
-      )
-    ) {
-      return;
-    }
+    setClearModalOpen(true);
+  };
+
+  const handleClearAllConfirm = () => {
+    setClearModalOpen(false);
     clearAll();
   };
 
@@ -731,6 +731,7 @@ function EstudioPeriodontalContent() {
       </>
       )}
 
+      <ClearChartModal open={clearModalOpen} onOpenChange={setClearModalOpen} onConfirm={handleClearAllConfirm} />
       <SummaryModal open={openModal === 'summary'} onOpenChange={open => !open && setOpenModal(null)} />
       <AnalysisModal open={openModal === 'analysis'} onOpenChange={open => !open && setOpenModal(null)} />
       <ClassificationModal

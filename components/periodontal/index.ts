@@ -25,6 +25,7 @@ export { IntervalModal } from './modals/IntervalModal';
 export { MicrobiologyModal } from './modals/MicrobiologyModal';
 export { ProfileModal } from './modals/ProfileModal';
 export { QrModal } from './modals/QrModal';
+export { ClearChartModal } from './modals/ClearChartModal';
 export { SummaryModal } from './modals/SummaryModal';
 export { Periodontal3DModal } from './Periodontal3DModal';
 
