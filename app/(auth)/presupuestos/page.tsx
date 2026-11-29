@@ -921,9 +921,27 @@ function PresupuestosPageContent() {
       pdf.setFontSize(10);
       pdf.setFont('helvetica', 'normal');
       pdf.setTextColor(120);
-      pdf.text('Notas:', margin, y);
+      pdf.text('Conteo por Estado:', margin, y);
       y += 7;
       y = drawConteoBadges(pdf, conteoEntries, margin, y, pageWidth - margin, ensureSpace);
+    }
+
+    // Notas
+    if (quote.notes) {
+      ensureSpace(20);
+      y += 4;
+      pdf.setFontSize(10);
+      pdf.setFont('helvetica', 'normal');
+      pdf.setTextColor(120);
+      pdf.text('Notas:', margin, y);
+      y += 7;
+      pdf.setFontSize(11);
+      pdf.setFont('helvetica', 'normal');
+      pdf.setTextColor(20);
+      const notesLines = pdf.splitTextToSize(quote.notes, pageWidth - margin * 2);
+      ensureSpace(notesLines.length * 5 + 8);
+      pdf.text(notesLines, margin, y);
+      y += notesLines.length * 5 + 8;
     }
 
     // Footer
@@ -1002,36 +1020,19 @@ function PresupuestosPageContent() {
       const file = new File([pdfBlob], filename, { type: 'application/pdf' });
       const nav = navigator as any;
 
-      // Mobile: share the PDF file directly to WhatsApp via the Web Share API
+      // Share the PDF file attached to WhatsApp via Web Share API
+      // Note: this opens the system share sheet where you pick WhatsApp —
+      // on web, attaching a file to WhatsApp is only possible via navigator.share.
       if (nav.share && nav.canShare && nav.canShare({ files: [file] })) {
         try {
           await nav.share({ files: [file], title: 'Presupuesto - Clinica Dental Diamond', text: message });
-          return;
         } catch (shareError: any) {
           if (shareError?.name === 'AbortError') return;
-          // Fall through to wa.me fallback if share failed for another reason
+          console.error('Error al compartir:', shareError);
+          alert('No se pudo compartir el presupuesto.');
         }
-      }
-
-      // Fallback: download the PDF so the user can attach it manually, and open WhatsApp with the summary
-      const url = URL.createObjectURL(pdfBlob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-
-      const phone = currentPatient?.telefono;
-      const countryCode = currentPatient?.codigopais;
-      if (phone) {
-        const waNumber = countryCode && countryCode !== '+504'
-          ? `${countryCode.replace('+', '')}${phone}`
-          : `504${phone}`;
-        window.open(`https://wa.me/${waNumber}?text=${encodeURIComponent(message)}`, '_blank');
       } else {
-        alert('No se encontro el numero de telefono del paciente. El PDF se descargo para que pueda compartirlo manualmente.');
+        alert('No se puede compartir directamente desde este dispositivo.');
       }
     } catch (error) {
       console.error('Error sharing quote:', error);
