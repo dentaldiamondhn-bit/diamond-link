@@ -480,7 +480,7 @@ export default function ConsentimientoDocument() {
                             className="w-4 h-4 rounded text-teal-600 focus:ring-teal-500 border-gray-300"
                           />
                           <span className={`text-gray-600 dark:text-gray-400 ${fotografiasToggle ? 'line-through' : ''}`}>
-                            Tachar autorización de fotografías
+                            No autorizo
                           </span>
                         </label>
                       </div>
