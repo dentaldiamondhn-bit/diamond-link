@@ -296,12 +296,12 @@ export const useChartStore = create<ChartState>()(
     clearAll: () => {
       pushSnapshot(get, set);
       set((state) => {
-        // Preserve tooth presence (present/missing) so teeth stay chartable;
-        // only the clinical parameters are cleared.
+        // Clear all clinical parameters and mark every tooth as present so the
+        // canvas is fully chartable after clearing (missing teeth stay usable).
         const toothPresence = ALL_TEETH.reduce((acc, tooth) => {
-          acc[`tooth_${tooth}`] = state.chartData[`tooth_${tooth}`];
+          acc[`tooth_${tooth}`] = '1';
           return acc;
-        }, {} as Record<string, string | undefined>);
+        }, {} as Record<string, string>);
         state.chartData = {
           ...CHART_TEMPLATE,
           ...toothPresence,
