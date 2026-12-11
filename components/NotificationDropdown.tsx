@@ -52,7 +52,7 @@ function NotificationDropdownBase() {
       {/* Bell Button */}
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="relative p-2 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"
+        className="relative p-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/5 rounded-lg transition-colors"
       >
         <i className="fas fa-bell text-lg"></i>
         {unreadCount > 0 && (
@@ -75,10 +75,10 @@ function NotificationDropdownBase() {
           />
           
           {/* Dropdown Panel */}
-          <div className="absolute right-0 mt-2 w-80 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 z-20">
+          <div className="absolute right-0 mt-2 w-80 bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 shadow-2xl rounded-lg z-50">
             {/* Header */}
-            <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
-              <h3 className="font-semibold text-gray-900 dark:text-white">Notificaciones</h3>
+            <div className="flex items-center justify-between p-4 border-b border-slate-200 dark:border-white/10">
+              <h3 className="font-semibold text-slate-900 dark:text-slate-100">Notificaciones</h3>
               <div className="flex items-center space-x-2">
                 <button
                   onClick={() => {
@@ -118,8 +118,8 @@ function NotificationDropdownBase() {
                 notifications.map((notification) => (
                   <div
                     key={notification.id}
-                    className={`p-4 border-b border-gray-100 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700 cursor-pointer transition-colors ${
-                      !notification.read ? 'bg-blue-50 dark:bg-blue-900/20' : ''
+                    className={`p-4 border-b border-slate-200/50 dark:border-white/5 hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer transition-colors ${
+                      !notification.read ? 'bg-teal-500/10' : ''
                     }`}
                     onClick={() => handleNotificationClick(notification)}
                   >
@@ -134,15 +134,15 @@ function NotificationDropdownBase() {
                         <div className="flex items-start justify-between">
                           <div className="flex-1">
                             <p className={`text-sm font-medium ${
-                              !notification.read ? 'text-gray-900 dark:text-white' : 'text-gray-600 dark:text-gray-300'
+                              !notification.read ? 'text-slate-900' : 'text-slate-600 dark:text-slate-400'
                             }`}>
                               {notification.title}
                             </p>
-                            <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
+                            <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
                               {notification.message}
                             </p>
                             {notification.metadata?.userName && (
-                              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                                 Por: {notification.metadata.userName}
                               </p>
                             )}
@@ -166,7 +166,7 @@ function NotificationDropdownBase() {
                         </div>
                         
                         {/* Time */}
-                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-2">
                           {formatTimeAgo(notification.timestamp)}
                         </p>
                       </div>
@@ -178,7 +178,7 @@ function NotificationDropdownBase() {
 
             {/* Footer */}
             {notifications.length > 0 && (
-              <div className="p-3 border-t border-gray-200 dark:border-gray-700 text-center">
+              <div className="p-3 border-t border-slate-200 dark:border-white/10 text-center">
                 <button
                   onClick={() => {
                     // Navigate to full notifications page

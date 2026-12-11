@@ -8,7 +8,6 @@ import { useRouter } from 'next/navigation';
 import {
   Users,
   Activity,
-  Sparkles,
   CalendarClock,
   DollarSign,
   TrendingUp,
@@ -22,10 +21,11 @@ import {
   User,
   LayoutGrid,
   FilePlus2,
+  Bell,
 } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { PatientService } from '../../../services/patientService';
 import { CompletedTreatmentService } from '../../../services/completedTreatmentService';
-import { SimpleTimezoneFix } from '../../../services/simpleTimezoneFix';
 import { UserAvatar } from '../../../components/ui/UserComponents';
 import { useRoleBasedAccess } from '../../../hooks/useRoleBasedAccess';
 import PatientsTableModal from '../../../components/PatientsTableModal';
@@ -33,10 +33,6 @@ import { formatClock12 } from '@/calendario/timezone';
 import { formatPhoneDisplay, createWhatsAppUrl } from '@/utils/phoneUtils';
 import AnimatedWhatsApp from '@/components/AnimatedWhatsApp';
 
-// Safe locale formatters: some mobile browsers (Android WebView / in-app
-// browsers) ship reduced ICU data and throw `RangeError: Incorrect locale
-// information provided` for region-specific locales like `es-HN`. Fall back
-// to `en-US` so the dashboard never crashes on render.
 const safeLocaleDate = (date: Date, options?: Intl.DateTimeFormatOptions) => {
   try {
     return date.toLocaleDateString('es-HN', options);
@@ -61,35 +57,81 @@ const safeLocaleNumber = (amount: number) => {
   }
 };
 
-// Currency formatting utility for HNL
 const formatHNL = (amount: number) => {
   return `L ${safeLocaleNumber(amount)}`;
 };
 
-// Event dates are stored as '<YYYY-MM-DD>' strings. Parsing them with
-// `new Date(dateStr)` treats them as UTC midnight, which renders the PREVIOUS
-// day in UTC-negative timezones (clinic is America/Tegucigalpa, UTC-6). Build
-// the Date from local components instead so the displayed day is exact.
-const formatEventDate = (dateStr?: string | null): string => {
+const formatEventDateShort = (dateStr?: string | null): string => {
   if (!dateStr) return '';
   const parts = dateStr.split('-');
   if (parts.length === 3) {
     const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-    return safeLocaleDate(d, { day: 'numeric', month: 'long', year: 'numeric' });
+    try {
+      return d.toLocaleDateString('es-HN', { weekday: 'short', day: 'numeric', month: 'short' });
+    } catch {
+      return d.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short' });
+    }
   }
-  try {
-    return safeLocaleDate(new Date(dateStr), {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    });
-  } catch {
-    return dateStr;
-  }
+  return dateStr;
 };
 
-// WhatsApp deep link to the patient's chat (wa.me/<country><digits>), guarded
-// against double-prefixing when the stored number already carries its code.
+// Long es-HN date strings for the WhatsApp reminder, mirroring EventDetailDrawer
+// so the reminder text is deterministic on every ICU (C24).
+const WEEKDAYS_LONG = [
+  'domingo',
+  'lunes',
+  'martes',
+  'miércoles',
+  'jueves',
+  'viernes',
+  'sábado',
+];
+const MONTHS_LONG = [
+  'enero',
+  'febrero',
+  'marzo',
+  'abril',
+  'mayo',
+  'junio',
+  'julio',
+  'agosto',
+  'septiembre',
+  'octubre',
+  'noviembre',
+  'diciembre',
+];
+
+/** `2026-10-20` → `martes, 20 de octubre de 2026` (falls back to the raw key). */
+const longDateEsHN = (dateKey: string): string => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((dateKey || '').trim());
+  if (!m) return dateKey || '';
+  const y = Number(m[1]);
+  const mo = Number(m[2]) - 1;
+  const d = Number(m[3]);
+  const weekday = new Date(Date.UTC(y, mo, d)).getUTCDay();
+  return `${WEEKDAYS_LONG[weekday]}, ${d} de ${MONTHS_LONG[mo]} de ${y}`;
+};
+
+/** Builds the WhatsApp reminder deep link reused from the calendar event preview. */
+const buildReminderLink = (event: {
+  phone?: string | null;
+  phone_country?: string | null;
+  date?: string | null;
+  start_time?: string | null;
+  end_time?: string | null;
+}): string => {
+  const digits = (event.phone || '').replace(/\D/g, '');
+  if (!digits) return '#';
+  const country = event.phone_country || '504';
+  const waNumber = digits.startsWith(country) ? digits : `${country}${digits}`;
+  const longDate = longDateEsHN(event.date || '');
+  const timeSpan = `${formatClock12(event.start_time)} – ${formatClock12(
+    event.end_time || event.start_time
+  )}`;
+  const message = `Buen dia se le recuerda su cita:\nDia: ${longDate}\nHora: ${timeSpan}\nAgradecemos su puntualidad.\nFavor confirmar su asistencia y de no poder asistir a su cita programada favor informar lo antes posible para poder reprogramar.\n*En caso de no confirmar asistencia se reasignara su cupo a otro paciente.*`;
+  return createWhatsAppUrl(waNumber, message);
+};
+
 const whatsAppLink = (phone?: string, country?: string): string => {
   const digits = (phone || '').replace(/\D/g, '');
   if (!digits) return '#';
@@ -97,66 +139,52 @@ const whatsAppLink = (phone?: string, country?: string): string => {
   return createWhatsAppUrl(digits.startsWith(code) ? digits : `${code}${digits}`);
 };
 
-const ROLE_LABELS: Record<string, string> = {
-  admin: 'Administrador',
-  doctor: 'Doctor',
-  staff: 'Personal',
-  'tech-support': 'Soporte Técnico',
-  tech_support: 'Soporte Técnico',
-};
+type AccentKey = 'teal' | 'slate';
 
-type AccentKey = 'blue' | 'purple' | 'teal' | 'green' | 'red' | 'orange' | 'indigo' | 'yellow' | 'cyan' | 'gray';
-
-const ACCENTS: Record<AccentKey, { icon: string; wash: string }> = {
-  blue: { icon: 'bg-blue-100 text-blue-600 dark:bg-blue-900/40 dark:text-blue-400', wash: 'bg-blue-500' },
-  purple: { icon: 'bg-purple-100 text-purple-600 dark:bg-purple-900/40 dark:text-purple-400', wash: 'bg-purple-500' },
-  teal: { icon: 'bg-teal-100 text-teal-600 dark:bg-teal-900/40 dark:text-teal-400', wash: 'bg-teal-500' },
-  green: { icon: 'bg-green-100 text-green-600 dark:bg-green-900/40 dark:text-green-400', wash: 'bg-green-500' },
-  red: { icon: 'bg-red-100 text-red-600 dark:bg-red-900/40 dark:text-red-400', wash: 'bg-red-500' },
-  orange: { icon: 'bg-orange-100 text-orange-600 dark:bg-orange-900/40 dark:text-orange-400', wash: 'bg-orange-500' },
-  indigo: { icon: 'bg-indigo-100 text-indigo-600 dark:bg-indigo-900/40 dark:text-indigo-400', wash: 'bg-indigo-500' },
-  yellow: { icon: 'bg-yellow-100 text-yellow-600 dark:bg-yellow-900/40 dark:text-yellow-400', wash: 'bg-yellow-500' },
-  cyan: { icon: 'bg-cyan-100 text-cyan-600 dark:bg-cyan-900/40 dark:text-cyan-400', wash: 'bg-cyan-500' },
-  gray: { icon: 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300', wash: 'bg-gray-500' },
+const ACCENTS: Record<AccentKey, { icon: string }> = {
+  teal: { icon: 'text-teal-600 dark:text-teal-400' },
+  slate: { icon: 'text-slate-600 dark:text-slate-400' },
 };
 
 interface StatTileProps {
   icon: React.ReactNode;
   title: string;
   value: React.ReactNode;
-  subtitle?: React.ReactNode;
-  accent: AccentKey;
+  change?: React.ReactNode;
   loading?: boolean;
   onClick?: () => void;
 }
 
-function StatTile({ icon, title, value, subtitle, accent, loading, onClick }: StatTileProps) {
-  const a = ACCENTS[accent];
+function StatTile({ icon, title, value, change, loading, onClick }: StatTileProps) {
   const Wrapper = onClick ? 'button' : 'div';
   return (
     <Wrapper
       onClick={onClick}
-      className={`group relative overflow-hidden rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-5 shadow-sm transition-all duration-200 ${
+      className={cn(
+        'group relative overflow-hidden rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-slate-900/50 backdrop-blur-sm p-4',
         onClick
-          ? 'cursor-pointer text-left hover:-translate-y-1 hover:border-teal-300 hover:shadow-lg dark:hover:border-teal-600'
-          : 'hover:shadow-md'
-      }`}
+          ? 'cursor-pointer text-left hover:border-teal-500/40 hover:bg-slate-100 dark:bg-slate-800/80 transition-[border,background] duration-150'
+          : '',
+      )}
     >
-      <div className={`pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full opacity-10 blur-2xl ${a.wash}`} />
-      <div className="relative flex items-center gap-4">
-        <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${a.icon}`}>{icon}</div>
+      <div className="relative flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <div className="text-2xl font-extrabold tracking-tight text-gray-900 dark:text-white">
-            {loading ? <span className="text-gray-300 dark:text-gray-600">...</span> : value}
+          <div className="text-sm font-medium text-slate-600 dark:text-slate-300 line-clamp-2">{title}</div>
+          <div className="mt-1 text-2xl font-medium text-slate-900 dark:text-slate-100 tabular-nums">
+            {loading ? <span className="text-slate-600">...</span> : value}
           </div>
-          <div className="truncate text-sm font-semibold text-gray-700 dark:text-gray-200">{title}</div>
-          {subtitle && <div className="truncate text-xs text-gray-400 dark:text-gray-500">{subtitle}</div>}
+          {change && <div className="mt-0.5 text-xs text-slate-600 dark:text-slate-400 tabular-nums">{change}</div>}
         </div>
-        {onClick && (
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gray-50 text-gray-400 opacity-0 transition-opacity duration-200 group-hover:opacity-100 dark:bg-gray-700 dark:text-gray-500">
-            <ArrowUpRight size={14} />
-          </span>
-        )}
+        <div className="flex items-start gap-1 mt-0.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200 dark:border-slate-200 dark:border-slate-700/60 bg-slate-100 dark:bg-slate-100 dark:bg-slate-800/50 text-slate-400">
+            {icon}
+          </div>
+          {onClick && (
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-400 opacity-0 transition-opacity duration-150 group-hover:opacity-100">
+              <ArrowUpRight size={14} />
+            </span>
+          )}
+        </div>
       </div>
     </Wrapper>
   );
@@ -164,12 +192,11 @@ function StatTile({ icon, title, value, subtitle, accent, loading, onClick }: St
 
 export default function DashboardPage() {
   const { user } = useUser();
-  const { userRole, permissions, hasPermission } = useRoleBasedAccess();
+  const { userRole } = useRoleBasedAccess();
   const router = useRouter();
   const [patientCount, setPatientCount] = useState<number>(0);
   const [treatmentCount, setTreatmentCount] = useState<number>(0);
   const [individualTreatmentCount, setIndividualTreatmentCount] = useState<number>(0);
-  const [doctorRevenue, setDoctorRevenue] = useState<number>(0);
   const [todayIncome, setTodayIncome] = useState<number>(0);
   const [averageRevenue, setAverageRevenue] = useState<number>(0);
   const [patientStats, setPatientStats] = useState<any>({ newPatients: 0, returningPatients: 0 });
@@ -178,18 +205,15 @@ export default function DashboardPage() {
   const [prospectOrtoCount, setProspectOrtoCount] = useState<number>(0);
   const [eventParticipants, setEventParticipants] = useState<Record<string, any[]>>({});
   const [loading, setLoading] = useState<boolean>(true);
-  
-  // Patients modal state
+
   const [showPatientsModal, setShowPatientsModal] = useState<boolean>(false);
   const [doctorPatients, setDoctorPatients] = useState<any[]>([]);
   const [patientsModalLoading, setPatientsModalLoading] = useState<boolean>(false);
 
-  // Prospecto para Orto modal state
   const [showProspectModal, setShowProspectModal] = useState<boolean>(false);
   const [prospectPatients, setProspectPatients] = useState<any[]>([]);
   const [prospectModalLoading, setProspectModalLoading] = useState<boolean>(false);
 
-  // Patients modal functions
   const openPatientsModal = async () => {
     try {
       const doctorName = user?.fullName || '';
@@ -198,9 +222,8 @@ export default function DashboardPage() {
         return;
       }
 
-      // Fetch doctor's patients first
       const patients = await PatientService.getPatientsByDoctor(doctorName);
-      
+
       if (!patients || patients.length === 0) {
         console.warn('❌ No patients found for doctor');
         return;
@@ -208,8 +231,7 @@ export default function DashboardPage() {
 
       setShowPatientsModal(true);
       setPatientsModalLoading(true);
-      
-      // Batch-fetch treatment data for ALL patients in one query
+
       const { supabase } = await import('@/lib/supabase');
       const patientIds = patients.map((p: any) => p.paciente_id || p.id).filter(Boolean);
 
@@ -269,9 +291,6 @@ export default function DashboardPage() {
     setProspectPatients([]);
   };
 
-  // Re-fetch the Próximos Eventos list + participants. Standalone so both the
-  // initial load and the realtime feed (below) can trigger it without re-running
-  // the whole dashboard stats pipeline.
   const refreshUpcomingEvents = useCallback(async () => {
     if (!user?.id) return;
     try {
@@ -305,20 +324,15 @@ export default function DashboardPage() {
       try {
         setLoading(true);
         const doctorName = user?.fullName || '';
-        
-        // Fetch role-specific data
-        
-        // Fetch upcoming events for logged-in user
+
         await refreshUpcomingEvents();
-        
+
         if (userRole === 'doctor') {
-          // Fetch doctor's patients and stats
           const doctorPatients = await PatientService.getPatientsByDoctor(doctorName);
           const doctorPatientStats = await PatientService.getDoctorPatientStats(doctorName);
           setPatientCount(doctorPatients.length);
           setPatientStats(doctorPatientStats);
 
-          // Fetch prospect orto count (active odontograms marked as ortho prospects)
           const { OdontogramPilotService } = await import('../../../services/odontogramPilotService');
           const prospectCount = await OdontogramPilotService.getProspectOrtoCount();
           setProspectOrtoCount(prospectCount);
@@ -326,37 +340,29 @@ export default function DashboardPage() {
           const completedCount = await CompletedTreatmentService.getCompletedTreatmentsCountByDoctor(doctorName);
           setTreatmentCount(completedCount);
 
-          // Fetch individual treatments count for current month
           const individualCount = await CompletedTreatmentService.getIndividualTreatmentsCountByDoctor(doctorName);
           setIndividualTreatmentCount(individualCount);
 
-          // Fetch doctor's revenue and average
-          const revenue = await CompletedTreatmentService.getDoctorRevenue(doctorName);
           const avgRevenue = await CompletedTreatmentService.getDoctorAverageRevenue(doctorName);
-          setDoctorRevenue(revenue);
           setAverageRevenue(avgRevenue);
 
-          // Fetch follow-up count
           const followUpRes = await fetch('/api/patient-follow-up?type=all');
           const followUpJson = await followUpRes.json();
           setFollowUpCount(followUpJson.data?.length || 0);
 
         } else if (userRole === 'admin') {
-          // Fetch all patients for admin
           const allPatients = await PatientService.getPatients();
           setPatientCount(allPatients.length);
 
-          // Fetch prospect orto count (active odontograms marked as ortho prospects)
           const { OdontogramPilotService } = await import('../../../services/odontogramPilotService');
           const prospectCount = await OdontogramPilotService.getProspectOrtoCount();
           setProspectOrtoCount(prospectCount);
 
-          // Fetch treatments count for current month
           const now = new Date();
           const firstOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
           const firstOfNextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
           const { supabase } = await import('../../../lib/supabase');
-          
+
           const { data: monthlyCompleted } = await supabase
             .from('tratamientos_completados')
             .select(`
@@ -369,8 +375,7 @@ export default function DashboardPage() {
             .gte('fecha_cita', firstOfMonth.toISOString().split('T')[0])
             .lt('fecha_cita', firstOfNextMonth.toISOString().split('T')[0]);
           setTreatmentCount(monthlyCompleted?.length || 0);
-          
-          // Fetch individual treatments count for current month
+
           const { data: monthlyItems } = await supabase
             .from('vista_tratamientos_realizados_detalles')
             .select('id')
@@ -378,12 +383,10 @@ export default function DashboardPage() {
             .lt('creado_en', firstOfNextMonth.toISOString());
           setIndividualTreatmentCount(monthlyItems?.length || 0);
 
-          // Fetch follow-up count
           const followUpRes = await fetch('/api/patient-follow-up?type=all');
           const followUpJson = await followUpRes.json();
           setFollowUpCount(followUpJson.data?.length || 0);
 
-          // Today's cash actually received (excludes saldo_positivo credit-usage)
           const today = new Date();
           const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
           const tomorrowStart = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
@@ -395,11 +398,9 @@ export default function DashboardPage() {
           setTodayIncome(receivedToday);
 
         } else {
-          // For staff and others, fetch all patients
           const patients = await PatientService.getPatients();
           setPatientCount(patients.length);
 
-          // Fetch prospect orto count (active odontograms marked as ortho prospects)
           const { OdontogramPilotService } = await import('../../../services/odontogramPilotService');
           const prospectCount = await OdontogramPilotService.getProspectOrtoCount();
           setProspectOrtoCount(prospectCount);
@@ -408,7 +409,6 @@ export default function DashboardPage() {
         console.error('Error fetching dashboard data:', error);
         setPatientCount(0);
         setTreatmentCount(0);
-        setDoctorRevenue(0);
         setAverageRevenue(0);
         setTodayIncome(0);
         setPatientStats({ newPatients: 0, returningPatients: 0 });
@@ -421,10 +421,6 @@ export default function DashboardPage() {
     fetchDashboardData();
   }, [user?.fullName, userRole, user?.id, refreshUpcomingEvents]);
 
-  // Realtime Próximos Eventos — same Clerk-gated SSE feed as the calendario
-  // (/api/events/realtime). Frames arrive only for the caller's own rows
-  // (owned + invited). A 1.5s debounce collapses bursts into a single refetch;
-  // EventSource is re-opened with capped exponential backoff on error.
   useEffect(() => {
     if (!user?.id) return;
 
@@ -451,7 +447,6 @@ export default function DashboardPage() {
         if (!ev.data) return;
         try {
           const payload = JSON.parse(ev.data);
-          // `{ connected: true }` is the subscribe handshake, not a change.
           if (payload?.connected) return;
           scheduleRefresh();
         } catch {
@@ -475,8 +470,6 @@ export default function DashboardPage() {
     };
   }, [user?.id, refreshUpcomingEvents]);
 
-  const firstName = user?.firstName || user?.fullName?.split(' ')[0] || 'Usuario';
-  const roleLabel = ROLE_LABELS[userRole] || userRole;
   const todayLabel = safeLocaleDate(new Date(), {
     weekday: 'long',
     year: 'numeric',
@@ -486,208 +479,169 @@ export default function DashboardPage() {
 
   return (
     <>
-      {/* Contenido Principal */}
       <div className="py-10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {/* Sección de Bienvenida */}
-          <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-teal-600 via-teal-500 to-cyan-500 dark:from-teal-800 dark:via-teal-700 dark:to-cyan-700 p-6 sm:p-8 shadow-lg mb-6">
-            <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-white/10 blur-2xl" />
-            <div className="pointer-events-none absolute -bottom-20 -left-10 h-48 w-48 rounded-full bg-white/10 blur-2xl" />
-            <div className="relative flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="text-sm font-medium text-teal-100 capitalize" suppressHydrationWarning>{todayLabel}</p>
-                <h2 className="mt-1 text-2xl font-bold text-white sm:text-3xl" suppressHydrationWarning>
-                  ¡Bienvenido de nuevo, {firstName}!
-                </h2>
-                <p className="mt-2 text-teal-50">
-                  Esto es lo que está pasando con tu cuenta hoy.
-                </p>
-              </div>
-              <div className="flex items-center gap-3 self-start rounded-xl bg-white/10 px-4 py-3 backdrop-blur-sm sm:self-auto">
-                <UserAvatar
-                  user={{
-                    id: user?.id || '',
-                    first_name: user?.firstName,
-                    last_name: user?.lastName,
-                    profileImageUrl: user?.imageUrl,
-                  }}
-                  size="lg"
-                />
-                <div>
-                  <div className="text-sm font-semibold text-white">{user?.fullName || 'Usuario'}</div>
-                  <div className="text-xs text-teal-100 capitalize">{roleLabel}</div>
-                </div>
-              </div>
+          {/* Welcome header */}
+          <div className="flex items-center justify-between gap-4 sm:flex-row sm:items-center">
+            <div className="flex flex-col gap-1">
+              <p className="text-xs font-medium text-slate-600 dark:text-slate-400 uppercase tracking-tight">{todayLabel}</p>
+              <p className="text-sm text-slate-400">Resumen de pacientes, tratamientos y citas de hoy.</p>
+            </div>
+            <div className="flex items-center gap-2 sm:flex-row sm:items-center">
+              <Link
+                href="/patient-form"
+                className="inline-flex items-center gap-2 rounded-full border border-teal-500/40 bg-teal-500/10 px-3 py-1.5 text-xs font-medium text-teal-400 hover:bg-teal-500/20 transition-[background,border] duration-150"
+              >
+                Nuevo paciente
+              </Link>
             </div>
           </div>
 
-          {/* Estadísticas - Role Specific */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 sm:gap-5 mb-6">
+          {/* Statistics */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5 gap-3 mt-6 mb-8">
             {userRole === 'doctor' ? (
               <>
-                {/* Doctor-specific stats */}
                 <StatTile
                   icon={<Users size={20} />}
-                  title="Mis Pacientes"
+                  title="Mis pacientes"
                   value={patientCount}
-                  subtitle={`${patientStats.newPatients} nuevos · ${patientStats.returningPatients} recurrentes`}
-                  accent="blue"
+                  change={`${patientStats.newPatients} nuevos · ${patientStats.returningPatients} recurrentes`}
                   loading={loading}
                   onClick={openPatientsModal}
                 />
                 <StatTile
                   icon={<Activity size={20} />}
-                  title="Tratamientos Completados"
+                  title="Tratamientos completados"
                   value={treatmentCount}
-                  subtitle={averageRevenue > 0 ? `Promedio: ${formatHNL(averageRevenue)}` : 'Sin datos'}
-                  accent="purple"
-                  loading={loading}
-                />
-                <StatTile
-                  icon={<Sparkles size={20} />}
-                  title="Tratamientos Individuales"
-                  value={individualTreatmentCount}
-                  subtitle="Este mes"
-                  accent="teal"
+                  change={averageRevenue > 0 ? `Promedio: ${formatHNL(averageRevenue)}` : 'Sin datos'}
                   loading={loading}
                 />
                 <StatTile
                   icon={<CalendarClock size={20} />}
-                  title="Seguimiento Pacientes"
+                  title="Tratamientos individuales"
+                  value={individualTreatmentCount}
+                  change="Este mes"
+                  loading={loading}
+                />
+                <StatTile
+                  icon={<CalendarClock size={20} />}
+                  title="Seguimiento pacientes"
                   value={followUpCount}
-                  subtitle="Pacientes con más de 5 meses sin tratamiento"
-                  accent="green"
+                  change="Más de 5 meses sin tratamiento"
                   loading={loading}
                   onClick={() => router.push('/patient-follow-up')}
                 />
                 <StatTile
-                  icon={<Sparkles size={20} />}
-                  title="Prospecto para Orto"
+                  icon={<Users size={20} />}
+                  title="Prospectos ortodoncia"
                   value={prospectOrtoCount}
-                  subtitle="Pacientes marcados en odontograma"
-                  accent="indigo"
+                  change="Marcados en odontograma"
                   loading={loading}
                   onClick={openProspectOrtoModal}
                 />
               </>
             ) : userRole === 'admin' ? (
               <>
-                {/* Admin-specific stats */}
                 <StatTile
                   icon={<Users size={20} />}
-                  title="Total de Pacientes"
+                  title="Total de pacientes"
                   value={patientCount}
-                  subtitle="Todos los roles"
-                  accent="red"
+                  change="Todos los roles"
                   loading={loading}
                 />
                 <StatTile
                   icon={<Activity size={20} />}
-                  title="Tratamientos Totales"
+                  title="Tratamientos totales"
                   value={treatmentCount}
-                  subtitle="Todos los tratamientos"
-                  accent="orange"
+                  change="Todos los tratamientos"
                   loading={loading}
                 />
                 <StatTile
                   icon={<DollarSign size={20} />}
-                  title="Ingresos Hoy"
+                  title="Ingresos hoy"
                   value={formatHNL(todayIncome)}
-                  subtitle="Efectivo recibido hoy"
-                  accent="teal"
+                  change="Efectivo recibido hoy"
                   loading={loading}
                 />
                 <StatTile
                   icon={<TrendingUp size={20} />}
-                  title="Tasa de Actividad"
+                  title="Tasa de actividad"
                   value="87%"
-                  subtitle="Usuarios activos"
-                  accent="indigo"
-                  loading={loading}
-                />
-                <StatTile
-                  icon={<Sparkles size={20} />}
-                  title="Tratamientos Individuales"
-                  value={individualTreatmentCount}
-                  subtitle="Este mes"
-                  accent="cyan"
+                  change="vs mes pasado"
                   loading={loading}
                 />
                 <StatTile
                   icon={<CalendarClock size={20} />}
-                  title="Seguimiento Pacientes"
+                  title="Tratamientos individuales"
+                  value={individualTreatmentCount}
+                  change="Este mes"
+                  loading={loading}
+                />
+                <StatTile
+                  icon={<CalendarClock size={20} />}
+                  title="Seguimiento pacientes"
                   value={followUpCount}
-                  subtitle="Pacientes con más de 5 meses sin tratamiento"
-                  accent="green"
+                  change="Más de 5 meses sin tratamiento"
                   loading={loading}
                   onClick={() => router.push('/patient-follow-up')}
                 />
                 <StatTile
-                  icon={<Sparkles size={20} />}
-                  title="Prospecto para Orto"
+                  icon={<Users size={20} />}
+                  title="Prospectos ortodoncia"
                   value={prospectOrtoCount}
-                  subtitle="Pacientes marcados en odontograma"
-                  accent="indigo"
+                  change="Marcados en odontograma"
                   loading={loading}
                   onClick={openProspectOrtoModal}
                 />
               </>
             ) : userRole === 'staff' ? (
               <>
-                {/* Staff-specific stats */}
                 <StatTile
                   icon={<ListChecks size={20} />}
-                  title="Tareas Pendientes"
+                  title="Tareas pendientes"
                   value="5"
-                  subtitle="Por completar"
-                  accent="gray"
+                  change="Por completar"
                   loading={loading}
                 />
                 <StatTile
                   icon={<MessageSquare size={20} />}
-                  title="Mensajes Hoy"
+                  title="Mensajes hoy"
                   value="3"
-                  subtitle="Sin responder"
-                  accent="yellow"
+                  change="Sin responder"
                   loading={loading}
                 />
                 <StatTile
                   icon={<FileText size={20} />}
                   title="Documentos"
                   value="8"
-                  subtitle="Por procesar"
-                  accent="cyan"
+                  change="Por procesar"
                   loading={loading}
                 />
                 <StatTile
-                  icon={<Sparkles size={20} />}
-                  title="Prospecto para Orto"
+                  icon={<Users size={20} />}
+                  title="Prospectos ortodoncia"
                   value={prospectOrtoCount}
-                  subtitle="Pacientes marcados en odontograma"
-                  accent="indigo"
+                  change="Marcados en odontograma"
                   loading={loading}
                   onClick={openProspectOrtoModal}
                 />
               </>
             ) : (
               <>
-                {/* Default/Fallback stats */}
                 <div className="sm:col-span-2 lg:col-span-3 xl:col-span-4">
                   <StatTile
                     icon={<Users size={20} />}
-                    title="Total de Pacientes"
+                    title="Total de pacientes"
                     value={patientCount}
-                    subtitle="En el sistema"
-                    accent="blue"
+                    change="En el sistema"
                     loading={loading}
                   />
                 </div>
                 <StatTile
-                  icon={<Sparkles size={20} />}
-                  title="Prospecto para Orto"
+                  icon={<Users size={20} />}
+                  title="Prospectos ortodoncia"
                   value={prospectOrtoCount}
-                  subtitle="Pacientes marcados en odontograma"
-                  accent="indigo"
+                  change="Marcados en odontograma"
                   loading={loading}
                   onClick={openProspectOrtoModal}
                 />
@@ -695,203 +649,180 @@ export default function DashboardPage() {
             )}
           </div>
 
-          {/* Próximos Eventos Section */}
-          <div className="overflow-hidden rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-sm">
-            <div className="flex items-center justify-between gap-3 border-b border-gray-100 dark:border-gray-700 px-5 py-4 sm:px-6">
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-teal-100 text-teal-600 dark:bg-teal-900/40 dark:text-teal-400">
-                  <CalendarDays size={18} />
+          {/* Próximos Eventos */}
+          <div className="overflow-hidden rounded-12 border border-slate-800/50 bg-white dark:bg-slate-900/60 shadow-sm">
+            <div className="flex items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800/40 px-4 py-3 sm:px-6">
+              <div className="flex items-center gap-2">
+                <div className="flex h-8 w-8 items-center justify-center rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-100 dark:bg-slate-800/50 text-slate-400">
+                  <CalendarDays size={16} />
                 </div>
-                <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
-                  Próximos Eventos
-                </h3>
+                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-200">Próximos eventos</h3>
               </div>
               <Link
                 href="/calendario"
-                className="inline-flex items-center gap-1 text-sm font-medium text-teal-600 hover:text-teal-700 dark:text-teal-400 dark:hover:text-teal-300"
+                className="inline-flex items-center gap-1 text-xs font-medium text-teal-500 dark:text-teal-400 hover:text-teal-400"
               >
-                Ver Calendario
-                <ArrowUpRight size={14} />
+                Ver calendario
+                <ArrowUpRight size={12} />
               </Link>
             </div>
 
-            <div className="p-5 sm:p-6">
+            <div className="p-4 sm:p-6">
               {loading ? (
                 <div className="flex items-center justify-center py-8">
-                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-teal-600"></div>
-                  <span className="ml-2 text-gray-600 dark:text-gray-400">Cargando eventos...</span>
+                  <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-teal-500"></div>
+                  <span className="ml-2 text-sm text-slate-600 dark:text-slate-400">Cargando eventos...</span>
                 </div>
               ) : upcomingEvents.length === 0 ? (
                 <div className="text-center py-8">
-                  <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-gray-100 text-gray-400 dark:bg-gray-700 dark:text-gray-500">
-                    <CalendarDays size={24} />
+                  <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400">
+                    <CalendarDays size={20} />
                   </div>
-                  <h4 className="text-lg font-medium text-gray-900 dark:text-white mb-2">
-                    No hay eventos próximos
-                  </h4>
-                  <p className="text-gray-600 dark:text-gray-400 mb-4">
-                    No tienes eventos programados para hoy o mañana.
-                  </p>
+                  <h4 className="text-lg font-medium text-slate-900 dark:text-slate-200 mb-2">No hay eventos próximos</h4>
+                  <p className="text-sm text-slate-600 dark:text-slate-400 mb-4">No tienes citas programadas para hoy o mañana.</p>
                   <Link
                     href="/calendario"
-                    className="inline-flex items-center gap-2 px-4 py-2 bg-teal-600 text-white rounded-md hover:bg-teal-700 transition-colors duration-200"
+                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-6 border border-teal-500/40 bg-teal-500/10 text-teal-400 text-sm font-medium hover:bg-teal-500/20 transition-[background,border] duration-150"
                   >
-                    <CalendarDays size={16} />
-                  Crear Evento
-                </Link>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {upcomingEvents.map((event) => (
-                  <div
-                    key={event.id}
-                    className="rounded-xl border border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-700/40 p-4 transition-colors duration-200 hover:bg-gray-100 dark:hover:bg-gray-600/60"
-                  >
-                    {/* Status Badge and Participants Row */}
-                    <div className="flex items-start justify-between gap-4">
-                      {/* Left column: badge + title + date + patient + location + description */}
-                      <div className="min-w-0 flex-1">
-                        {/* Status Badge */}
-                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">
-                          {event.status === 'confirmed' ? 'Confirmado' :
-                           event.status === 'pending' ? 'Pendiente' :
-                           event.status}
-                        </span>
-
-                        {/* Event Title */}
-                        <div className="mt-2 font-semibold text-gray-900 dark:text-gray-100 mb-2">
-                          {event.title}
-                        </div>
-
-                        {/* Date Row */}
-                        <div className="flex items-center text-sm text-gray-600 dark:text-gray-400 mb-2">
-                          <CalendarDays size={14} className="mr-2 text-gray-400 dark:text-gray-500" />
-                          {event.date ? formatEventDate(event.date) : SimpleTimezoneFix.formatDisplayDate(event.start_date)}
-                          {event.start_time && ` - ${formatClock12(event.start_time)}`}
-                          {event.end_time && ` - ${formatClock12(event.end_time)}`}
-                        </div>
-
-                        {/* Patient Row */}
-                        {(event.patient_name || event.patient?.nombre_completo) && (
-                          <div className="flex items-center text-sm text-gray-600 dark:text-gray-400 mb-2">
-                            <User size={14} className="mr-2 text-gray-400 dark:text-gray-500" />
-                            {event.patient_name || event.patient?.nombre_completo}
+                    <CalendarDays size={14} />
+                    Crear evento
+                  </Link>
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-200 dark:divide-slate-800/40">
+                  {upcomingEvents.map((event) => (
+                    <div
+                      key={event.id}
+                      className="pt-4 pb-3"
+                    >
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="min-w-0 flex-1 flex flex-col gap-1.5">
+                          <span className="inline-flex items-center gap-1.5 w-fit self-start px-2.5 py-0.5 rounded-full border border-teal-500/20 bg-teal-500/10 text-[10px] font-medium text-teal-400">
+                            <span className="h-1.5 w-1.5 rounded-full bg-teal-400"></span>
+                            {event.status === 'confirmed' ? 'Confirmada' :
+                             event.status === 'pending' ? 'Pendiente' :
+                             event.status}
+                          </span>
+                          <div className="font-medium text-slate-900 dark:text-slate-200 line-clamp-1">
+                            {event.patient_name || event.patient?.nombre_completo || event.title}
                           </div>
-                        )}
-
-                        {/* Location */}
-                        {event.location && (
-                          <div className="flex items-center text-sm text-gray-600 dark:text-gray-400 mb-2">
-                            <MapPin size={14} className="mr-2 text-gray-400 dark:text-gray-500" />
-                            {event.location}
+                          <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 tabular-nums">
+                            <CalendarDays size={12} className="shrink-0" />
+                            <span>{formatEventDateShort(event.date)}</span>
+                            {event.start_time && <span className="text-slate-600">•</span>}
+                            {event.start_time && <span>{formatClock12(event.start_time)}</span>}
+                            {event.end_time && <span className="text-slate-600">–</span>}
+                            {event.end_time && <span>{formatClock12(event.end_time)}</span>}
                           </div>
-                        )}
-
-                        {/* Description */}
-                        {event.description && (
-                          <div className="text-sm text-gray-600 dark:text-gray-400 line-clamp-2">
-                            {event.description}
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Right column: avatars → buttons → phone */}
-                      <div className="flex shrink-0 flex-col items-end gap-1.5">
-                        {/* Event Participants Avatars */}
-                        {eventParticipants[event.id] && eventParticipants[event.id].length > 0 && (
-                          <div className="flex items-center space-x-2">
-                            <span className="text-xs text-gray-500 dark:text-gray-400">Participantes:</span>
-                            <div className="flex -space-x-2">
-                              {eventParticipants[event.id].slice(0, 4).map((participant, index) => (
-                                <div key={participant.id} className="relative" title={`${participant.first_name} ${participant.last_name} (${participant.role === 'owner' ? 'Organizador' : participant.role === 'invitee_accepted' ? 'Invitado' : 'Pendiente'})`}>
-                                  <div className="w-8 h-8 rounded-full overflow-hidden border-2 border-white dark:border-white bg-gray-200 dark:bg-gray-600">
-                                    {participant.profileImageUrl ? (
-                                      <img 
-                                        src={participant.profileImageUrl} 
-                                        alt={`${participant.first_name} ${participant.last_name}`}
-                                        className="w-full h-full object-cover"
-                                        onError={(e) => {
-                                          // Fallback to UI Avatars if image fails
-                                          const names = `${participant.first_name} ${participant.last_name}`.replace(/\s+/g, '+');
-                                          e.currentTarget.src = `https://ui-avatars.com/api/?name=${names}&background=random&size=32`;
-                                        }}
-                                      />
-                                    ) : (
-                                      <img 
-                                        src={`https://ui-avatars.com/api/?name=${participant.first_name}+${participant.last_name}&background=random&size=32`}
-                                        alt={`${participant.first_name} ${participant.last_name}`}
-                                        className="w-full h-full object-cover"
-                                      />
-                                    )}
-                                  </div>
-                                  {participant.role === 'owner' && (
-                                    <div className="absolute -left-1 -top-1 w-3 h-3 bg-blue-500 rounded-full border-2 border-white dark:border-white flex items-center justify-center">
-                                      <i className="fas fa-crown text-white text-xs"></i>
-                                    </div>
-                                  )}
-                                </div>
-                              ))}
-                              {eventParticipants[event.id].length > 4 && (
-                                <div className="w-8 h-8 rounded-full bg-gray-300 dark:bg-gray-600 flex items-center justify-center text-xs font-medium text-gray-700 dark:text-gray-300 border-2 border-white dark:border-white">
-                                  +{eventParticipants[event.id].length - 4}
-                                </div>
-                              )}
+                          {event.location && (
+                            <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400">
+                              <MapPin size={12} className="shrink-0" />
+                              <span>{event.location}</span>
                             </div>
-                          </div>
-                        )}
-
-                        {/* Historia clínica: existing patient → Menú Navegación; new
-                            patient (not picked from Pacientes *) → blank history form. */}
-                        <div className="flex items-center justify-end gap-2">
-                          {event.patient_id ? (
-                            <Link
-                              href={`/menu-navegacion?id=${encodeURIComponent(event.patient_id)}`}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-teal-200 dark:border-teal-800 bg-teal-50 dark:bg-teal-950 px-2.5 py-1 text-xs font-medium text-teal-700 dark:text-teal-300 hover:bg-teal-100 dark:hover:bg-teal-900 transition-colors"
-                            >
-                              <LayoutGrid size={14} />
-                              Menú
-                            </Link>
-                          ) : (
-                            <Link
-                              href="/patient-form"
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-teal-200 dark:border-teal-800 bg-teal-50 dark:bg-teal-950 px-2.5 py-1 text-xs font-medium text-teal-700 dark:text-teal-300 hover:bg-teal-100 dark:hover:bg-teal-900 transition-colors"
-                            >
-                              <FilePlus2 size={14} />
-                              Nueva Historia Clínica
-                            </Link>
+                          )}
+                          {event.description && (
+                            <div className="text-sm text-slate-600 dark:text-slate-400 line-clamp-2">{event.description}</div>
                           )}
                         </div>
 
-                        {/* Phone Row — WhatsApp chat link with animated icon */}
-                        {event.phone && (
-                          <div className="flex items-center">
-                            <a
-                              href={whatsAppLink(event.phone, event.phone_country)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              title="Abrir chat de WhatsApp"
-                              className="inline-flex items-center gap-1.5 text-sm text-green-600 hover:text-green-700 hover:underline dark:text-green-500 dark:hover:text-green-400"
-                            >
-                              <AnimatedWhatsApp size={16} className="shrink-0" />
-                              {formatPhoneDisplay(event.phone, event.phone_country || '504')}
-                            </a>
-                          </div>
-                        )}
+                        <div className="flex shrink-0 flex-col items-end justify-between gap-2">
+                          {eventParticipants[event.id] && eventParticipants[event.id].length > 0 && (
+                            <div className="flex items-center gap-1">
+                              <span className="text-[10px] text-slate-600 dark:text-slate-400">Participantes:</span>
+                              <div className="flex -space-x-1">
+                                {eventParticipants[event.id].slice(0, 4).map((participant) => (
+                                  <div key={participant.id} className="relative" title={`${participant.first_name} ${participant.last_name} (${participant.role === 'owner' ? 'Organizador' : participant.role === 'invitee_accepted' ? 'Invitado' : 'Pendiente'})`}>
+                                    <div className="w-7 h-7 rounded-full overflow-hidden border border-white/10 bg-slate-700">
+                                      {participant.profileImageUrl ? (
+                                        <img
+                                          src={participant.profileImageUrl}
+                                          alt={`${participant.first_name} ${participant.last_name}`}
+                                          className="w-full h-full object-cover"
+                                          onError={(e) => {
+                                            const names = `${participant.first_name} ${participant.last_name}`.replace(/\s+/g, '+');
+                                            e.currentTarget.src = `https://ui-avatars.com/api/?name=${names}&background=random&size=32`;
+                                          }}
+                                        />
+                                      ) : (
+                                        <img
+                                          src={`https://ui-avatars.com/api/?name=${participant.first_name}+${participant.last_name}&background=random&size=32`}
+                                          alt={`${participant.first_name} ${participant.last_name}`}
+                                          className="w-full h-full object-cover"
+                                        />
+                                      )}
+                                    </div>
+                                    {participant.role === 'owner' && (
+                                      <div className="absolute -left-1 -top-1 w-3 h-3 rounded-full border border-slate-900 bg-teal-500 flex items-center justify-center">
+                                        <i className="fas fa-crown text-white text-[10px]"></i>
+                                      </div>
+                                    )}
+                                  </div>
+                                ))}
+                                {eventParticipants[event.id].length > 4 && (
+                                  <div className="w-7 h-7 rounded-full border border-white/10 bg-slate-700 flex items-center justify-center text-[10px] font-medium text-slate-600 dark:text-slate-300">
+                                    +{eventParticipants[event.id].length - 4}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          )}
+                          <div className="flex items-center gap-2.5 w-full">
+                            {event.patient_id ? (
+                              <Link
+                                href={`/menu-navegacion?id=${encodeURIComponent(event.patient_id)}`}
+                                className="inline-flex items-center gap-1.5 rounded-full border border-teal-500/40 bg-teal-500/10 px-3 py-1 text-xs font-medium text-teal-400 hover:bg-teal-500/20 transition-[background,border] duration-150"
+                              >
+                                <LayoutGrid size={12} />
+                                Menú
+                              </Link>
+                            ) : (
+                              <Link
+                                href="/patient-form"
+                                className="inline-flex items-center gap-1.5 rounded-full border border-teal-500/40 bg-teal-500/10 px-3 py-1 text-xs font-medium text-teal-400 hover:bg-teal-500/20 transition-[background,border] duration-150"
+                              >
+                                <FilePlus2 size={12} />
+                                Nueva historia clínica
+                              </Link>
+                            )}
+                            {event.phone && (
+                              <>
+                                <a
+                                  href={whatsAppLink(event.phone, event.phone_country)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  title="Abrir chat de WhatsApp"
+                                  className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-400 hover:bg-emerald-500/20 transition-[background] duration-150"
+                                >
+                                  <AnimatedWhatsApp size={14} className="shrink-0" />
+                                  {formatPhoneDisplay(event.phone, event.phone_country || '504')}
+                                </a>
+                                <a
+                                  href={buildReminderLink(event)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  title="Enviar recordatorio de cita por WhatsApp"
+                                  className="inline-flex items-center gap-1.5 rounded-full border border-green-500/30 bg-green-500/10 px-2.5 py-1 text-xs font-medium text-green-700 hover:bg-green-500/20 transition-[background,border] duration-150"
+                                >
+                                  <Bell size={14} className="shrink-0" />
+                                  Recordatorio
+                                </a>
+                              </>
+                              )}
+                            </div>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
-              </div>
-            )}
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>
       </div>
 
-      {/* Patients Modal */}
       {showPatientsModal && (
         <PatientsTableModal
-          title="Mis Pacientes - Detalles Completos"
+          title="Mis pacientes - Detalles completos"
           loading={patientsModalLoading}
           patients={doctorPatients}
           onClose={closePatientsModal}
@@ -900,15 +831,14 @@ export default function DashboardPage() {
         />
       )}
 
-      {/* Prospecto para Orto Modal */}
       {showProspectModal && (
         <PatientsTableModal
-          title="Prospecto para Orto - Pacientes"
+          title="Prospecto para ortodoncia - Pacientes"
           loading={prospectModalLoading}
           patients={prospectPatients}
           onClose={closeProspectOrtoModal}
           emptyTitle="No hay pacientes marcados"
-          emptyDescription="No hay pacientes marcados como Prospecto para Orto en el odontograma."
+          emptyDescription="No hay pacientes marcados como prospecto para ortodoncia en el odontograma."
         />
       )}
     </>

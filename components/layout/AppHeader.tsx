@@ -10,65 +10,59 @@ import GlobalSearch from '@/components/GlobalSearch';
 import { SupportWidget } from '@/components/support/SupportWidget';
 import PageHeaderTitle from '@/components/layout/PageHeaderTitle';
 
-/** Created once so Clerk's UserButton keeps a stable appearance prop. */
 const USER_BUTTON_APPEARANCE = {
   elements: {
     avatarBox: 'w-8 h-8 lg:w-10 lg:h-10 shadow-md',
-    userButton: 'hover:bg-gray-100 rounded-lg transition-colors',
+    userButton: 'hover:bg-white/10 rounded-lg transition-colors',
   },
 };
 
-// Role badge colors and styles
+// Role badge colors and styles (semantic, soft pills)
 function getRoleBadgeInfo(role: string) {
   switch (role) {
     case 'tech_support':
       return {
-        bgColor: 'bg-yellow-100',
-        textColor: 'text-yellow-800',
-        borderColor: 'border-yellow-200',
+        bgColor: 'bg-yellow-100 dark:bg-yellow-900/30',
+        textColor: 'text-yellow-800 dark:text-yellow-400',
+        borderColor: 'border-yellow-200 dark:border-yellow-500/30',
         icon: 'fas fa-tools',
-        label: 'Tech Support'
+        label: 'Soporte Técnico',
       };
     case 'admin':
       return {
-        bgColor: 'bg-purple-100',
-        textColor: 'text-purple-800',
-        borderColor: 'border-purple-200',
+        bgColor: 'bg-purple-100 dark:bg-purple-900/30',
+        textColor: 'text-purple-800 dark:text-purple-400',
+        borderColor: 'border-purple-200 dark:border-purple-500/30',
         icon: 'fas fa-crown',
-        label: 'Administrador'
+        label: 'Administrador',
       };
     case 'doctor':
       return {
-        bgColor: 'bg-blue-100',
-        textColor: 'text-blue-800',
-        borderColor: 'border-blue-200',
+        bgColor: 'bg-teal-100 dark:bg-teal-900/30',
+        textColor: 'text-teal-800 dark:text-teal-400',
+        borderColor: 'border-teal-200 dark:border-teal-500/30',
         icon: 'fas fa-user-md',
-        label: 'Doctor'
+        label: 'Doctor',
       };
     case 'staff':
       return {
-        bgColor: 'bg-gray-100',
-        textColor: 'text-gray-800',
-        borderColor: 'border-gray-200',
+        bgColor: 'bg-blue-100 dark:bg-blue-900/30',
+        textColor: 'text-blue-800 dark:text-blue-400',
+        borderColor: 'border-blue-200 dark:border-blue-500/30',
         icon: 'fas fa-user',
-        label: 'Staff'
+        label: 'Personal',
       };
     default:
       return {
-        bgColor: 'bg-gray-100',
-        textColor: 'text-gray-800',
-        borderColor: 'border-gray-200',
-        icon: 'fas fa-question',
-        label: 'Desconocido'
+        bgColor: 'bg-slate-100 dark:bg-slate-900/30',
+        textColor: 'text-slate-800 dark:text-slate-400',
+        borderColor: 'border-slate-200 dark:border-slate-700/30',
+        icon: 'fas fa-user',
+        label: 'Usuario',
       };
   }
 }
 
-/**
- * The application header. It takes no props and does not subscribe to the
- * route, so it stays mounted and unchanged while the user navigates — only the
- * page title inside it reacts to the current pathname.
- */
 function AppHeader() {
   const { user, isLoaded: userLoaded } = useUser();
   const { userRole } = useRoleBasedAccess();
@@ -80,29 +74,18 @@ function AppHeader() {
   );
 
   return (
-    <header className={`transition-opacity duration-300 ${ready ? 'opacity-100' : 'opacity-0'} bg-white backdrop-blur-xl border-b border-slate-200 text-slate-800 shadow-sm dark:bg-slate-900/80 dark:backdrop-blur-xl dark:border-b dark:border-white/10 dark:text-slate-100 px-3 sm:px-4 py-3 print:hidden`}>
+    <header className={`transition-opacity duration-300 relative z-30 ${ready ? 'opacity-100' : 'opacity-0'} border-b border-slate-200 dark:border-white/10 bg-white dark:bg-slate-950/90 backdrop-blur-xl text-slate-800 dark:text-slate-100 px-3 sm:px-4 py-3 print:hidden`}>
       <div className="flex items-center justify-between">
-        {/* Left side - Page Title */}
         <PageHeaderTitle />
 
-        {/* Right side - User Info and Actions */}
         <div className="flex items-center space-x-2 sm:space-x-4 flex-shrink-0">
-          {/* Header Actions - Left of User Info */}
           <div className="hidden sm:flex items-center space-x-3">
-            {/* Soporte Remoto */}
             {ready && <SupportWidget variant="header" />}
-
-            {/* Global Search */}
             <GlobalSearch />
-
-            {/* Dark Mode Toggle */}
             <DarkModeToggle />
-
-            {/* Notifications */}
             <NotificationDropdown />
           </div>
 
-          {/* Mobile Actions */}
           <div className="flex sm:hidden items-center space-x-2">
             {ready && <SupportWidget variant="header" />}
             <GlobalSearch />
@@ -110,26 +93,22 @@ function AppHeader() {
             <NotificationDropdown />
           </div>
 
-          {/* User Info */}
           <div className="flex items-center space-x-2 sm:space-x-3">
-            {/* User Name and Email - Hidden on mobile */}
             <div className="hidden sm:block text-right">
               <div className="flex items-center space-x-2">
-                <h2 className="text-sm lg:text-lg font-semibold text-gray-900 truncate max-w-[100px] lg:max-w-none">
+                <h2 className="text-sm lg:text-lg font-medium text-slate-900 dark:text-slate-100 truncate max-w-[100px] lg:max-w-none">
                   {user?.firstName || 'Usuario'} {user?.lastName || ''}
                 </h2>
-                {/* Role Badge */}
-                <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${roleBadgeInfo.bgColor} ${roleBadgeInfo.textColor} ${roleBadgeInfo.borderColor} border`}>
-                  <i className={`${roleBadgeInfo.icon} mr-1`}></i>
+                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full border ${roleBadgeInfo.bgColor} ${roleBadgeInfo.textColor} ${roleBadgeInfo.borderColor} text-[10px] font-medium`}>
+                  <i className={`${roleBadgeInfo.icon} mr-1.5`}></i>
                   {roleBadgeInfo.label}
                 </span>
               </div>
-              <p className="text-xs text-gray-600 truncate max-w-[120px] lg:max-w-none">
+              <p className="text-xs text-slate-600 dark:text-slate-400 truncate max-w-[120px] lg:max-w-none">
                 {user?.emailAddresses?.[0]?.emailAddress || 'usuario@ejemplo.com'}
               </p>
             </div>
 
-            {/* Clerk User Avatar */}
             <div className="relative flex-shrink-0">
               <HydratedUserButton
                 placeholderClassName="w-8 h-8 lg:w-10 lg:h-10"

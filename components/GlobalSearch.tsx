@@ -3,15 +3,15 @@
 import React, { memo, useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
-import { Search, X, Loader2, FileText, Sparkles, ArrowRight } from 'lucide-react';
+import { Search, Loader2, FileText, Sparkles, ArrowRight } from 'lucide-react';
 import { PatientService } from '@/services/patientService';
 import { OdontogramPilotService } from '@/services/odontogramPilotService';
 import { consentimientoService } from '@/services/consentimientoService';
 import { CompletedTreatmentService } from '@/services/completedTreatmentService';
 import { TreatmentService } from '@/services/treatmentService';
 import { Patient } from '../types/patient';
-import { format } from 'date-fns';
 import { formatCurrency } from '../utils/currencyUtils';
+import { formatPhoneDisplay, createWhatsAppUrl } from '../utils/phoneUtils';
 
 function GlobalSearch() {
   const [isOpen, setIsOpen] = useState(false);
@@ -353,7 +353,7 @@ function GlobalSearch() {
     setShowSearchResults(true);
   }, [searchQuery, patients, treatments, completedTreatments, odontograms, consents, promotions]);
 
-  const handleResultClick = (href: string, action?: string) => {
+  const handleResultClick = (href: string) => {
     closeSearch();
     router.push(href);
   };
@@ -370,7 +370,7 @@ function GlobalSearch() {
       {/* Search Trigger Button */}
       <button
         onClick={openSearch}
-        className='p-2 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors'
+        className='p-2 text-slate-400 hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/10 rounded-lg transition-colors'
         title="Búsqueda General"
       >
         <Search size={20} />
@@ -378,22 +378,22 @@ function GlobalSearch() {
 
       {/* Search Modal */}
       {isOpen && typeof window !== 'undefined' && createPortal(
-        <div className="fixed inset-0 z-[9999] flex items-start justify-center pt-[15vh]">
+        <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-start justify-center pt-[12vh] px-4">
           {/* Backdrop */}
           <div
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+            className="absolute inset-0"
             onClick={closeSearch}
           />
           
           {/* Modal */}
           <div
             ref={modalRef}
-            className="relative w-full max-w-2xl mx-4 bg-white dark:bg-gray-900 rounded-2xl shadow-2xl border border-gray-200 dark:border-gray-700 overflow-hidden"
+            className="relative w-full max-w-2xl overflow-hidden rounded-2xl bg-white dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200 dark:border-slate-200 dark:border-white/10 shadow-[0_24px_64px_-12px_rgba(0,0,0,0.85)] divide-y divide-white/[0.07]"
           >
             {/* Search Input */}
-            <div className="flex items-center border-b border-gray-200 dark:border-gray-700">
-              <div className="pl-5 pr-3 text-gray-400">
-                <Search size={20} />
+            <div className="flex items-center h-14 px-4 border-b border-slate-200 dark:border-white/[0.07]">
+              <div className="pl-1 text-slate-400 dark:text-slate-400">
+                <Search size={18} />
               </div>
               <input
                 ref={inputRef}
@@ -401,167 +401,158 @@ function GlobalSearch() {
                 placeholder="Buscar pacientes, tratamientos, páginas..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="flex-1 py-4 pr-4 text-base text-gray-900 dark:text-gray-100 bg-transparent placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none"
+                className="flex-1 h-full px-2 text-base text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder-slate-400 focus:outline-none"
               />
               {loading && (
-                <div className="pr-4">
-                  <Loader2 size={18} className="animate-spin text-gray-400" />
+                <div className="pr-1">
+                  <Loader2 size={16} className="animate-spin text-slate-400 dark:text-slate-400" />
                 </div>
               )}
               <button
+                type="button"
                 onClick={closeSearch}
-                className="mr-3 p-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors"
+                className="px-2 py-0.5 text-[11px] font-mono text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 rounded-md transition-colors hover:bg-slate-200 dark:hover:bg-slate-100 dark:hover:bg-white/10 hover:text-slate-900 dark:hover:text-slate-200"
+                title="Cerrar búsqueda (ESC)"
               >
-                <X size={18} />
+                <kbd>ESC</kbd>
               </button>
             </div>
 
             {/* Results */}
             {showSearchResults && searchQuery && (
-              <div className="max-h-[60vh] overflow-y-auto">
+              <div className="max-h-[60vh] overflow-y-auto p-3 space-y-2">
                 {/* Patient-Centric Results */}
                 {searchResults.patientCentric.length > 0 && (
                   <div className="p-3">
-                    <div className="px-3 py-2 text-xs font-semibold text-blue-600 dark:text-blue-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <div className="px-3 py-2 text-xs font-semibold text-teal-400 dark:text-teal-400 uppercase tracking-wider flex items-center gap-1.5">
                       <Sparkles size={12} /> Datos del Paciente
                     </div>
-                    {searchResults.patientCentric.slice(0, 3).map((patientData, index) => (
-                      <div
-                        key={index}
-                        className={`mb-2 p-3 rounded-xl border transition-all ${
-                          isDirectMatch(patientData, index)
-                            ? 'bg-emerald-50 dark:bg-emerald-900/30 border-emerald-200 dark:border-emerald-700'
-                            : 'bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between mb-1">
-                          <div className={`font-semibold text-sm ${
-                            isDirectMatch(patientData, index)
-                              ? 'text-emerald-900 dark:text-emerald-100'
-                              : 'text-blue-900 dark:text-blue-100'
-                          }`}>
-                            {patientData.patient.nombre_completo || 'Sin nombre'}
-                          </div>
-                        </div>
-                        <div className="text-xs text-blue-700 dark:text-blue-300 mb-2">
-                          {patientData.patient.numero_identidad && `ID: ${patientData.patient.numero_identidad}`}
-                          {patientData.patient.telefono && ` • Tel: ${patientData.patient.codigopais || ''}${patientData.patient.telefono}`}
-                        </div>
-
-                        {patientData.matchedFields.includes('telefono') && !isDirectMatch(patientData, index) && (
-                          <div className="mb-2 p-2 bg-yellow-50 dark:bg-yellow-900/20 rounded border border-yellow-200 dark:border-yellow-800">
-                            <div className="text-xs font-medium text-yellow-800 dark:text-yellow-200 mb-1">Teléfono:</div>
-                            <div className="text-xs text-yellow-600 dark:text-yellow-400 font-medium">
-                              {patientData.patient.codigopais || ''}{patientData.patient.telefono || ''}
+                    {searchResults.patientCentric.slice(0, 3).map((patientData, index) => {
+                      const p = patientData.patient;
+                      const telefono = p.codigopais && p.telefono ? `${p.codigopais}${p.telefono}` : '';
+                      const isDirect = isDirectMatch(patientData, index);
+                      return (
+                        <div
+                          key={index}
+                          className={`mb-2 p-3 rounded-xl border transition-all ${
+                            isDirect
+                              ? 'bg-teal-500/10 border-teal-500/20'
+                              : 'bg-white/5 border-slate-200 dark:border-white/10'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between mb-2">
+                            <div className={`font-medium text-sm ${
+                               isDirect ? 'text-slate-900 dark:text-slate-100' : 'text-slate-600 dark:text-slate-300'
+                            }`}>
+                              {p.nombre_completo || 'Sin nombre'}
                             </div>
+                            {p.numero_identidad && (
+                              <span className="text-[10px] font-medium text-slate-600 dark:text-slate-400 px-1.5 py-0.5 rounded-full border border-slate-200 dark:border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5">
+                                ID: {p.numero_identidad}
+                              </span>
+                            )}
                           </div>
-                        )}
-
-                        {patientData.matchedFields.includes('email') && !isDirectMatch(patientData, index) && (
-                          <div className="mb-2 p-2 bg-yellow-50 dark:bg-yellow-900/20 rounded border border-yellow-200 dark:border-yellow-800">
-                            <div className="text-xs font-medium text-yellow-800 dark:text-yellow-200 mb-1">Email:</div>
-                            <div className="text-xs text-yellow-600 dark:text-yellow-400 font-medium">{patientData.patient.email || ''}</div>
+                          <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 mb-2">
+                            {p.telefono && (
+                              <a
+                                href={createWhatsAppUrl(telefono)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="inline-flex items-center gap-1 text-xs font-medium text-teal-400 hover:text-teal-300 hover:underline"
+                                title="Abrir chat de WhatsApp"
+                              >
+                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+                                {formatPhoneDisplay(p.telefono, p.codigopais || '504')}
+                              </a>
+                            )}
+                            {p.contacto_emergencia && (
+                              <span className="text-[10px] font-medium text-slate-400 px-1.5 py-0.5 rounded-full border border-slate-200 dark:border-white/10 bg-white/5">
+                                Contacto: {p.contacto_emergencia}
+                              </span>
+                            )}
                           </div>
-                        )}
-
-                        {patientData.matchedFields.includes('contacto_emergencia') && !isDirectMatch(patientData, index) && (
-                          <div className="mb-2 p-2 bg-yellow-50 dark:bg-yellow-900/20 rounded border border-yellow-200 dark:border-yellow-800">
-                            <div className="text-xs font-medium text-yellow-800 dark:text-yellow-200 mb-1">Contacto de Emergencia:</div>
-                            <div className="text-xs text-yellow-600 dark:text-yellow-400 font-medium">{patientData.patient.contacto_emergencia || ''}</div>
-                          </div>
-                        )}
-
-                        {patientData.matchedFields.includes('contacto_telefono') && !isDirectMatch(patientData, index) && (
-                          <div className="mb-2 p-2 bg-yellow-50 dark:bg-yellow-900/20 rounded border border-yellow-200 dark:border-yellow-800">
-                            <div className="text-xs font-medium text-yellow-800 dark:text-yellow-200 mb-1">Teléfono de Contacto:</div>
-                            <div className="text-xs text-yellow-600 dark:text-yellow-400 font-medium">
-                              {patientData.patient.codigopaisemergencia || ''}{patientData.patient.contacto_telefono || ''}
-                            </div>
-                          </div>
-                        )}
-
-                        <div className="space-y-1">
-                          {patientData.odontograms && patientData.odontograms.length > 0 && (
-                            <div
-                              className="text-xs text-gray-600 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
+                          <div className="flex flex-wrap gap-1.5 mt-2.5">
+                            {patientData.odontograms && patientData.odontograms.length > 0 && (
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleResultClick(`/odontogram-pilot?id=${p.paciente_id}&version=${patientData.odontograms[0].version}`);
+                                }}
+                                className="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100/40 dark:bg-white/[0.04] hover:bg-teal-500/15 hover:text-teal-300 text-slate-600 dark:text-slate-400 transition-colors"
+                              >
+                                {patientData.odontograms.length} odontograma(s)
+                              </button>
+                            )}
+                            <button
                               onClick={(e) => {
                                 e.stopPropagation();
-                                handleResultClick(`/odontogram-pilot?id=${patientData.patient.paciente_id}&version=${patientData.odontograms[0].version}`);
+                                handleResultClick(`/tratamientos-completados?paciente_id=${p.paciente_id}`);
                               }}
+                              className="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100/40 dark:bg-white/[0.04] hover:bg-teal-500/15 hover:text-teal-300 text-slate-600 dark:text-slate-400 transition-colors"
                             >
-                              🦷 {patientData.odontograms.length} odontograma(s)
-                            </div>
-                          )}
-                          <div
-                            className="text-xs text-gray-600 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleResultClick(`/tratamientos-completados?paciente_id=${patientData.patient.paciente_id}`);
-                            }}
-                          >
-                            📋 Ver Tratamientos Completados
-                          </div>
-                          <div
-                            className="text-xs text-gray-600 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleResultClick(`/notas-linea-de-tiempo?id=${patientData.patient.paciente_id}`);
-                            }}
-                          >
-                            📝 Notas - Línea de Tiempo
-                          </div>
-                          <div
-                            className="text-xs text-gray-600 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleResultClick(`/presupuestos?id=${patientData.patient.paciente_id}`);
-                            }}
-                          >
-                            💰 Ver Presupuestos
-                          </div>
-                          <div className="flex items-center space-x-2">
-                            <div
-                              className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                              Tratamientos Completados
+                            </button>
+                            <button
                               onClick={(e) => {
                                 e.stopPropagation();
-                                handleResultClick(`/patient-preview/${patientData.patient.paciente_id}`);
+                                handleResultClick(`/notas-linea-de-tiempo?id=${p.paciente_id}`);
                               }}
+                              className="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100/40 dark:bg-white/[0.04] hover:bg-teal-500/15 hover:text-teal-300 text-slate-600 dark:text-slate-400 transition-colors"
                             >
-                              👁️ Ver ficha completa
-                            </div>
-                            <div
-                              className="text-xs font-medium text-teal-600 dark:text-teal-400 hover:underline cursor-pointer"
+                              Notas - Línea de Tiempo
+                            </button>
+                            <button
                               onClick={(e) => {
                                 e.stopPropagation();
-                                handleResultClick(`/menu-navegacion?id=${patientData.patient.paciente_id}`);
+                                handleResultClick(`/presupuestos?id=${p.paciente_id}`);
                               }}
+                              className="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100/40 dark:bg-white/[0.04] hover:bg-teal-500/15 hover:text-teal-300 text-slate-600 dark:text-slate-400 transition-colors"
                             >
-                              📋 Menú
-                            </div>
+                              Presupuestos
+                            </button>
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleResultClick(`/patient-preview/${p.paciente_id}`);
+                              }}
+                              className="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100/40 dark:bg-white/[0.04] hover:bg-teal-500/15 hover:text-teal-300 text-slate-600 dark:text-slate-400 transition-colors"
+                            >
+                              Ver ficha completa
+                            </button>
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleResultClick(`/menu-navegacion?id=${p.paciente_id}`);
+                              }}
+                              className="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100/40 dark:bg-white/[0.04] hover:bg-teal-500/15 hover:text-teal-300 text-slate-600 dark:text-slate-400 transition-colors"
+                            >
+                              Menú
+                            </button>
                           </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
 
                 {/* Pages */}
                 {searchResults.pages.length > 0 && (
-                  <div className={`p-3 ${searchResults.patientCentric.length > 0 ? 'border-t border-gray-100 dark:border-gray-800' : ''}`}>
-                    <div className="px-3 py-2 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider flex items-center gap-1.5">
+                  <div className={`p-3 ${searchResults.patientCentric.length > 0 ? 'border-t border-slate-200 dark:border-white/10' : ''}`}>
+                    <div className="px-3 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
                       <FileText size={12} /> Páginas
                     </div>
                     {searchResults.pages.map((page, index) => (
                       <div
                         key={index}
-                        className="flex items-center justify-between px-3 py-2.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800/50 rounded-lg cursor-pointer transition-colors"
-                        onClick={() => handleResultClick(page.href, page.action)}
+                        className="flex items-center justify-between px-3 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 rounded-lg cursor-pointer transition-colors"
+                        onClick={() => handleResultClick(page.href)}
                       >
                         <div>
-                          <div className="font-medium">{page.title}</div>
-                          <div className="text-xs text-gray-400">{page.category}</div>
+                          <div className="font-medium text-slate-900 dark:text-slate-100">{page.title}</div>
+                          <div className="text-xs text-slate-600 dark:text-slate-400">{page.category}</div>
                         </div>
-                        <ArrowRight size={14} className="text-gray-400" />
+                        <ArrowRight size={14} className="text-slate-600 dark:text-slate-400" />
                       </div>
                     ))}
                   </div>
@@ -569,19 +560,19 @@ function GlobalSearch() {
 
                 {/* Treatments */}
                 {searchResults.treatments.length > 0 && (
-                  <div className={`p-3 border-t border-gray-100 dark:border-gray-800`}>
-                    <div className="px-3 py-2 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Tratamientos</div>
+                  <div className="p-3 border-t border-slate-200 dark:border-white/10">
+                    <div className="px-3 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider">Tratamientos</div>
                     {searchResults.treatments.slice(0, 3).map((treatment) => (
                       <div
                         key={treatment.id}
-                        className="flex items-center justify-between px-3 py-2.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800/50 rounded-lg cursor-pointer transition-colors"
+                        className="flex items-center justify-between px-3 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 rounded-lg cursor-pointer transition-colors"
                         onClick={() => handleResultClick('/tratamientos')}
                       >
                         <div>
-                          <div className="font-medium">{treatment.nombre}</div>
-                          <div className="text-xs text-gray-400">{treatment.codigo} • {treatment.especialidad}</div>
+                          <div className="font-medium text-slate-900 dark:text-slate-100">{treatment.nombre}</div>
+                          <div className="text-xs text-slate-600 dark:text-slate-400">{treatment.codigo} • {treatment.especialidad}</div>
                         </div>
-                        <ArrowRight size={14} className="text-gray-400" />
+                        <ArrowRight size={14} className="text-slate-600 dark:text-slate-400" />
                       </div>
                     ))}
                   </div>
@@ -589,18 +580,18 @@ function GlobalSearch() {
 
                 {/* Completed Treatments */}
                 {searchResults.completedTreatments.length > 0 && (
-                  <div className={`p-3 border-t border-gray-100 dark:border-gray-800`}>
-                    <div className="px-3 py-2 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Tratamientos Completados</div>
+                  <div className="p-3 border-t border-slate-200 dark:border-white/10">
+                    <div className="px-3 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider">Tratamientos Completados</div>
                     {searchResults.completedTreatments.slice(0, 3).map((treatment) => (
                       <div
                         key={treatment.id}
-                        className="px-3 py-2.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800/50 rounded-lg cursor-pointer transition-colors"
+                        className="px-3 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 rounded-lg cursor-pointer transition-colors"
                         onClick={() => handleResultClick(`/tratamientos-completados/${treatment.id}/view`)}
                       >
-                        <div className="font-medium">
+                        <div className="font-medium text-slate-900 dark:text-slate-100">
                           {treatment.tratamientos_realizados?.[0]?.nombre_tratamiento || 'Tratamiento desconocido'}
                         </div>
-                        <div className="text-xs text-gray-400">
+                        <div className="text-xs text-slate-600 dark:text-slate-400">
                           {new Date(treatment.fecha_cita).toLocaleDateString('es-HN')} • {treatment.paciente?.nombre_completo || 'Paciente desconocido'} • {formatCurrency(treatment.total_final)}
                         </div>
                       </div>
@@ -610,8 +601,8 @@ function GlobalSearch() {
 
                 {/* Odontograms */}
                 {searchResults.odontograms.length > 0 && (
-                  <div className={`p-3 border-t border-gray-100 dark:border-gray-800`}>
-                    <div className="px-3 py-2 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Odontogramas</div>
+                  <div className="p-3 border-t border-slate-200 dark:border-white/10">
+                    <div className="px-3 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider">Odontogramas</div>
                     {searchResults.odontograms
                       .sort((a: any, b: any) => new Date(b.fecha_actualizacion).getTime() - new Date(a.fecha_actualizacion).getTime())
                       .slice(0, 3)
@@ -620,13 +611,13 @@ function GlobalSearch() {
                         return (
                         <div
                           key={odontogram.id}
-                          className="px-3 py-2.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800/50 rounded-lg cursor-pointer transition-colors"
+                          className="px-3 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 rounded-lg cursor-pointer transition-colors"
                           onClick={() => handleResultClick(`/odontogram-pilot?id=${odontogram.paciente_id}&version=${odontogram.version}`)}
                         >
-                          <div className="font-medium">
+                          <div className="font-medium text-slate-900 dark:text-slate-100">
                             Odontograma v{odontogram.version} • {patient?.nombre_completo || 'Sin paciente'}
                           </div>
-                          <div className="text-xs text-gray-400">
+                          <div className="text-xs text-slate-600 dark:text-slate-400">
                             {odontogram.datos_odontograma?.fecha || odontogram.fecha_actualizacion} • {odontogram.notas?.substring(0, 50) || 'Sin notas'}
                           </div>
                         </div>
@@ -637,20 +628,20 @@ function GlobalSearch() {
 
                 {/* Consents */}
                 {searchResults.consents.length > 0 && (
-                  <div className={`p-3 border-t border-gray-100 dark:border-gray-800`}>
-                    <div className="px-3 py-2 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Consentimientos</div>
+                  <div className="p-3 border-t border-slate-200 dark:border-white/10">
+                    <div className="px-3 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider">Consentimientos</div>
                     {searchResults.consents.slice(0, 3).map((consent: any) => {
                         const patient = patients.find(p => p.paciente_id === consent.paciente_id);
                         return (
                       <div
                         key={consent.id}
-                        className="px-3 py-2.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800/50 rounded-lg cursor-pointer transition-colors"
+                        className="px-3 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 rounded-lg cursor-pointer transition-colors"
                         onClick={() => handleResultClick(`/consentimientos/${consent.id}/preview`)}
                       >
-                        <div className="font-medium">
+                        <div className="font-medium text-slate-900 dark:text-slate-100">
                           {consent.tipo_consentimiento || 'Consentimiento'}
                         </div>
-                        <div className="text-xs text-gray-400">
+                        <div className="text-xs text-slate-600 dark:text-slate-400">
                           {patient?.nombre_completo || 'Sin paciente'} • {consent.fecha_consentimiento}
                         </div>
                       </div>
@@ -661,16 +652,16 @@ function GlobalSearch() {
 
                 {/* Promotions */}
                 {searchResults.promotions.length > 0 && (
-                  <div className={`p-3 border-t border-gray-100 dark:border-gray-800`}>
-                    <div className="px-3 py-2 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Promociones</div>
+                  <div className="p-3 border-t border-slate-200 dark:border-white/10">
+                    <div className="px-3 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider">Promociones</div>
                     {searchResults.promotions.slice(0, 3).map((promotion) => (
                       <div
                         key={promotion.id}
-                        className="px-3 py-2.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800/50 rounded-lg cursor-pointer transition-colors"
+                        className="px-3 py-2.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 rounded-lg cursor-pointer transition-colors"
                         onClick={() => handleResultClick('/promociones')}
                       >
-                        <div className="font-medium">{promotion.titulo || 'Promoción sin título'}</div>
-                        <div className="text-xs text-gray-400">
+                        <div className="font-medium text-slate-900 dark:text-slate-100">{promotion.titulo || 'Promoción sin título'}</div>
+                        <div className="text-xs text-slate-600 dark:text-slate-400">
                           {promotion.descripcion && `${promotion.descripcion.substring(0, 50)}${promotion.descripcion.length > 50 ? '...' : ''}`}
                           {promotion.tipo && ` • ${promotion.tipo}`}
                           {promotion.descuento && ` • ${promotion.descuento}% descuento`}
@@ -688,7 +679,7 @@ function GlobalSearch() {
                  searchResults.odontograms.length === 0 &&
                  searchResults.consents.length === 0 &&
                  searchResults.promotions.length === 0 && (
-                  <div className="p-8 text-center text-sm text-gray-400">
+                  <div className="p-8 text-center text-sm text-slate-600 dark:text-slate-400">
                     No se encontraron resultados para &ldquo;{searchQuery}&rdquo;
                   </div>
                 )}
@@ -697,11 +688,31 @@ function GlobalSearch() {
 
             {/* Empty state */}
             {!searchQuery && (
-              <div className="p-8 text-center text-sm text-gray-400 space-y-2">
-                <Search size={32} className="mx-auto text-gray-300 dark:text-gray-600" />
-                <p>Escribe para buscar pacientes, tratamientos, páginas y más...</p>
+              <div className="p-3 space-y-2">
+                <div className="flex flex-col items-center justify-center pt-6 pb-3">
+                  <Search size={32} className="mx-auto text-slate-600" />
+                  <p className="text-sm text-slate-600 dark:text-slate-400">Escribe para buscar pacientes, tratamientos, páginas y más...</p>
+                </div>
               </div>
             )}
+
+            {/* Command palette footer */}
+            <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-950/60 border-t border-slate-200 dark:border-white/[0.05] flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-400">
+              <div className="flex items-center gap-3">
+                <span className="flex items-center gap-1">
+                  <span className="h-3 w-3 rounded border border-slate-500"></span>
+                  <span>↑↓ Navegar</span>
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="h-3 w-3 rounded border border-slate-500"></span>
+                  <span>↵ Abrir</span>
+                </span>
+              </div>
+              <span className="flex items-center gap-1">
+                <span className="h-3 w-3 rounded border border-slate-500"></span>
+                <span>ESC Cerrar</span>
+              </span>
+            </div>
           </div>
         </div>,
         document.body

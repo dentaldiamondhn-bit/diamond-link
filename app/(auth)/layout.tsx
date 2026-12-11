@@ -156,9 +156,9 @@ export default function AuthLayout({
         ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
         xl:translate-x-0 fixed
         ${primaryCollapsed
-          ? 'xl:absolute xl:left-0 xl:top-0 xl:h-full xl:z-40'
+          ? 'xl:absolute xl:left-0 xl:top-0 xl:h-full xl:z-[60]'
           : 'xl:relative xl:flex-shrink-0 xl:z-auto'}
-        z-50
+        z-[60]
         print:hidden
       `}>
         <UnifiedSidebar
@@ -168,7 +168,7 @@ export default function AuthLayout({
         />
       </div>
                   {/* Main Content */}
-                  <div className={`flex-1 xl:ml-0 min-h-0 overflow-auto flex flex-col w-full min-w-0 transition-all duration-300 ${primaryCollapsed ? 'xl:pl-16' : ''} print:overflow-visible print:h-auto`}>
+                  <div className={`flex-1 xl:ml-0 min-h-0 overflow-auto flex flex-col w-full min-w-0 transition-all duration-300 ${primaryCollapsed ? 'xl:pl-16' : 'xl:pl-64'} print:overflow-visible print:h-auto`}>
                     {/* Header with User Info */}
                     <AppHeader />
                    {/* Page Content */}

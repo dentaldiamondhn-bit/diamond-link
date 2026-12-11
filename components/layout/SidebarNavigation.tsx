@@ -7,24 +7,12 @@ import { cn } from '@/lib/utils';
 import { useRoleBasedAccess } from '@/hooks/useRoleBasedAccess';
 import { NAV_ITEMS } from '@/components/layout/sidebarNavItems';
 
-export interface SidebarNavTheme {
-  activeBg: string;
-  hoverBg: string;
-  textClass: string;
-}
-
 interface SidebarNavigationProps {
   collapsed: boolean;
-  theme: SidebarNavTheme;
   onNavigate?: () => void;
 }
 
-/**
- * The link list is the only part of the sidebar that depends on the current
- * route, so it subscribes to the pathname on its own. The rest of the sidebar
- * never re-renders when the user navigates.
- */
-function SidebarNavigation({ collapsed, theme, onNavigate }: SidebarNavigationProps) {
+function SidebarNavigation({ collapsed, onNavigate }: SidebarNavigationProps) {
   const pathname = usePathname();
   const { userRole } = useRoleBasedAccess();
 
@@ -34,13 +22,14 @@ function SidebarNavigation({ collapsed, theme, onNavigate }: SidebarNavigationPr
   );
 
   const navItemClasses = (isActive: boolean) => {
-    const base = `flex items-center rounded-lg transition-all duration-200 ${
-      collapsed
-        ? 'justify-center w-10 h-10 mx-auto group-hover/sidebar:justify-start group-hover/sidebar:gap-3 group-hover/sidebar:w-full group-hover/sidebar:px-4 group-hover/sidebar:py-2.5'
-        : 'justify-start gap-3 w-full px-4 py-2.5'
-    }`;
-    if (isActive) return `${base} ${theme.activeBg} text-white shadow-lg`;
-    return `${base} ${theme.textClass} ${theme.hoverBg} hover:text-white`;
+    if (collapsed) {
+      const base = 'flex items-center justify-center mx-auto w-10 h-10 rounded-xl transition-colors duration-150 group-hover/sidebar:justify-start group-hover/sidebar:gap-3 group-hover/sidebar:w-full group-hover/sidebar:px-4 group-hover/sidebar:py-2.5 group-hover/sidebar:rounded-xl';
+      if (isActive) return `${base} bg-slate-800 text-slate-100 border border-slate-700`;
+      return `${base} text-slate-400 hover:bg-white/5 hover:text-slate-200`;
+    }
+    const base = 'flex items-center gap-3 w-full px-3 py-2.5 rounded-xl transition-colors duration-150';
+    if (isActive) return `${base} bg-slate-800 text-slate-100 border border-slate-700`;
+    return `${base} text-slate-400 hover:bg-white/5 hover:text-slate-200`;
   };
 
   const navLabelClasses = () =>
