@@ -27,6 +27,14 @@ export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
  * legacy modal; custom options typed as plain strings so clinic-defined
  * dentist/procedure labels are preserved end-to-end (C21).
  */
+const cubiculoSchema = z.preprocess((value) => {
+  if (value === '' || value === undefined) return null;
+  if (value === null) return null;
+  if (value === 1 || value === '1') return 1;
+  if (value === 2 || value === '2') return 2;
+  return value;
+}, z.union([z.literal(1), z.literal(2), z.null()]));
+
 export const eventFormSchema = z
   .object({
     title: z.string().trim(),
@@ -43,6 +51,7 @@ export const eventFormSchema = z
     notes: z.string(),
     description: z.string(),
     location: z.string(),
+    cubiculo: cubiculoSchema,
     event_type: z.enum(EVENT_TYPES),
     status: z.enum(STATUSES),
     priority: z.enum(PRIORITIES),
@@ -110,6 +119,7 @@ export function defaultEventForm(): EventFormValues {
     notes: '',
     description: '',
     location: '',
+    cubiculo: 1,
     event_type: 'appointment',
     status: 'scheduled',
     priority: 'medium',
