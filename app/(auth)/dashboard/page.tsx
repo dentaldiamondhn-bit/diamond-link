@@ -23,13 +23,16 @@ import {
   FilePlus2,
   Bell,
 } from 'lucide-react';
+import { MicroSparkline } from '@/components/ui/MicroSparkline';
+import { CashFlowChart } from '@/components/ui/CashFlowChart';
+import { ChairOccupancyAlerts } from '@/components/ui/ChairOccupancyAlerts';
 import { cn } from '@/lib/utils';
 import { PatientService } from '../../../services/patientService';
 import { CompletedTreatmentService } from '../../../services/completedTreatmentService';
 import { UserAvatar } from '../../../components/ui/UserComponents';
 import { useRoleBasedAccess } from '../../../hooks/useRoleBasedAccess';
 import PatientsTableModal from '../../../components/PatientsTableModal';
-import { formatClock12 } from '@/calendario/timezone';
+import { formatClock12, formatClock12Compact } from '@/calendario/timezone';
 import { formatPhoneDisplay, createWhatsAppUrl } from '@/utils/phoneUtils';
 import AnimatedWhatsApp from '@/components/AnimatedWhatsApp';
 
@@ -73,6 +76,22 @@ const formatEventDateShort = (dateStr?: string | null): string => {
     }
   }
   return dateStr;
+};
+
+const getEventPatientName = (event: any): string =>
+  event?.patient_name || event?.patient?.nombre_completo || event?.title || 'Paciente sin nombre';
+
+const timeToMinutes = (time?: string | null): number => {
+  if (!time) return -1;
+  const [h, m] = time.split(':').map((n: string) => Number(n));
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return -1;
+  return h * 60 + m;
+};
+
+const formatClockHm = (minutes: number): string => {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return formatClock12(`${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`);
 };
 
 // Long es-HN date strings for the WhatsApp reminder, mirroring EventDetailDrawer
@@ -125,7 +144,7 @@ const buildReminderLink = (event: {
   const country = event.phone_country || '504';
   const waNumber = digits.startsWith(country) ? digits : `${country}${digits}`;
   const longDate = longDateEsHN(event.date || '');
-  const timeSpan = `${formatClock12(event.start_time)} – ${formatClock12(
+  const timeSpan = `${formatClock12Compact(event.start_time)} a ${formatClock12Compact(
     event.end_time || event.start_time
   )}`;
   const message = `Buen dia se le recuerda su cita:\nDia: ${longDate}\nHora: ${timeSpan}\nAgradecemos su puntualidad.\nFavor confirmar su asistencia y de no poder asistir a su cita programada favor informar lo antes posible para poder reprogramar.\n*En caso de no confirmar asistencia se reasignara su cupo a otro paciente.*`;
@@ -153,37 +172,46 @@ interface StatTileProps {
   change?: React.ReactNode;
   loading?: boolean;
   onClick?: () => void;
+  sparklineData?: number[];
+  sparklineColor?: string;
 }
 
-function StatTile({ icon, title, value, change, loading, onClick }: StatTileProps) {
+function StatTile({ icon, title, value, change, loading, onClick, sparklineData, sparklineColor = '#14b8a6' }: StatTileProps) {
   const Wrapper = onClick ? 'button' : 'div';
+
   return (
     <Wrapper
       onClick={onClick}
       className={cn(
         'group relative overflow-hidden rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-slate-900/50 backdrop-blur-sm p-4',
         onClick
-          ? 'cursor-pointer text-left hover:border-teal-500/40 hover:bg-slate-100 dark:bg-slate-800/80 transition-[border,background] duration-150'
+          ? 'cursor-pointer text-left hover:border-teal-500/40 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-[border,background] duration-150'
           : '',
       )}
     >
-      <div className="relative flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="text-sm font-medium text-slate-600 dark:text-slate-300 line-clamp-2">{title}</div>
-          <div className="mt-1 text-2xl font-medium text-slate-900 dark:text-slate-100 tabular-nums">
-            {loading ? <span className="text-slate-600">...</span> : value}
-          </div>
-          {change && <div className="mt-0.5 text-xs text-slate-600 dark:text-slate-400 tabular-nums">{change}</div>}
-        </div>
-        <div className="flex items-start gap-1 mt-0.5">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200 dark:border-slate-200 dark:border-slate-700/60 bg-slate-100 dark:bg-slate-100 dark:bg-slate-800/50 text-slate-400">
-            {icon}
-          </div>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1 text-sm font-medium leading-snug text-slate-600 dark:text-slate-300">{title}</div>
+        <div className="flex shrink-0 items-center gap-1.5 text-slate-400">
+          <span className="[&_svg]:h-4 [&_svg]:w-4">{icon}</span>
           {onClick && (
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-400 opacity-0 transition-opacity duration-150 group-hover:opacity-100">
-              <ArrowUpRight size={14} />
+            <span className="flex h-6 w-6 items-center justify-center rounded-full border border-slate-200 bg-slate-100 text-slate-400 opacity-0 transition-opacity duration-150 group-hover:opacity-100 dark:border-slate-700 dark:bg-slate-800">
+              <ArrowUpRight size={12} />
             </span>
           )}
+        </div>
+      </div>
+
+      <div className="mt-2 flex items-end justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <div className="text-2xl font-medium leading-tight text-slate-900 dark:text-slate-100 tabular-nums">
+            {loading ? <span className="text-slate-500">...</span> : value}
+          </div>
+          {change && <div className="mt-1 text-xs leading-snug text-slate-500 dark:text-slate-400 tabular-nums">{change}</div>}
+        </div>
+        <div className="shrink-0 pb-0.5">
+          {sparklineData && sparklineData.length > 1 ? (
+            <MicroSparkline data={sparklineData} color={sparklineColor} width={56} height={22} />
+          ) : null}
         </div>
       </div>
     </Wrapper>
@@ -213,6 +241,11 @@ export default function DashboardPage() {
   const [showProspectModal, setShowProspectModal] = useState<boolean>(false);
   const [prospectPatients, setProspectPatients] = useState<any[]>([]);
   const [prospectModalLoading, setProspectModalLoading] = useState<boolean>(false);
+
+  const [cashFlowRange, setCashFlowRange] = useState<'current_month' | '30d' | '6m' | '1y'>('current_month');
+  const [cashFlowChartType, setCashFlowChartType] = useState<'area' | 'bar' | 'line'>('area');
+  const [cashFlowPoints, setCashFlowPoints] = useState<Array<{ date: string; label: string; ingresos: number; egresos: number | null; flujoNeto: number; citasProgramadas: number }>>([]);
+  const [cashFlowLoading, setCashFlowLoading] = useState<boolean>(true);
 
   const openPatientsModal = async () => {
     try {
@@ -294,18 +327,14 @@ export default function DashboardPage() {
   const refreshUpcomingEvents = useCallback(async () => {
     if (!user?.id) return;
     try {
-      const evRes = await fetch('/api/events/upcoming', {
-        headers: { 'x-user-id': user.id },
-      });
+      const evRes = await fetch('/api/events/upcoming');
       const userUpcomingEvents = evRes.ok ? await evRes.json() : [];
       setUpcomingEvents(userUpcomingEvents);
 
       const participantsData: Record<string, any[]> = {};
       for (const event of userUpcomingEvents) {
         if (event.id) {
-          const res = await fetch(`/api/events/${event.id}/participants`, {
-            headers: { 'x-user-id': event.user_id },
-          });
+          const res = await fetch(`/api/events/${event.id}/participants`);
           if (res.ok) {
             participantsData[event.id] = await res.json();
           } else {
@@ -318,6 +347,26 @@ export default function DashboardPage() {
       console.error('Error refreshing upcoming events:', error);
     }
   }, [user?.id]);
+
+  const loadCashFlowMetrics = useCallback(async (range: 'current_month' | '30d' | '6m' | '1y') => {
+    try {
+      setCashFlowLoading(true);
+      const res = await fetch(`/api/dashboard/metrics?range=${range}`, { cache: 'no-store' });
+      if (!res.ok) throw new Error('Failed to load dashboard metrics');
+      const json = await res.json();
+      setCashFlowPoints(Array.isArray(json.points) ? json.points : []);
+      setTodayIncome(Number(json.todayIngresos ?? 0));
+    } catch (error) {
+      console.error('Error loading dashboard metrics:', error);
+      setCashFlowPoints([]);
+    } finally {
+      setCashFlowLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadCashFlowMetrics(cashFlowRange);
+  }, [cashFlowRange, loadCashFlowMetrics]);
 
   useEffect(() => {
     const fetchDashboardData = async () => {
@@ -387,16 +436,6 @@ export default function DashboardPage() {
           const followUpJson = await followUpRes.json();
           setFollowUpCount(followUpJson.data?.length || 0);
 
-          const today = new Date();
-          const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-          const tomorrowStart = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
-          const { ReportsService } = await import('../../../services/reportsService');
-          const receivedToday = await ReportsService.getCashReceivedInRange(
-            todayStart.toISOString(),
-            tomorrowStart.toISOString()
-          );
-          setTodayIncome(receivedToday);
-
         } else {
           const patients = await PatientService.getPatients();
           setPatientCount(patients.length);
@@ -410,7 +449,6 @@ export default function DashboardPage() {
         setPatientCount(0);
         setTreatmentCount(0);
         setAverageRevenue(0);
-        setTodayIncome(0);
         setPatientStats({ newPatients: 0, returningPatients: 0 });
         setUpcomingEvents([]);
       } finally {
@@ -470,12 +508,85 @@ export default function DashboardPage() {
     };
   }, [user?.id, refreshUpcomingEvents]);
 
-  const todayLabel = safeLocaleDate(new Date(), {
-    weekday: 'long',
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
+  const [now, setNow] = useState<Date | null>(null);
+
+  useEffect(() => {
+    setNow(new Date());
+  }, []);
+
+  const todayLabel = now
+    ? safeLocaleDate(now, {
+        weekday: 'long',
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+      })
+    : '';
+
+  const todayKey = now
+    ? `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+    : '';
+
+  const nowMinutes = now ? now.getHours() * 60 + now.getMinutes() : -1;
+
+  const todayEvents = upcomingEvents.filter((event) => event?.date === todayKey && event?.status !== 'cancelled');
+  const chairs = [1, 2].map((cubiculo) => {
+    const assigned = todayEvents
+      .filter((event) => Number(event?.cubiculo) === cubiculo)
+      .slice()
+      .sort((a, b) => (a.start_time || '').localeCompare(b.start_time || ''));
+    const current = assigned.find((event) => {
+      const start = timeToMinutes(event.start_time);
+      const end = timeToMinutes(event.end_time) > start ? timeToMinutes(event.end_time) : start + 30;
+      return start >= 0 && nowMinutes >= start && nowMinutes < end;
+    });
+    const next = assigned.find((event) => timeToMinutes(event.start_time) > nowMinutes);
+    const source = current || next;
+    const endMinutes = source ? (timeToMinutes(source.end_time) > timeToMinutes(source.start_time) ? timeToMinutes(source.end_time) : timeToMinutes(source.start_time) + 30) : -1;
+    return {
+      id: cubiculo,
+      name: `Cubículo ${cubiculo}`,
+      status: current ? ('occupied' as const) : ('available' as const),
+      patientName: source ? getEventPatientName(source) : undefined,
+      until: current && endMinutes >= 0 ? formatClockHm(endMinutes) : undefined,
+      nextTime: !current && source?.start_time ? formatClock12(source.start_time) : undefined,
+    };
   });
+
+  const pendingConfirmations = todayEvents.filter((event) => ['pending', 'scheduled'].includes(String(event?.status || ''))).length;
+  const financialAlerts = [
+    {
+      id: 'today-agenda',
+      type: 'confirmation' as const,
+      message: `${todayEvents.length} cita${todayEvents.length === 1 ? '' : 's'} programada${todayEvents.length === 1 ? '' : 's'} hoy`,
+      href: '/calendario',
+      action: 'Ver calendario',
+    },
+    ...(pendingConfirmations > 0
+      ? [{
+          id: 'pending-confirmations',
+          type: 'pending' as const,
+          message: `${pendingConfirmations} cita${pendingConfirmations === 1 ? '' : 's'} por confirmar`,
+          href: '/calendario',
+          action: 'Revisar agenda',
+        }]
+      : [{
+          id: 'no-pending',
+          type: 'confirmation' as const,
+          message: 'Sin citas pendientes de confirmación hoy',
+          href: '/calendario',
+          action: 'Agenda al día',
+        }]),
+    {
+      id: 'income-today',
+      type: 'confirmation' as const,
+      message: 'Ingresos cobrados hoy:',
+      amount: formatHNL(todayIncome),
+      href: '/reports',
+      action: 'Ver reportes',
+    },
+  ];
+
 
   return (
     <>
@@ -508,6 +619,8 @@ export default function DashboardPage() {
                   change={`${patientStats.newPatients} nuevos · ${patientStats.returningPatients} recurrentes`}
                   loading={loading}
                   onClick={openPatientsModal}
+                  sparklineData={cashFlowPoints.map((p) => p.citasProgramadas)}
+                  sparklineColor="#2dd4bf"
                 />
                 <StatTile
                   icon={<Activity size={20} />}
@@ -515,6 +628,8 @@ export default function DashboardPage() {
                   value={treatmentCount}
                   change={averageRevenue > 0 ? `Promedio: ${formatHNL(averageRevenue)}` : 'Sin datos'}
                   loading={loading}
+                  sparklineData={cashFlowPoints.map((p) => p.citasProgramadas)}
+                  sparklineColor="#14b8a6"
                 />
                 <StatTile
                   icon={<CalendarClock size={20} />}
@@ -522,6 +637,8 @@ export default function DashboardPage() {
                   value={individualTreatmentCount}
                   change="Este mes"
                   loading={loading}
+                  sparklineData={cashFlowPoints.map((p) => p.citasProgramadas)}
+                  sparklineColor="#38bdf8"
                 />
                 <StatTile
                   icon={<CalendarClock size={20} />}
@@ -530,6 +647,8 @@ export default function DashboardPage() {
                   change="Más de 5 meses sin tratamiento"
                   loading={loading}
                   onClick={() => router.push('/patient-follow-up')}
+                  sparklineData={cashFlowPoints.map((p) => p.citasProgramadas)}
+                  sparklineColor="#f59e0b"
                 />
                 <StatTile
                   icon={<Users size={20} />}
@@ -538,6 +657,8 @@ export default function DashboardPage() {
                   change="Marcados en odontograma"
                   loading={loading}
                   onClick={openProspectOrtoModal}
+                  sparklineData={cashFlowPoints.map((p) => p.citasProgramadas)}
+                  sparklineColor="#a78bfa"
                 />
               </>
             ) : userRole === 'admin' ? (
@@ -548,6 +669,8 @@ export default function DashboardPage() {
                   value={patientCount}
                   change="Todos los roles"
                   loading={loading}
+                  sparklineData={cashFlowPoints.map((p) => p.citasProgramadas)}
+                  sparklineColor="#2dd4bf"
                 />
                 <StatTile
                   icon={<Activity size={20} />}
@@ -555,6 +678,8 @@ export default function DashboardPage() {
                   value={treatmentCount}
                   change="Todos los tratamientos"
                   loading={loading}
+                  sparklineData={cashFlowPoints.map((p) => p.citasProgramadas)}
+                  sparklineColor="#14b8a6"
                 />
                 <StatTile
                   icon={<DollarSign size={20} />}
@@ -562,6 +687,8 @@ export default function DashboardPage() {
                   value={formatHNL(todayIncome)}
                   change="Efectivo recibido hoy"
                   loading={loading}
+                  sparklineData={cashFlowPoints.map((p) => p.ingresos)}
+                  sparklineColor="#14b8a6"
                 />
                 <StatTile
                   icon={<TrendingUp size={20} />}
@@ -569,6 +696,8 @@ export default function DashboardPage() {
                   value="87%"
                   change="vs mes pasado"
                   loading={loading}
+                  sparklineData={cashFlowPoints.map((p) => p.citasProgramadas)}
+                  sparklineColor="#38bdf8"
                 />
                 <StatTile
                   icon={<CalendarClock size={20} />}
@@ -576,6 +705,8 @@ export default function DashboardPage() {
                   value={individualTreatmentCount}
                   change="Este mes"
                   loading={loading}
+                  sparklineData={cashFlowPoints.map((p) => p.citasProgramadas)}
+                  sparklineColor="#a78bfa"
                 />
                 <StatTile
                   icon={<CalendarClock size={20} />}
@@ -584,6 +715,8 @@ export default function DashboardPage() {
                   change="Más de 5 meses sin tratamiento"
                   loading={loading}
                   onClick={() => router.push('/patient-follow-up')}
+                  sparklineData={cashFlowPoints.map((p) => p.citasProgramadas)}
+                  sparklineColor="#f59e0b"
                 />
                 <StatTile
                   icon={<Users size={20} />}
@@ -592,6 +725,8 @@ export default function DashboardPage() {
                   change="Marcados en odontograma"
                   loading={loading}
                   onClick={openProspectOrtoModal}
+                  sparklineData={cashFlowPoints.map((p) => p.citasProgramadas)}
+                  sparklineColor="#a78bfa"
                 />
               </>
             ) : userRole === 'staff' ? (
@@ -602,6 +737,8 @@ export default function DashboardPage() {
                   value="5"
                   change="Por completar"
                   loading={loading}
+                  sparklineData={cashFlowPoints.map((p) => p.citasProgramadas)}
+                  sparklineColor="#f59e0b"
                 />
                 <StatTile
                   icon={<MessageSquare size={20} />}
@@ -609,6 +746,8 @@ export default function DashboardPage() {
                   value="3"
                   change="Sin responder"
                   loading={loading}
+                  sparklineData={cashFlowPoints.map((p) => p.citasProgramadas)}
+                  sparklineColor="#38bdf8"
                 />
                 <StatTile
                   icon={<FileText size={20} />}
@@ -616,6 +755,8 @@ export default function DashboardPage() {
                   value="8"
                   change="Por procesar"
                   loading={loading}
+                  sparklineData={cashFlowPoints.map((p) => p.citasProgramadas)}
+                  sparklineColor="#14b8a6"
                 />
                 <StatTile
                   icon={<Users size={20} />}
@@ -624,6 +765,8 @@ export default function DashboardPage() {
                   change="Marcados en odontograma"
                   loading={loading}
                   onClick={openProspectOrtoModal}
+                  sparklineData={cashFlowPoints.map((p) => p.citasProgramadas)}
+                  sparklineColor="#a78bfa"
                 />
               </>
             ) : (
@@ -635,6 +778,8 @@ export default function DashboardPage() {
                     value={patientCount}
                     change="En el sistema"
                     loading={loading}
+                    sparklineData={cashFlowPoints.map((p) => p.citasProgramadas)}
+                    sparklineColor="#2dd4bf"
                   />
                 </div>
                 <StatTile
@@ -644,13 +789,33 @@ export default function DashboardPage() {
                   change="Marcados en odontograma"
                   loading={loading}
                   onClick={openProspectOrtoModal}
+                  sparklineData={cashFlowPoints.map((p) => p.citasProgramadas)}
+                  sparklineColor="#a78bfa"
                 />
               </>
             )}
           </div>
 
-          {/* Próximos Eventos */}
-          <div className="overflow-hidden rounded-12 border border-slate-800/50 bg-white dark:bg-slate-900/60 shadow-sm">
+        {/* Main content: chart + occupancy */}
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 mb-8">
+          <div className="xl:col-span-2 rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-slate-900/50 backdrop-blur-sm overflow-hidden p-4 sm:p-5 min-h-[420px]">
+            <CashFlowChart
+              data={cashFlowPoints}
+              loading={cashFlowLoading}
+              chartType={cashFlowChartType}
+              onChartTypeChange={setCashFlowChartType}
+              selectedTimeframe={cashFlowRange}
+              onTimeframeChange={(range) => setCashFlowRange(range as 'current_month' | '30d' | '6m' | '1y')}
+            />
+          </div>
+          <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-slate-900/50 backdrop-blur-sm overflow-hidden p-4 sm:p-5">
+            <ChairOccupancyAlerts chairs={chairs} financialAlerts={financialAlerts} loading={loading} />
+          </div>
+        </div>
+
+        {/* Próximos eventos */}
+        <div className="grid grid-cols-1 gap-6 mb-8">
+          <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-slate-900/50 backdrop-blur-sm overflow-hidden">
             <div className="flex items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800/40 px-4 py-3 sm:px-6">
               <div className="flex items-center gap-2">
                 <div className="flex h-8 w-8 items-center justify-center rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-100 dark:bg-slate-800/50 text-slate-400">
@@ -658,13 +823,15 @@ export default function DashboardPage() {
                 </div>
                 <h3 className="text-base font-semibold text-slate-900 dark:text-slate-200">Próximos eventos</h3>
               </div>
-              <Link
-                href="/calendario"
-                className="inline-flex items-center gap-1 text-xs font-medium text-teal-500 dark:text-teal-400 hover:text-teal-400"
-              >
-                Ver calendario
-                <ArrowUpRight size={12} />
-              </Link>
+              <div className="flex items-center gap-2">
+                <Link
+                  href="/calendario"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-teal-500 dark:text-teal-400 hover:text-teal-400"
+                >
+                  Ver calendario
+                  <ArrowUpRight size={12} />
+                </Link>
+              </div>
             </div>
 
             <div className="p-4 sm:p-6">
@@ -690,157 +857,189 @@ export default function DashboardPage() {
                 </div>
               ) : (
                 <div className="divide-y divide-slate-200 dark:divide-slate-800/40">
-                  {upcomingEvents.map((event) => (
-                    <div
-                      key={event.id}
-                      className="pt-4 pb-3"
-                    >
-                      <div className="flex items-start justify-between gap-4">
-                        <div className="min-w-0 flex-1 flex flex-col gap-1.5">
-                          <span className="inline-flex items-center gap-1.5 w-fit self-start px-2.5 py-0.5 rounded-full border border-teal-500/20 bg-teal-500/10 text-[10px] font-medium text-teal-400">
-                            <span className="h-1.5 w-1.5 rounded-full bg-teal-400"></span>
-                            {event.status === 'confirmed' ? 'Confirmada' :
-                             event.status === 'pending' ? 'Pendiente' :
-                             event.status}
-                          </span>
-                          <div className="font-medium text-slate-900 dark:text-slate-200 line-clamp-1">
-                            {event.patient_name || event.patient?.nombre_completo || event.title}
-                          </div>
-                          <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 tabular-nums">
-                            <CalendarDays size={12} className="shrink-0" />
-                            <span>{formatEventDateShort(event.date)}</span>
-                            {event.start_time && <span className="text-slate-600">•</span>}
-                            {event.start_time && <span>{formatClock12(event.start_time)}</span>}
-                            {event.end_time && <span className="text-slate-600">–</span>}
-                            {event.end_time && <span>{formatClock12(event.end_time)}</span>}
-                          </div>
-                          {event.location && (
-                            <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400">
-                              <MapPin size={12} className="shrink-0" />
-                              <span>{event.location}</span>
-                            </div>
-                          )}
-                          {event.description && (
-                            <div className="text-sm text-slate-600 dark:text-slate-400 line-clamp-2">{event.description}</div>
-                          )}
-                        </div>
+                  {upcomingEvents.map((event) => {
+                    const statusLabel =
+                      event.status === 'confirmed'
+                        ? 'Confirmada'
+                        : event.status === 'pending'
+                          ? 'Pendiente'
+                          : event.status === 'cancelled'
+                            ? 'Cancelada'
+                            : 'Programada';
+                    const statusTone =
+                      event.status === 'confirmed'
+                        ? 'border-teal-500/20 bg-teal-500/10 text-teal-500 dark:text-teal-400'
+                        : event.status === 'pending'
+                          ? 'border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                          : event.status === 'cancelled'
+                            ? 'border-rose-500/20 bg-rose-500/10 text-rose-600 dark:text-rose-400'
+                            : 'border-slate-300/60 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300';
+                    const dotTone =
+                      event.status === 'confirmed'
+                        ? 'bg-teal-400'
+                        : event.status === 'pending'
+                          ? 'bg-amber-400'
+                          : event.status === 'cancelled'
+                            ? 'bg-rose-400'
+                            : 'bg-slate-400';
+                    const patientName =
+                      event.patient_name || event.patient?.nombre_completo || event.title || 'Paciente sin nombre';
 
-                        <div className="flex shrink-0 flex-col items-end justify-between gap-2">
-                          {eventParticipants[event.id] && eventParticipants[event.id].length > 0 && (
-                            <div className="flex items-center gap-1">
-                              <span className="text-[10px] text-slate-600 dark:text-slate-400">Participantes:</span>
-                              <div className="flex -space-x-1">
-                                {eventParticipants[event.id].slice(0, 4).map((participant) => (
-                                  <div key={participant.id} className="relative" title={`${participant.first_name} ${participant.last_name} (${participant.role === 'owner' ? 'Organizador' : participant.role === 'invitee_accepted' ? 'Invitado' : 'Pendiente'})`}>
-                                    <div className="w-7 h-7 rounded-full overflow-hidden border border-white/10 bg-slate-700">
-                                      {participant.profileImageUrl ? (
+                    return (
+                      <div key={event.id} className="px-1 py-4 sm:px-2">
+                        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+                          <div className="min-w-0 flex-1 space-y-1.5">
+                            <span className={cn('inline-flex w-fit items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-medium', statusTone)}>
+                              <span className={cn('h-1.5 w-1.5 rounded-full', dotTone)} />
+                              {statusLabel}
+                            </span>
+                            <div className="truncate text-base font-medium text-slate-900 dark:text-slate-100">
+                              {patientName}
+                            </div>
+                            <div className="flex items-center gap-1.5 whitespace-nowrap text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                              <CalendarDays size={12} className="shrink-0 text-slate-400" />
+                              <span>{formatEventDateShort(event.date)}</span>
+                              {event.start_time && <span className="text-slate-400">•</span>}
+                              {event.start_time && <span>{formatClock12(event.start_time)}</span>}
+                              {(event.end_time || event.start_time) && <span className="text-slate-400">–</span>}
+                              {(event.end_time || event.start_time) && <span>{formatClock12(event.end_time || event.start_time)}</span>}
+                            </div>
+                            {(event.location || event.cubiculo) && (
+                              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                                {event.location && (
+                                  <span className="inline-flex items-center gap-1.5 min-w-0">
+                                    <MapPin size={12} className="shrink-0 text-slate-400" />
+                                    <span className="truncate">{event.location}</span>
+                                  </span>
+                                )}
+                                {event.cubiculo ? (
+                                  <span className="inline-flex items-center rounded-full border border-cyan-200/80 bg-cyan-50/80 px-2 py-0.5 text-[10px] font-semibold text-cyan-700 dark:border-cyan-500/30 dark:bg-cyan-500/10 dark:text-cyan-200">
+                                    Cubículo {event.cubiculo}
+                                  </span>
+                                ) : null}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="flex shrink-0 flex-col items-start gap-2 md:items-end">
+                            {eventParticipants[event.id] && eventParticipants[event.id].length > 0 && (
+                              <div className="flex items-center gap-2">
+                                <span className="text-[10px] text-slate-500 dark:text-slate-400">Participantes:</span>
+                                <div className="flex -space-x-1">
+                                  {eventParticipants[event.id].slice(0, 4).map((participant: any) => (
+                                    <div
+                                      key={participant.id}
+                                      className="relative"
+                                      title={`${participant.first_name} ${participant.last_name} (${participant.role === 'owner' ? 'Organizador' : participant.role === 'invitee_accepted' ? 'Invitado' : 'Pendiente'})`}
+                                    >
+                                      <div className="h-7 w-7 overflow-hidden rounded-full border border-white/10 bg-slate-700">
                                         <img
-                                          src={participant.profileImageUrl}
+                                          src={
+                                            participant.profileImageUrl ||
+                                            `https://ui-avatars.com/api/?name=${encodeURIComponent(
+                                              `${participant.first_name} ${participant.last_name}`.trim() || 'U',
+                                            )}&background=random&size=32`
+                                          }
                                           alt={`${participant.first_name} ${participant.last_name}`}
-                                          className="w-full h-full object-cover"
+                                          className="h-full w-full object-cover"
                                           onError={(e) => {
-                                            const names = `${participant.first_name} ${participant.last_name}`.replace(/\s+/g, '+');
+                                            const names = encodeURIComponent(`${participant.first_name} ${participant.last_name}`.trim() || 'U');
                                             e.currentTarget.src = `https://ui-avatars.com/api/?name=${names}&background=random&size=32`;
                                           }}
                                         />
-                                      ) : (
-                                        <img
-                                          src={`https://ui-avatars.com/api/?name=${participant.first_name}+${participant.last_name}&background=random&size=32`}
-                                          alt={`${participant.first_name} ${participant.last_name}`}
-                                          className="w-full h-full object-cover"
-                                        />
+                                      </div>
+                                      {participant.role === 'owner' && (
+                                        <div className="absolute -left-1 -top-1 flex h-3 w-3 items-center justify-center rounded-full border border-slate-900 bg-teal-500">
+                                          <i className="fas fa-crown text-[7px] text-white"></i>
+                                        </div>
                                       )}
                                     </div>
-                                    {participant.role === 'owner' && (
-                                      <div className="absolute -left-1 -top-1 w-3 h-3 rounded-full border border-slate-900 bg-teal-500 flex items-center justify-center">
-                                        <i className="fas fa-crown text-white text-[10px]"></i>
-                                      </div>
-                                    )}
-                                  </div>
-                                ))}
-                                {eventParticipants[event.id].length > 4 && (
-                                  <div className="w-7 h-7 rounded-full border border-white/10 bg-slate-700 flex items-center justify-center text-[10px] font-medium text-slate-600 dark:text-slate-300">
-                                    +{eventParticipants[event.id].length - 4}
-                                  </div>
-                                )}
+                                  ))}
+                                  {eventParticipants[event.id].length > 4 && (
+                                    <div className="flex h-7 w-7 items-center justify-center rounded-full border border-white/10 bg-slate-700 text-[10px] font-medium text-slate-300">
+                                      +{eventParticipants[event.id].length - 4}
+                                    </div>
+                                  )}
+                                </div>
                               </div>
-                            </div>
-                          )}
-                          <div className="flex items-center gap-2.5 w-full">
-                            {event.patient_id ? (
-                              <Link
-                                href={`/menu-navegacion?id=${encodeURIComponent(event.patient_id)}`}
-                                className="inline-flex items-center gap-1.5 rounded-full border border-teal-500/40 bg-teal-500/10 px-3 py-1 text-xs font-medium text-teal-400 hover:bg-teal-500/20 transition-[background,border] duration-150"
-                              >
-                                <LayoutGrid size={12} />
-                                Menú
-                              </Link>
-                            ) : (
-                              <Link
-                                href="/patient-form"
-                                className="inline-flex items-center gap-1.5 rounded-full border border-teal-500/40 bg-teal-500/10 px-3 py-1 text-xs font-medium text-teal-400 hover:bg-teal-500/20 transition-[background,border] duration-150"
-                              >
-                                <FilePlus2 size={12} />
-                                Nueva historia clínica
-                              </Link>
                             )}
-                            {event.phone && (
-                              <>
-                                <a
-                                  href={whatsAppLink(event.phone, event.phone_country)}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  title="Abrir chat de WhatsApp"
-                                  className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-400 hover:bg-emerald-500/20 transition-[background] duration-150"
+
+                            <div className="flex flex-wrap items-center gap-2 justify-start md:justify-end">
+                              {event.patient_id ? (
+                                <Link
+                                  href={`/menu-navegacion?id=${encodeURIComponent(event.patient_id)}`}
+                                  className="inline-flex items-center gap-1.5 rounded-full border border-teal-500/40 bg-teal-500/10 px-3 py-1 text-xs font-medium text-teal-500 dark:text-teal-400 hover:bg-teal-500/20 transition-[background,border] duration-150"
                                 >
-                                  <AnimatedWhatsApp size={14} className="shrink-0" />
-                                  {formatPhoneDisplay(event.phone, event.phone_country || '504')}
-                                </a>
-                                <a
-                                  href={buildReminderLink(event)}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  title="Enviar recordatorio de cita por WhatsApp"
-                                  className="inline-flex items-center gap-1.5 rounded-full border border-green-500/30 bg-green-500/10 px-2.5 py-1 text-xs font-medium text-green-700 hover:bg-green-500/20 transition-[background,border] duration-150"
+                                  <LayoutGrid size={12} />
+                                  Menú
+                                </Link>
+                              ) : (
+                                <Link
+                                  href="/patient-form"
+                                  className="inline-flex items-center gap-1.5 rounded-full border border-teal-500/40 bg-teal-500/10 px-3 py-1 text-xs font-medium text-teal-500 dark:text-teal-400 hover:bg-teal-500/20 transition-[background,border] duration-150"
                                 >
-                                  <Bell size={14} className="shrink-0" />
-                                  Recordatorio
-                                </a>
-                              </>
+                                  <FilePlus2 size={12} />
+                                  Nueva historia clínica
+                                </Link>
+                              )}
+                              {event.phone && (
+                                <>
+                                  <a
+                                    href={whatsAppLink(event.phone, event.phone_country)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    title="Abrir chat de WhatsApp"
+                                    className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 transition-[background] duration-150"
+                                  >
+                                    <AnimatedWhatsApp size={14} className="shrink-0" />
+                                    {formatPhoneDisplay(event.phone, event.phone_country || '504')}
+                                  </a>
+                                  <a
+                                    href={buildReminderLink(event)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    title="Enviar recordatorio de cita por WhatsApp"
+                                    className="inline-flex items-center gap-1.5 rounded-full border border-green-500/30 bg-green-500/10 px-2.5 py-1 text-xs font-medium text-green-700 dark:text-green-400 hover:bg-green-500/20 transition-[background,border] duration-150"
+                                  >
+                                    <Bell size={14} className="shrink-0" />
+                                    Recordatorio
+                                  </a>
+                                </>
                               )}
                             </div>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
           </div>
         </div>
       </div>
+    </div>
+    {showPatientsModal && (
+      <PatientsTableModal
+        title="Mis pacientes - Detalles completos"
+        loading={patientsModalLoading}
+        patients={doctorPatients}
+        onClose={closePatientsModal}
+        emptyTitle="No tienes pacientes asignados"
+        emptyDescription="No se encontraron pacientes para tu cuenta."
+      />
+    )}
 
-      {showPatientsModal && (
-        <PatientsTableModal
-          title="Mis pacientes - Detalles completos"
-          loading={patientsModalLoading}
-          patients={doctorPatients}
-          onClose={closePatientsModal}
-          emptyTitle="No tienes pacientes asignados"
-          emptyDescription="No se encontraron pacientes para tu cuenta."
-        />
-      )}
-
-      {showProspectModal && (
-        <PatientsTableModal
-          title="Prospecto para ortodoncia - Pacientes"
-          loading={prospectModalLoading}
-          patients={prospectPatients}
-          onClose={closeProspectOrtoModal}
-          emptyTitle="No hay pacientes marcados"
-          emptyDescription="No hay pacientes marcados como prospecto para ortodoncia en el odontograma."
-        />
-      )}
-    </>
+    {showProspectModal && (
+      <PatientsTableModal
+        title="Prospecto para ortodoncia - Pacientes"
+        loading={prospectModalLoading}
+        patients={prospectPatients}
+        onClose={closeProspectOrtoModal}
+        emptyTitle="No hay pacientes marcados"
+        emptyDescription="No hay pacientes marcados como prospecto para ortodoncia en el odontograma."
+      />
+    )}
+  </>
   );
 }

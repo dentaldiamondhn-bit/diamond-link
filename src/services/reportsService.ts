@@ -329,6 +329,49 @@ export class ReportsService {
   }
 
   /**
+   * Daily cash received (HNL) series for dashboards.
+   * Reuses the same cash-ledger rules as reports (isCashLedgerEntry + paymentToHNL).
+   */
+  static async getDailyCashFlowSeries(
+    startDate: string,
+    endDate: string,
+    doctorEmail?: string,
+    doctorUserId?: string
+  ): Promise<Array<{ date: string; ingresos: number }>> {
+    try {
+      const payments = await this.getCashPaymentsInRange(startDate, endDate, doctorEmail, doctorUserId);
+      const byDate = new Map<string, number>();
+
+      for (const payment of payments) {
+        // Bucket by the stored local date (first 10 chars) so a fecha_pago
+        // carrying a time component can never shift into the next UTC day.
+        const date = String(payment.fecha_pago || '').slice(0, 10);
+        const amount = this.paymentToHNL(
+          payment.monto_pago,
+          payment.moneda,
+          payment.monto_convertido,
+          payment.moneda_conversion,
+          payment.tasa_conversion
+        );
+        byDate.set(date, (byDate.get(date) || 0) + amount);
+      }
+
+      const series: Array<{ date: string; ingresos: number }> = [];
+      const cursor = new Date(`${startDate.slice(0, 10)}T00:00:00.000Z`);
+      const end = new Date(`${endDate.slice(0, 10)}T00:00:00.000Z`);
+      for (let d = new Date(cursor); d <= end; d.setUTCDate(d.getUTCDate() + 1)) {
+        const key = d.toISOString().split('T')[0];
+        series.push({ date: key, ingresos: Number((byDate.get(key) || 0).toFixed(2)) });
+      }
+
+      return series;
+    } catch (error) {
+      console.error('Error fetching daily cash flow series:', error);
+      return [];
+    }
+  }
+
+  /**
    * Cash actually received (HNL) per patient — excludes saldo_positivo / advance-concept entries.
    * Includes standalone "Pago Adelantado" payments (tratamiento_completado_id NULL) via payments.paciente_id.
    */
@@ -646,7 +689,6 @@ export class ReportsService {
       });
 
       const totalCount = Array.from(treatmentMap.values()).reduce((sum, t) => sum + t.count, 0);
-      const totalRevenue = Array.from(treatmentMap.values()).reduce((sum, t) => sum + t.revenue, 0);
 
       const treatmentTypes: TreatmentType[] = Array.from(treatmentMap.entries())
         .map(([name, data]) => ({
@@ -854,9 +896,6 @@ export class ReportsService {
 
   static async getDetailedPatientAnalytics(startDate?: string, endDate?: string, doctorEmail?: string, doctorUserId?: string): Promise<PatientAnalytics[]> {
     try {
-      const queryStartDate = startDate || new Date(new Date().setDate(new Date().getDate() - 365)).toISOString();
-      const queryEndDate = endDate || new Date().toISOString();
-
       let patientsQuery = supabase
         .from('patients')
         .select('paciente_id, nombre_completo, numero_identidad, telefono, doctor, fecha_inicio');
