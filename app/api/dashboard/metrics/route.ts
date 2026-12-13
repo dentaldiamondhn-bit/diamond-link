@@ -72,7 +72,11 @@ function getRangeWindow(range: RangeKey, clinicTodayKey: string): { startDate: s
   }
 }
 
-async function getScheduledAppointmentsSeries(startDate: string, endDate: string, userId: string): Promise<Array<{ date: string; citasProgramadas: number }>> {
+async function getScheduledAppointmentsSeries(
+  startDate: string,
+  endDate: string,
+  userId: string
+): Promise<{ counts: Array<{ date: string; citasProgramadas: number }>; patientIdsByDate: Map<string, Set<string>> }> {
   const supabase = createServerServiceClient();
   const aliasIds = await calendarAliasIdsAsync(userId);
 
@@ -92,7 +96,7 @@ async function getScheduledAppointmentsSeries(startDate: string, endDate: string
 
   const { data, error } = await supabase
     .from('events')
-    .select('date,status')
+    .select('date,status,patient_id')
     .or(orParts.join(','))
     .gte('date', startDate)
     .lte('date', endDate)
@@ -100,57 +104,118 @@ async function getScheduledAppointmentsSeries(startDate: string, endDate: string
 
   if (error) throw error;
 
-  const counts = new Map<string, number>();
+  const eventCounts = new Map<string, number>();
+  const patientIdsByDate = new Map<string, Set<string>>();
   for (const row of data || []) {
     const key = String(row.date || '').slice(0, 10);
     if (!key) continue;
-    counts.set(key, (counts.get(key) || 0) + 1);
+    eventCounts.set(key, (eventCounts.get(key) || 0) + 1);
+    if (row.patient_id) {
+      const patients = patientIdsByDate.get(key) || new Set<string>();
+      patients.add(String(row.patient_id));
+      patientIdsByDate.set(key, patients);
+    }
   }
 
-  const series: Array<{ date: string; citasProgramadas: number }> = [];
+  const counts: Array<{ date: string; citasProgramadas: number }> = [];
   const cursor = new Date(`${startDate}T00:00:00.000Z`);
   const end = new Date(`${endDate}T00:00:00.000Z`);
   for (let d = new Date(cursor); d <= end; d.setUTCDate(d.getUTCDate() + 1)) {
     const key = toDateKey(d);
-    series.push({ date: key, citasProgramadas: counts.get(key) || 0 });
+    counts.push({ date: key, citasProgramadas: eventCounts.get(key) || 0 });
   }
-  return series;
+  return { counts, patientIdsByDate };
+}
+
+// Daily completed treatments (`tratamientos_completados` grouped by fecha_cita)
+// plus the patients they belong to, so "Pacientes atendidos" can union them
+// with the day's attended appointments.
+async function getCompletedTreatmentsSeries(
+  startDate: string,
+  endDate: string
+): Promise<{ counts: Array<{ date: string; tratamientosCompletados: number }>; patientIdsByDate: Map<string, Set<string>> }> {
+  const supabase = createServerServiceClient();
+  const { data, error } = await supabase
+    .from('tratamientos_completados')
+    .select('fecha_cita, paciente_id')
+    .gte('fecha_cita', startDate)
+    .lte('fecha_cita', endDate);
+  if (error) throw error;
+
+  const treatmentCounts = new Map<string, number>();
+  const patientIdsByDate = new Map<string, Set<string>>();
+  for (const row of data || []) {
+    const key = String(row.fecha_cita || '').slice(0, 10);
+    if (!key) continue;
+    treatmentCounts.set(key, (treatmentCounts.get(key) || 0) + 1);
+    if (row.paciente_id) {
+      const patients = patientIdsByDate.get(key) || new Set<string>();
+      patients.add(String(row.paciente_id));
+      patientIdsByDate.set(key, patients);
+    }
+  }
+
+  const counts: Array<{ date: string; tratamientosCompletados: number }> = [];
+  const cursor = new Date(`${startDate}T00:00:00.000Z`);
+  const end = new Date(`${endDate}T00:00:00.000Z`);
+  for (let d = new Date(cursor); d <= end; d.setUTCDate(d.getUTCDate() + 1)) {
+    const key = toDateKey(d);
+    counts.push({ date: key, tratamientosCompletados: treatmentCounts.get(key) || 0 });
+  }
+  return { counts, patientIdsByDate };
 }
 
 function aggregateSeries(
   cashSeries: Array<{ date: string; ingresos: number }>,
   appointmentSeries: Array<{ date: string; citasProgramadas: number }>,
+  treatmentSeries: Array<{ date: string; tratamientosCompletados: number }>,
+  patientsByDate: Map<string, Set<string>>,
   granularity: 'day' | 'month'
 ) {
   if (granularity === 'day') {
-    const apptByDate = new Map(appointmentSeries.map((p) => [p.date, p.citasProgramadas]));
-    return cashSeries.map((p) => {
-      const ingresos = Number(p.ingresos || 0);
-      return {
-        date: p.date,
-        label: p.date.slice(8, 10) + '/' + p.date.slice(5, 7),
-        ingresos,
-        egresos: null as number | null,
-        flujoNeto: ingresos,
-        citasProgramadas: apptByDate.get(p.date) || 0,
-      };
-    });
+    const citasByDate = new Map(appointmentSeries.map((p) => [p.date, p.citasProgramadas]));
+    const tratamientosByDate = new Map(treatmentSeries.map((p) => [p.date, p.tratamientosCompletados]));
+    return cashSeries.map((p) => ({
+      date: p.date,
+      label: p.date.slice(8, 10) + '/' + p.date.slice(5, 7),
+      ingresos: Number(p.ingresos || 0),
+      citasProgramadas: citasByDate.get(p.date) || 0,
+      tratamientosCompletados: tratamientosByDate.get(p.date) || 0,
+      pacientesAtendidos: patientsByDate.get(p.date)?.size || 0,
+    }));
   }
 
-  const buckets = new Map<string, { date: string; label: string; ingresos: number; citasProgramadas: number }>();
-  for (const p of cashSeries) {
-    const d = new Date(`${p.date}T00:00:00.000Z`);
+  const buckets = new Map<string, {
+    date: string;
+    label: string;
+    ingresos: number;
+    citasProgramadas: number;
+    tratamientosCompletados: number;
+    patientIds: Set<string>;
+  }>();
+  const getBucket = (date: string) => {
+    const d = new Date(`${date}T00:00:00.000Z`);
     const key = monthKey(d);
-    const bucket = buckets.get(key) || { date: `${key}-01`, label: monthLabel(d), ingresos: 0, citasProgramadas: 0 };
-    bucket.ingresos += Number(p.ingresos || 0);
-    buckets.set(key, bucket);
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = { date: `${key}-01`, label: monthLabel(d), ingresos: 0, citasProgramadas: 0, tratamientosCompletados: 0, patientIds: new Set<string>() };
+      buckets.set(key, bucket);
+    }
+    return bucket;
+  };
+
+  for (const p of cashSeries) {
+    getBucket(p.date).ingresos += Number(p.ingresos || 0);
   }
   for (const p of appointmentSeries) {
-    const d = new Date(`${p.date}T00:00:00.000Z`);
-    const key = monthKey(d);
-    const bucket = buckets.get(key) || { date: `${key}-01`, label: monthLabel(d), ingresos: 0, citasProgramadas: 0 };
-    bucket.citasProgramadas += Number(p.citasProgramadas || 0);
-    buckets.set(key, bucket);
+    getBucket(p.date).citasProgramadas += Number(p.citasProgramadas || 0);
+  }
+  for (const p of treatmentSeries) {
+    getBucket(p.date).tratamientosCompletados += Number(p.tratamientosCompletados || 0);
+  }
+  for (const [date, ids] of patientsByDate) {
+    const bucket = getBucket(date);
+    for (const id of ids) bucket.patientIds.add(id);
   }
 
   return Array.from(buckets.entries())
@@ -159,9 +224,9 @@ function aggregateSeries(
       date: b.date,
       label: b.label,
       ingresos: Number(b.ingresos.toFixed(2)),
-      egresos: null as number | null,
-      flujoNeto: Number(b.ingresos.toFixed(2)),
       citasProgramadas: b.citasProgramadas,
+      tratamientosCompletados: b.tratamientosCompletados,
+      pacientesAtendidos: b.patientIds.size,
     }));
 }
 
@@ -186,23 +251,40 @@ export async function GET(req: NextRequest) {
     const clinicTodayKey = getClinicTodayKey();
     const { startDate, endDate, granularity } = getRangeWindow(range, clinicTodayKey);
 
-    const [cashSeries, appointmentSeries] = await Promise.all([
+    const [cashSeries, appointments, treatments, monthIngresos, todayIndividualTreatments] = await Promise.all([
       ReportsService.getDailyCashFlowSeries(startDate, endDate, doctorEmail, doctorUserId),
       getScheduledAppointmentsSeries(startDate, endDate, userId),
+      getCompletedTreatmentsSeries(startDate, endDate),
+      ReportsService.getMonthlyCashIncome(clinicTodayKey, doctorEmail, doctorUserId),
+      ReportsService.getIndividualTreatmentsCountOnDate(clinicTodayKey, doctorEmail, doctorUserId),
     ]);
+
+    // Patients attended per day = union of patients with completed treatments
+    // and patients with attended (non-cancelled) appointments that day.
+    const patientsByDate = new Map<string, Set<string>>();
+    for (const source of [appointments.patientIdsByDate, treatments.patientIdsByDate]) {
+      for (const [date, ids] of source) {
+        const merged = patientsByDate.get(date) || new Set<string>();
+        for (const id of ids) merged.add(id);
+        patientsByDate.set(date, merged);
+      }
+    }
+
     // Single-source: today's ingresos come from the same daily series that feeds
     // the chart, so the alert always equals the matching day point. cashSeries is
     // day-granularity even when points are month-bucketed (6M/1Y ranges).
     const todayIngresos = Number((cashSeries.find((point) => point.date === clinicTodayKey)?.ingresos ?? 0).toFixed(2));
 
-    const points = aggregateSeries(cashSeries, appointmentSeries, granularity);
+    const points = aggregateSeries(cashSeries, appointments.counts, treatments.counts, patientsByDate, granularity);
     const totals = points.reduce(
       (acc, p) => {
         acc.ingresos += Number(p.ingresos || 0);
         acc.citasProgramadas += Number(p.citasProgramadas || 0);
+        acc.tratamientosCompletados += Number(p.tratamientosCompletados || 0);
+        acc.pacientesAtendidos += Number(p.pacientesAtendidos || 0);
         return acc;
       },
-      { ingresos: 0, citasProgramadas: 0 }
+      { ingresos: 0, citasProgramadas: 0, tratamientosCompletados: 0, pacientesAtendidos: 0 }
     );
 
     return NextResponse.json({
@@ -212,14 +294,15 @@ export async function GET(req: NextRequest) {
       endDate,
       today: clinicTodayKey,
       todayIngresos,
+      monthIngresos: Number(monthIngresos.toFixed(2)),
+      todayIndividualTreatments,
       currency: 'HNL',
-      egresosSource: 'unconfigured',
       points,
       totals: {
         ingresos: Number(totals.ingresos.toFixed(2)),
-        egresos: null,
-        flujoNeto: Number(totals.ingresos.toFixed(2)),
         citasProgramadas: totals.citasProgramadas,
+        tratamientosCompletados: totals.tratamientosCompletados,
+        pacientesAtendidos: totals.pacientesAtendidos,
       },
     });
   } catch (error: any) {

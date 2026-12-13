@@ -24,7 +24,7 @@ import {
   Bell,
 } from 'lucide-react';
 import { MicroSparkline } from '@/components/ui/MicroSparkline';
-import { CashFlowChart } from '@/components/ui/CashFlowChart';
+import { CashFlowChart, type DashboardChartPoint } from '@/components/ui/CashFlowChart';
 import { ChairOccupancyAlerts } from '@/components/ui/ChairOccupancyAlerts';
 import { cn } from '@/lib/utils';
 import { PatientService } from '../../../services/patientService';
@@ -203,7 +203,7 @@ function StatTile({ icon, title, value, change, loading, onClick, sparklineData,
 
       <div className="mt-2 flex items-end justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <div className="text-2xl font-medium leading-tight text-slate-900 dark:text-slate-100 tabular-nums">
+          <div className="whitespace-nowrap text-xl xl:text-2xl font-medium leading-tight text-slate-900 dark:text-slate-100 tabular-nums">
             {loading ? <span className="text-slate-500">...</span> : value}
           </div>
           {change && <div className="mt-1 text-xs leading-snug text-slate-500 dark:text-slate-400 tabular-nums">{change}</div>}
@@ -226,8 +226,11 @@ export default function DashboardPage() {
   const [treatmentCount, setTreatmentCount] = useState<number>(0);
   const [individualTreatmentCount, setIndividualTreatmentCount] = useState<number>(0);
   const [todayIncome, setTodayIncome] = useState<number>(0);
-  const [averageRevenue, setAverageRevenue] = useState<number>(0);
-  const [patientStats, setPatientStats] = useState<any>({ newPatients: 0, returningPatients: 0 });
+  const [monthIncome, setMonthIncome] = useState<number>(0);
+  const [monthIncomeLoading, setMonthIncomeLoading] = useState<boolean>(true);
+  const [todayIndividualTreatments, setTodayIndividualTreatments] = useState<number>(0);
+  const [monthlyNewPatients, setMonthlyNewPatients] = useState<number>(0);
+  const [monthlyReturningPatients, setMonthlyReturningPatients] = useState<number>(0);
   const [upcomingEvents, setUpcomingEvents] = useState<any[]>([]);
   const [followUpCount, setFollowUpCount] = useState<number>(0);
   const [prospectOrtoCount, setProspectOrtoCount] = useState<number>(0);
@@ -243,8 +246,8 @@ export default function DashboardPage() {
   const [prospectModalLoading, setProspectModalLoading] = useState<boolean>(false);
 
   const [cashFlowRange, setCashFlowRange] = useState<'current_month' | '30d' | '6m' | '1y'>('current_month');
-  const [cashFlowChartType, setCashFlowChartType] = useState<'area' | 'bar' | 'line'>('area');
-  const [cashFlowPoints, setCashFlowPoints] = useState<Array<{ date: string; label: string; ingresos: number; egresos: number | null; flujoNeto: number; citasProgramadas: number }>>([]);
+  const [cashFlowChartType, setCashFlowChartType] = useState<'area' | 'bar' | 'stacked' | 'line' | 'mixed'>('area');
+  const [cashFlowPoints, setCashFlowPoints] = useState<DashboardChartPoint[]>([]);
   const [cashFlowLoading, setCashFlowLoading] = useState<boolean>(true);
 
   const openPatientsModal = async () => {
@@ -356,11 +359,14 @@ export default function DashboardPage() {
       const json = await res.json();
       setCashFlowPoints(Array.isArray(json.points) ? json.points : []);
       setTodayIncome(Number(json.todayIngresos ?? 0));
+      setMonthIncome(Number(json.monthIngresos ?? 0));
+      setTodayIndividualTreatments(Number(json.todayIndividualTreatments ?? 0));
     } catch (error) {
       console.error('Error loading dashboard metrics:', error);
       setCashFlowPoints([]);
     } finally {
       setCashFlowLoading(false);
+      setMonthIncomeLoading(false);
     }
   }, []);
 
@@ -378,9 +384,17 @@ export default function DashboardPage() {
 
         if (userRole === 'doctor') {
           const doctorPatients = await PatientService.getPatientsByDoctor(doctorName);
-          const doctorPatientStats = await PatientService.getDoctorPatientStats(doctorName);
           setPatientCount(doctorPatients.length);
-          setPatientStats(doctorPatientStats);
+
+          // Fetch monthly cohort metrics for "Mis pacientes" KPI
+          const { ReportsService } = await import('../../../services/reportsService');
+          const clinicTodayKey = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Tegucigalpa' });
+          const [newPatients, returningPatients] = await Promise.all([
+            ReportsService.getMonthlyNewPatients(clinicTodayKey, doctorName),
+            ReportsService.getMonthlyReturningPatients(clinicTodayKey, doctorName),
+          ]);
+          setMonthlyNewPatients(newPatients);
+          setMonthlyReturningPatients(returningPatients);
 
           const { OdontogramPilotService } = await import('../../../services/odontogramPilotService');
           const prospectCount = await OdontogramPilotService.getProspectOrtoCount();
@@ -391,9 +405,6 @@ export default function DashboardPage() {
 
           const individualCount = await CompletedTreatmentService.getIndividualTreatmentsCountByDoctor(doctorName);
           setIndividualTreatmentCount(individualCount);
-
-          const avgRevenue = await CompletedTreatmentService.getDoctorAverageRevenue(doctorName);
-          setAverageRevenue(avgRevenue);
 
           const followUpRes = await fetch('/api/patient-follow-up?type=all');
           const followUpJson = await followUpRes.json();
@@ -448,8 +459,6 @@ export default function DashboardPage() {
         console.error('Error fetching dashboard data:', error);
         setPatientCount(0);
         setTreatmentCount(0);
-        setAverageRevenue(0);
-        setPatientStats({ newPatients: 0, returningPatients: 0 });
         setUpcomingEvents([]);
       } finally {
         setLoading(false);
@@ -553,7 +562,6 @@ export default function DashboardPage() {
     };
   });
 
-  const pendingConfirmations = todayEvents.filter((event) => ['pending', 'scheduled'].includes(String(event?.status || ''))).length;
   const financialAlerts = [
     {
       id: 'today-agenda',
@@ -562,21 +570,14 @@ export default function DashboardPage() {
       href: '/calendario',
       action: 'Ver calendario',
     },
-    ...(pendingConfirmations > 0
-      ? [{
-          id: 'pending-confirmations',
-          type: 'pending' as const,
-          message: `${pendingConfirmations} cita${pendingConfirmations === 1 ? '' : 's'} por confirmar`,
-          href: '/calendario',
-          action: 'Revisar agenda',
-        }]
-      : [{
-          id: 'no-pending',
-          type: 'confirmation' as const,
-          message: 'Sin citas pendientes de confirmación hoy',
-          href: '/calendario',
-          action: 'Agenda al día',
-        }]),
+    {
+      id: 'individual-treatments-today',
+      type: 'confirmation' as const,
+      message: 'Tratamientos individuales hoy:',
+      amount: String(todayIndividualTreatments),
+      href: '/tratamientos',
+      action: 'Ver tratamientos',
+    },
     {
       id: 'income-today',
       type: 'confirmation' as const,
@@ -590,55 +591,46 @@ export default function DashboardPage() {
 
   return (
     <>
-      <div className="py-10">
+      <div className="pt-4 pb-8">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {/* Welcome header */}
-          <div className="flex items-center justify-between gap-4 sm:flex-row sm:items-center">
+          {/* Welcome header - compact */}
+          <div className="flex items-center justify-between gap-4 sm:flex-row sm:items-center mb-4">
             <div className="flex flex-col gap-1">
               <p className="text-xs font-medium text-slate-600 dark:text-slate-400 uppercase tracking-tight">{todayLabel}</p>
-              <p className="text-sm text-slate-400">Resumen de pacientes, tratamientos y citas de hoy.</p>
-            </div>
-            <div className="flex items-center gap-2 sm:flex-row sm:items-center">
-              <Link
-                href="/patient-form"
-                className="inline-flex items-center gap-2 rounded-full border border-teal-500/40 bg-teal-500/10 px-3 py-1.5 text-xs font-medium text-teal-400 hover:bg-teal-500/20 transition-[background,border] duration-150"
-              >
-                Nuevo paciente
-              </Link>
             </div>
           </div>
 
           {/* Statistics */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5 gap-3 mt-6 mb-8">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-5 mt-6 mb-8">
             {userRole === 'doctor' ? (
               <>
                 <StatTile
                   icon={<Users size={20} />}
                   title="Mis pacientes"
                   value={patientCount}
-                  change={`${patientStats.newPatients} nuevos · ${patientStats.returningPatients} recurrentes`}
+                  change={`${monthlyNewPatients} nuevos · ${monthlyReturningPatients} recurrentes (este mes)`}
                   loading={loading}
                   onClick={openPatientsModal}
                   sparklineData={cashFlowPoints.map((p) => p.citasProgramadas)}
                   sparklineColor="#2dd4bf"
                 />
                 <StatTile
-                  icon={<Activity size={20} />}
-                  title="Tratamientos completados"
-                  value={treatmentCount}
-                  change={averageRevenue > 0 ? `Promedio: ${formatHNL(averageRevenue)}` : 'Sin datos'}
-                  loading={loading}
-                  sparklineData={cashFlowPoints.map((p) => p.citasProgramadas)}
+                  icon={<DollarSign size={20} />}
+                  title="Ingresos del mes"
+                  value={formatHNL(monthIncome)}
+                  change="Del 1° al 1° del próx. mes"
+                  loading={loading || monthIncomeLoading}
+                  sparklineData={cashFlowPoints.map((p) => p.ingresos)}
                   sparklineColor="#14b8a6"
                 />
                 <StatTile
-                  icon={<CalendarClock size={20} />}
-                  title="Tratamientos individuales"
-                  value={individualTreatmentCount}
-                  change="Este mes"
+                  icon={<Activity size={20} />}
+                  title="Tratamientos completados"
+                  value={treatmentCount}
+                  change={`${individualTreatmentCount} ${individualTreatmentCount === 1 ? 'tratamiento individual' : 'tratamientos individuales'} este mes`}
                   loading={loading}
-                  sparklineData={cashFlowPoints.map((p) => p.citasProgramadas)}
-                  sparklineColor="#38bdf8"
+                  sparklineData={cashFlowPoints.map((p) => p.tratamientosCompletados)}
+                  sparklineColor="#f59e0b"
                 />
                 <StatTile
                   icon={<CalendarClock size={20} />}

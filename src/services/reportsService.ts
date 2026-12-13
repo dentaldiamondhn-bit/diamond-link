@@ -372,6 +372,186 @@ export class ReportsService {
   }
 
   /**
+   * Cash income (HNL) for the clinic-local month containing `clinicTodayKey`
+   * ('2026-12-15' → [2026-12-01, 2027-01-01)). Reuses the same cash-ledger rules
+   * as reports (isCashLedgerEntry + paymentToHNL), optionally restricted to one
+   * doctor's treatments.
+   */
+  static async getMonthlyCashIncome(
+    clinicTodayKey: string,
+    doctorEmail?: string,
+    doctorUserId?: string
+  ): Promise<number> {
+    try {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(clinicTodayKey || '').slice(0, 10));
+      if (!m) return 0;
+      const monthStart = `${m[1]}-${m[2]}-01`;
+      const nextMonthStart = new Date(Date.UTC(Number(m[1]), Number(m[2]), 1)).toISOString().split('T')[0];
+
+      let treatmentIds: string[] | null = null;
+      if (doctorEmail || doctorUserId) {
+        const doctorName = await this.resolveDoctorName(doctorEmail, doctorUserId);
+        if (doctorName) {
+          const { data: treatments } = await supabase
+            .from('tratamientos_completados')
+            .select('id, patients!inner(doctor)')
+            .eq('patients.doctor', doctorName);
+          treatmentIds = treatments?.map((t: { id: string }) => t.id) || null;
+        }
+      }
+
+      const reduceToHNL = (rows: PaymentRow[]) =>
+        rows.filter(isCashLedgerEntry).reduce(
+          (sum, p) => sum + this.paymentToHNL(p.monto_pago, p.moneda, p.monto_convertido, p.moneda_conversion, p.tasa_conversion),
+          0
+        );
+
+      if (!treatmentIds || treatmentIds.length === 0) {
+        const { data, error } = await supabase
+          .from('payments')
+          .select('monto_pago, moneda, monto_convertido, moneda_conversion, tasa_conversion')
+          .gte('fecha_pago', monthStart)
+          .lt('fecha_pago', nextMonthStart);
+        if (error) throw error;
+        return reduceToHNL((data || []) as PaymentRow[]);
+      }
+
+      const payments = await this.batchInQuery<PaymentRow>(
+        'payments',
+        'monto_pago, moneda, monto_convertido, moneda_conversion, tasa_conversion',
+        'tratamiento_completado_id',
+        treatmentIds,
+        (q) => q.gte('fecha_pago', monthStart).lt('fecha_pago', nextMonthStart)
+      );
+      return reduceToHNL(payments);
+    } catch (error) {
+      console.error('Error fetching monthly cash income:', error);
+      return 0;
+    }
+  }
+
+  /**
+   * Count of individual treatment items (vista_tratamientos_realizados_detalles)
+   * recorded on the given clinic-local day (America/Tegucigalpa, UTC-6 all year),
+   * optionally restricted to one doctor's items.
+   */
+  static async getIndividualTreatmentsCountOnDate(
+    clinicTodayKey: string,
+    doctorEmail?: string,
+    doctorUserId?: string
+  ): Promise<number> {
+    try {
+      const dayKey = String(clinicTodayKey || '').slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dayKey)) return 0;
+      // Tegucigalpa is UTC-6 without DST: clinic-local midnight == 06:00 UTC.
+      const clinicDayStart = new Date(`${dayKey}T06:00:00.000Z`);
+      const clinicDayEnd = new Date(clinicDayStart.getTime() + 24 * 60 * 60 * 1000);
+
+      let query = supabase
+        .from('vista_tratamientos_realizados_detalles')
+        .select('id', { count: 'exact', head: true })
+        .gte('creado_en', clinicDayStart.toISOString())
+        .lt('creado_en', clinicDayEnd.toISOString());
+
+      if (doctorEmail || doctorUserId) {
+        const doctorName = await this.resolveDoctorName(doctorEmail, doctorUserId);
+        if (doctorName) query = query.eq('doctor_name', doctorName);
+      }
+
+      const { count, error } = await query;
+      if (error) throw error;
+      return count || 0;
+    } catch (error) {
+      console.error('Error fetching individual treatments count for date:', error);
+      return 0;
+    }
+  }
+
+  /**
+   * Count of new patients whose `fecha_inicio` falls within the current clinic-local month
+   * ([monthStart, nextMonthStart) in America/Tegucigalpa time), optionally restricted to one doctor.
+   */
+  static async getMonthlyNewPatients(
+    clinicTodayKey: string,
+    doctorName?: string
+  ): Promise<number> {
+    try {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(clinicTodayKey || '').slice(0, 10));
+      if (!m) return 0;
+      const monthStart = `${m[1]}-${m[2]}-01`;
+      const nextMonthStart = new Date(Date.UTC(Number(m[1]), Number(m[2]), 1)).toISOString().split('T')[0];
+
+      let query = supabase
+        .from('patients')
+        .select('paciente_id', { count: 'exact', head: true })
+        .gte('fecha_inicio', monthStart)
+        .lt('fecha_inicio', nextMonthStart);
+
+      if (doctorName) {
+        query = query.eq('doctor', doctorName);
+      }
+
+      const { count, error } = await query;
+      if (error) throw error;
+      return count || 0;
+    } catch (error) {
+      console.error('Error fetching monthly new patients:', error);
+      return 0;
+    }
+  }
+
+  /**
+   * Count of distinct returning patients with >= 2 tratamientos_completados
+   * within the current clinic-local month ([monthStart, nextMonthStart) in America/Tegucigalpa time),
+   * optionally restricted to one doctor.
+   */
+  static async getMonthlyReturningPatients(
+    clinicTodayKey: string,
+    doctorName?: string
+  ): Promise<number> {
+    try {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(clinicTodayKey || '').slice(0, 10));
+      if (!m) return 0;
+      const monthStart = `${m[1]}-${m[2]}-01`;
+      const nextMonthStart = new Date(Date.UTC(Number(m[1]), Number(m[2]), 1)).toISOString().split('T')[0];
+
+      // Build the base query for tratamientos_completados in the month
+      let treatmentQuery = supabase
+        .from('tratamientos_completados')
+        .select('paciente_id, patients!inner(doctor)')
+        .gte('fecha_cita', monthStart)
+        .lt('fecha_cita', nextMonthStart);
+
+      if (doctorName) {
+        // Filter by doctor via the joined patients table
+        treatmentQuery = treatmentQuery.eq('patients.doctor', doctorName);
+      }
+
+      const { data: treatments, error } = await treatmentQuery;
+      if (error) throw error;
+
+      // Count treatments per patient
+      const patientTreatmentCounts = new Map<string, number>();
+      for (const t of treatments || []) {
+        if (t.paciente_id) {
+          patientTreatmentCounts.set(t.paciente_id, (patientTreatmentCounts.get(t.paciente_id) || 0) + 1);
+        }
+      }
+
+      // Count patients with >= 2 treatments
+      let returningCount = 0;
+      for (const count of patientTreatmentCounts.values()) {
+        if (count >= 2) returningCount++;
+      }
+
+      return returningCount;
+    } catch (error) {
+      console.error('Error fetching monthly returning patients:', error);
+      return 0;
+    }
+  }
+
+  /**
    * Cash actually received (HNL) per patient — excludes saldo_positivo / advance-concept entries.
    * Includes standalone "Pago Adelantado" payments (tratamiento_completado_id NULL) via payments.paciente_id.
    */
