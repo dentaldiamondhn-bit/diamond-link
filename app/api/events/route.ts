@@ -208,16 +208,17 @@ export async function POST(req: Request) {
     const effectiveStart = normalizeStoredTime(body.start_time) || '09:00';
     const effectiveEnd = normalizeStoredTime(body.end_time) || '09:30';
     const dentistName = (body.dentist || '').trim();
+    let dentistConflicts: DentistConflict[] = [];
     if (dentistName && !forceConflicts) {
-      const conflicts = await findDentistConflicts(
+      dentistConflicts = await findDentistConflicts(
         supabase, dentistName, effectiveDate, effectiveStart, effectiveEnd
       );
-      if (conflicts.length > 0) {
+      if (dentistConflicts.length > 0) {
         return NextResponse.json(
           {
             error: dentistConflictMessage(dentistName),
             code: 'DENTIST_CONFLICT',
-            conflicts,
+            conflicts: dentistConflicts,
           },
           { status: 409 }
         );
@@ -368,22 +369,26 @@ export async function PUT(req: Request) {
     const inviteeIds = (inviteeRows || []).map((r) => r.user_id).filter(Boolean);
 
     if (scheduleMoved && !becomingCancelled && !force_conflict) {
-      let conflicts: DentistConflict[] = [];
-      let code: string | null = null;
-      let message = '';
+      // Dentist conflict detection
       if (newDentist) {
-        conflicts = await findDentistConflicts(
+        const dentistConflicts = await findDentistConflicts(
           supabase, newDentist, newDate, newStart, newEnd, Number(eventId)
         );
-        if (conflicts.length > 0) {
-          code = 'DENTIST_CONFLICT';
-          message = dentistConflictMessage(newDentist);
+        if (dentistConflicts.length > 0) {
+          return NextResponse.json(
+            {
+              error: dentistConflictMessage(newDentist),
+              code: 'DENTIST_CONFLICT',
+              conflicts: dentistConflicts,
+            },
+            { status: 409 }
+          );
         }
       }
 
       // Cubicle conflict detection for PUT
       const newCubiculo = updates.cubiculo !== undefined ? updates.cubiculo : existing.cubiculo;
-      if (!code && newCubiculo && (newCubiculo === 1 || newCubiculo === 2)) {
+      if (newCubiculo && (newCubiculo === 1 || newCubiculo === 2)) {
         const cubiculoConflict = await checkCubiculoConflict(
           supabase,
           newCubiculo,
@@ -395,18 +400,27 @@ export async function PUT(req: Request) {
         if (cubiculoConflict.hasConflict) {
           const conflictEvent = cubiculoConflict.conflictingEvent!;
           const otherCubiculo = newCubiculo === 1 ? 2 : 1;
-          message = `El ${newCubiculo === 1 ? 'Cubículo 1' : 'Cubículo 2'} ya está ocupado de ${formatClock12(conflictEvent.start_time)} a ${formatClock12(conflictEvent.end_time)} por ${conflictEvent.patient_name || 'un paciente'}${conflictEvent.dentist ? ` (${conflictEvent.dentist})` : ''}.${cubiculoConflict.otherCubiculoFree ? ` El ${otherCubiculo === 1 ? 'Cubículo 1' : 'Cubículo 2'} está libre en ese horario.` : ` El ${otherCubiculo === 1 ? 'Cubículo 1' : 'Cubículo 2'} también está ocupado.`}`;
-          code = 'CUBICULO_CONFLICT';
-          conflicts = [{
+          const message = `El ${newCubiculo === 1 ? 'Cubículo 1' : 'Cubículo 2'} ya está ocupado de ${formatClock12(conflictEvent.start_time)} a ${formatClock12(conflictEvent.end_time)} por ${conflictEvent.patient_name || 'un paciente'}${conflictEvent.dentist ? ` (${conflictEvent.dentist})` : ''}.${cubiculoConflict.otherCubiculoFree ? ` El ${otherCubiculo === 1 ? 'Cubículo 1' : 'Cubículo 2'} está libre en ese horario.` : ` El ${otherCubiculo === 1 ? 'Cubículo 1' : 'Cubículo 2'} también está ocupado.`}`;
+          // Match the POST handler's payload structure for cubicle conflicts
+          const conflictPayload = {
             cubiculo: newCubiculo,
             conflictingEvent: conflictEvent,
             otherCubiculoFree: cubiculoConflict.otherCubiculoFree,
             suggestedCubiculo: cubiculoConflict.otherCubiculoFree ? otherCubiculo : null,
-          } as any];
+          };
+          return NextResponse.json(
+            {
+              error: message,
+              code: 'CUBICULO_CONFLICT',
+              conflict: conflictPayload,
+            },
+            { status: 409 }
+          );
         }
       }
 
-      if (!code && !conflicts.length && inviteeIds.length > 0) {
+      // Invitee conflict detection
+      if (inviteeIds.length > 0) {
         // admin / tech-support invitees bypass the invitee conflict gate
         const checkable = await filterConflictCheckableIds(supabase, inviteeIds);
         if (checkable.length > 0) {
@@ -419,21 +433,16 @@ export async function PUT(req: Request) {
             Number(eventId)
           );
           if (inviteeConflicts.length > 0) {
-            code = 'INVITEE_CONFLICT';
-            message = inviteeConflictMessage(inviteeConflicts);
-            conflicts = inviteeConflicts;
+            return NextResponse.json(
+              {
+                error: inviteeConflictMessage(inviteeConflicts),
+                code: 'INVITEE_CONFLICT',
+                conflicts: inviteeConflicts,
+              },
+              { status: 409 }
+            );
           }
         }
-      }
-      if (code) {
-        return NextResponse.json(
-          {
-            error: message,
-            code,
-            conflicts,
-          },
-          { status: 409 }
-        );
       }
     }
 
