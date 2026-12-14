@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { AlertTriangle, Armchair, CalendarClock, CheckCircle2, ChevronRight, Clock } from 'lucide-react';
+import { AlertTriangle, Armchair, CalendarClock, CheckCircle2, ChevronRight, Clock, UserRound } from 'lucide-react';
 
 interface Chair {
   id: number;
@@ -21,9 +21,19 @@ interface Alert {
   href?: string;
 }
 
+interface UpcomingEventPreview {
+  id: string;
+  patientName: string;
+  timeRange: string;
+  doctor?: string;
+  cubiculo?: number;
+  isConcurrent: boolean;
+}
+
 interface ChairOccupancyAlertsProps {
   chairs: Chair[];
   financialAlerts: Alert[];
+  upcomingEventPreviews?: UpcomingEventPreview[];
   loading?: boolean;
 }
 
@@ -43,7 +53,7 @@ const getAlertIconClass = (type: Alert['type']) => {
   }
 };
 
-export function ChairOccupancyAlerts({ chairs, financialAlerts, loading = false }: ChairOccupancyAlertsProps) {
+export function ChairOccupancyAlerts({ chairs, financialAlerts, upcomingEventPreviews = [], loading = false }: ChairOccupancyAlertsProps) {
   if (loading) {
     return (
       <div className="space-y-5 animate-pulse">
@@ -133,6 +143,41 @@ export function ChairOccupancyAlerts({ chairs, financialAlerts, loading = false 
           })}
         </div>
       </div>
+
+      {/* Próximas citas preview */}
+      {upcomingEventPreviews && upcomingEventPreviews.length > 0 && (
+        <div className="border-t border-slate-200/80 pt-3.5 mt-3.5 dark:border-white/[0.06]">
+          <div className="flex items-center gap-2 mb-3">
+            <CalendarClock size={16} className="text-slate-400" />
+            <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">Próximas citas</h3>
+          </div>
+          <div className="space-y-2">
+            {upcomingEventPreviews.map((event) => (
+              <div
+                key={event.id}
+                className="rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 py-2.5 dark:border-white/[0.07] dark:bg-white/[0.03]"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-teal-200/80 bg-teal-50/80 text-teal-600 dark:border-teal-500/30 dark:bg-teal-500/10">
+                      <UserRound size={14} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">{event.patientName}</p>
+                      <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">{event.timeRange}{event.doctor ? ` · ${event.doctor}` : ''}</p>
+                    </div>
+                  </div>
+                  {event.isConcurrent && event.cubiculo && (
+                    <span className="shrink-0 inline-flex items-center gap-1 rounded-full border border-cyan-200/80 bg-cyan-50/80 px-2 py-0.5 text-[10px] font-semibold text-cyan-700 dark:border-cyan-500/30 dark:bg-cyan-500/10 dark:text-cyan-200">
+                      Cubículo {event.cubiculo}
+                    </span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

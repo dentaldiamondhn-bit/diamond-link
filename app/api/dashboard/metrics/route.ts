@@ -72,6 +72,11 @@ function getRangeWindow(range: RangeKey, clinicTodayKey: string): { startDate: s
   }
 }
 
+/** Check if a date key (YYYY-MM-DD) is strictly after clinicTodayKey. */
+function isFutureDate(dateKey: string, clinicTodayKey: string): boolean {
+  return dateKey > clinicTodayKey;
+}
+
 async function getScheduledAppointmentsSeries(
   startDate: string,
   endDate: string,
@@ -105,12 +110,15 @@ async function getScheduledAppointmentsSeries(
   if (error) throw error;
 
   const eventCounts = new Map<string, number>();
+  // Only count patients from COMPLETED/ATTENDED appointments for "pacientes atendidos"
+  // Future 'scheduled'/'pending' appointments should NOT count as attended.
+  const ATTENDED_STATUSES = new Set(['completed', 'attended']);
   const patientIdsByDate = new Map<string, Set<string>>();
   for (const row of data || []) {
     const key = String(row.date || '').slice(0, 10);
     if (!key) continue;
     eventCounts.set(key, (eventCounts.get(key) || 0) + 1);
-    if (row.patient_id) {
+    if (row.patient_id && ATTENDED_STATUSES.has(row.status)) {
       const patients = patientIdsByDate.get(key) || new Set<string>();
       patients.add(String(row.patient_id));
       patientIdsByDate.set(key, patients);
@@ -170,19 +178,23 @@ function aggregateSeries(
   appointmentSeries: Array<{ date: string; citasProgramadas: number }>,
   treatmentSeries: Array<{ date: string; tratamientosCompletados: number }>,
   patientsByDate: Map<string, Set<string>>,
-  granularity: 'day' | 'month'
+  granularity: 'day' | 'month',
+  clinicTodayKey: string
 ) {
   if (granularity === 'day') {
     const citasByDate = new Map(appointmentSeries.map((p) => [p.date, p.citasProgramadas]));
     const tratamientosByDate = new Map(treatmentSeries.map((p) => [p.date, p.tratamientosCompletados]));
-    return cashSeries.map((p) => ({
-      date: p.date,
-      label: p.date.slice(8, 10) + '/' + p.date.slice(5, 7),
-      ingresos: Number(p.ingresos || 0),
-      citasProgramadas: citasByDate.get(p.date) || 0,
-      tratamientosCompletados: tratamientosByDate.get(p.date) || 0,
-      pacientesAtendidos: patientsByDate.get(p.date)?.size || 0,
-    }));
+    return cashSeries.map((p) => {
+      const isFuture = isFutureDate(p.date, clinicTodayKey);
+      return {
+        date: p.date,
+        label: p.date.slice(8, 10) + '/' + p.date.slice(5, 7),
+        ingresos: Number(p.ingresos || 0),
+        citasProgramadas: citasByDate.get(p.date) || 0,
+        tratamientosCompletados: isFuture ? 0 : (tratamientosByDate.get(p.date) || 0),
+        pacientesAtendidos: isFuture ? 0 : (patientsByDate.get(p.date)?.size || 0),
+      };
+    });
   }
 
   const buckets = new Map<string, {
@@ -220,14 +232,17 @@ function aggregateSeries(
 
   return Array.from(buckets.entries())
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([, b]) => ({
-      date: b.date,
-      label: b.label,
-      ingresos: Number(b.ingresos.toFixed(2)),
-      citasProgramadas: b.citasProgramadas,
-      tratamientosCompletados: b.tratamientosCompletados,
-      pacientesAtendidos: b.patientIds.size,
-    }));
+    .map(([, b]) => {
+      const isFuture = isFutureDate(b.date, clinicTodayKey);
+      return {
+        date: b.date,
+        label: b.label,
+        ingresos: Number(b.ingresos.toFixed(2)),
+        citasProgramadas: b.citasProgramadas,
+        tratamientosCompletados: isFuture ? 0 : b.tratamientosCompletados,
+        pacientesAtendidos: isFuture ? 0 : b.patientIds.size,
+      };
+    });
 }
 
 export async function GET(req: NextRequest) {
@@ -275,7 +290,7 @@ export async function GET(req: NextRequest) {
     // day-granularity even when points are month-bucketed (6M/1Y ranges).
     const todayIngresos = Number((cashSeries.find((point) => point.date === clinicTodayKey)?.ingresos ?? 0).toFixed(2));
 
-    const points = aggregateSeries(cashSeries, appointments.counts, treatments.counts, patientsByDate, granularity);
+    const points = aggregateSeries(cashSeries, appointments.counts, treatments.counts, patientsByDate, granularity, clinicTodayKey);
     const totals = points.reduce(
       (acc, p) => {
         acc.ingresos += Number(p.ingresos || 0);

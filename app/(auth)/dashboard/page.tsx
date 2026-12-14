@@ -562,6 +562,70 @@ export default function DashboardPage() {
     };
   });
 
+  // Compute upcoming event previews for Alertas Financieras
+  // Single Event Rule: 1 preview without cubicle badge
+  // Concurrent Multi-Cubicle Rule: 2 overlapping events -> both with cubicle badges
+  const upcomingEventPreviews = (() => {
+    const futureEvents = upcomingEvents
+      .filter((event) => event?.date === todayKey && event?.status !== 'cancelled')
+      .slice()
+      .sort((a, b) => (a.start_time || '').localeCompare(b.start_time || ''));
+
+    if (futureEvents.length === 0) return [];
+
+    // Group events by time slot (start_time) to detect concurrent events
+    const eventsByTime = new Map<string, typeof futureEvents>();
+    for (const event of futureEvents) {
+      const timeKey = event.start_time || '';
+      if (!timeKey) continue;
+      const existing = eventsByTime.get(timeKey) || [];
+      existing.push(event);
+      eventsByTime.set(timeKey, existing);
+    }
+
+    const previews: Array<{
+      id: string;
+      patientName: string;
+      timeRange: string;
+      doctor?: string;
+      cubiculo?: number;
+      isConcurrent: boolean;
+    }> = [];
+
+    for (const [timeKey, events] of eventsByTime) {
+      const isConcurrent = events.length >= 2;
+      const endTime = events[0]?.end_time || timeKey;
+      const timeRange = `${formatClock12(timeKey)} - ${formatClock12(endTime)}`;
+
+      if (isConcurrent) {
+        // Concurrent Multi-Cubicle Rule: show both with cubicle badges
+        for (const event of events) {
+          previews.push({
+            id: String(event.id),
+            patientName: getEventPatientName(event),
+            timeRange,
+            doctor: event.dentist || undefined,
+            cubiculo: event.cubiculo === 1 || event.cubiculo === 2 ? event.cubiculo : undefined,
+            isConcurrent: true,
+          });
+        }
+      } else {
+        // Single Event Rule: show 1 preview without cubicle badge
+        const event = events[0];
+        previews.push({
+          id: String(event.id),
+          patientName: getEventPatientName(event),
+          timeRange,
+          doctor: event.dentist || undefined,
+          cubiculo: undefined, // No badge for single event
+          isConcurrent: false,
+        });
+      }
+    }
+
+    return previews;
+  })();
+
   const financialAlerts = [
     {
       id: 'today-agenda',
@@ -801,7 +865,7 @@ export default function DashboardPage() {
             />
           </div>
           <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-slate-900/50 backdrop-blur-sm overflow-hidden p-4 sm:p-5">
-            <ChairOccupancyAlerts chairs={chairs} financialAlerts={financialAlerts} loading={loading} />
+            <ChairOccupancyAlerts chairs={chairs} financialAlerts={financialAlerts} upcomingEventPreviews={upcomingEventPreviews} loading={loading} />
           </div>
         </div>
 
