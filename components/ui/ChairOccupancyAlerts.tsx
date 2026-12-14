@@ -57,9 +57,14 @@ export function ChairOccupancyAlerts({ chairs, financialAlerts, upcomingEventPre
   if (loading) {
     return (
       <div className="space-y-5 animate-pulse">
+        {/* Alertas Financieras skeleton */}
         <div className="h-5 w-40 rounded bg-slate-100 dark:bg-slate-800" />
         <div className="space-y-2.5">{[1, 2, 3].map((i) => <div key={i} className="h-11 rounded-xl bg-slate-100 dark:bg-slate-800" />)}</div>
+        {/* Próximas citas skeleton */}
         <div className="h-5 w-44 rounded bg-slate-100 dark:bg-slate-800" />
+        <div className="space-y-2">{[1, 2].map((i) => <div key={i} className="h-14 rounded-xl bg-slate-100 dark:bg-slate-800" />)}</div>
+        {/* Ocupación de Cubículos skeleton */}
+        <div className="h-5 w-48 rounded bg-slate-100 dark:bg-slate-800" />
         <div className="grid grid-cols-2 gap-2.5">{[1, 2].map((i) => <div key={i} className="h-16 rounded-xl bg-slate-100 dark:bg-slate-800" />)}</div>
       </div>
     );
@@ -67,6 +72,7 @@ export function ChairOccupancyAlerts({ chairs, financialAlerts, upcomingEventPre
 
   return (
     <div className="space-y-5">
+      {/* 1. Alertas Financieras (top) */}
       <div>
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
@@ -101,6 +107,42 @@ export function ChairOccupancyAlerts({ chairs, financialAlerts, upcomingEventPre
         </div>
       </div>
 
+      {/* 2. Próximas citas (middle) - separated by hairline */}
+      {upcomingEventPreviews.length > 0 && (
+        <div className="border-t border-slate-200/80 pt-3.5 mt-3.5 dark:border-white/[0.06]">
+          <div className="flex items-center gap-2 mb-3">
+            <CalendarClock size={16} className="text-slate-400" />
+            <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">Próximas citas</h3>
+          </div>
+          <div className="space-y-2">
+            {upcomingEventPreviews.map((event) => (
+              <div
+                key={event.id}
+                className="rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 py-2.5 dark:border-white/[0.07] dark:bg-white/[0.03]"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-teal-200/80 bg-teal-50/80 text-teal-600 dark:border-teal-500/30 dark:bg-teal-500/10">
+                      <UserRound size={14} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">{event.patientName}</p>
+                      <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">{event.timeRange}{event.doctor ? ` · ${event.doctor}` : ''}</p>
+                    </div>
+                  </div>
+                  {event.isConcurrent && event.cubiculo && (
+                    <span className="shrink-0 inline-flex items-center gap-1 rounded-full border border-cyan-200/80 bg-cyan-50/80 px-2 py-0.5 text-[10px] font-semibold text-cyan-700 dark:border-cyan-500/30 dark:bg-cyan-500/10 dark:text-cyan-200">
+                      Cubículo {event.cubiculo}
+                    </span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 3. Ocupación de Cubículos (bottom) - compact 2-column mini-grid */}
       <div className="border-t border-slate-200/80 pt-3.5 mt-3.5 dark:border-white/[0.06]">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
@@ -143,41 +185,6 @@ export function ChairOccupancyAlerts({ chairs, financialAlerts, upcomingEventPre
           })}
         </div>
       </div>
-
-      {/* Próximas citas preview */}
-      {upcomingEventPreviews && upcomingEventPreviews.length > 0 && (
-        <div className="border-t border-slate-200/80 pt-3.5 mt-3.5 dark:border-white/[0.06]">
-          <div className="flex items-center gap-2 mb-3">
-            <CalendarClock size={16} className="text-slate-400" />
-            <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">Próximas citas</h3>
-          </div>
-          <div className="space-y-2">
-            {upcomingEventPreviews.map((event) => (
-              <div
-                key={event.id}
-                className="rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 py-2.5 dark:border-white/[0.07] dark:bg-white/[0.03]"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-teal-200/80 bg-teal-50/80 text-teal-600 dark:border-teal-500/30 dark:bg-teal-500/10">
-                      <UserRound size={14} />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">{event.patientName}</p>
-                      <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">{event.timeRange}{event.doctor ? ` · ${event.doctor}` : ''}</p>
-                    </div>
-                  </div>
-                  {event.isConcurrent && event.cubiculo && (
-                    <span className="shrink-0 inline-flex items-center gap-1 rounded-full border border-cyan-200/80 bg-cyan-50/80 px-2 py-0.5 text-[10px] font-semibold text-cyan-700 dark:border-cyan-500/30 dark:bg-cyan-500/10 dark:text-cyan-200">
-                      Cubículo {event.cubiculo}
-                    </span>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   );
 }

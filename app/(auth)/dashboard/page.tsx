@@ -158,6 +158,155 @@ const whatsAppLink = (phone?: string, country?: string): string => {
   return createWhatsAppUrl(digits.startsWith(code) ? digits : `${code}${digits}`);
 };
 
+interface UpcomingEvent {
+  id: string | number;
+  date: string;
+  start_time?: string | null;
+  end_time?: string | null;
+  status?: string;
+  dentist?: string;
+  cubiculo?: number;
+  patient_name?: string;
+  patient?: { nombre_completo?: string } | null;
+}
+
+interface UpcomingEventPreview {
+  id: string;
+  patientName: string;
+  timeRange: string;
+  doctor?: string;
+  cubiculo?: number;
+  isConcurrent: boolean;
+}
+
+/** Compute upcoming event previews for the "Próximas citas" section.
+ *  Returns max 2 events: current/active + next upcoming.
+ *  Concurrent Multi-Cubicle Rule: 2+ events at same time -> both with cubicle badges.
+ *  Single Event Rule: no cubicle badge.
+ */
+function computeUpcomingEventPreviews(
+  upcomingEvents: UpcomingEvent[],
+  todayKey: string,
+  now: Date | null,
+  formatClock12: (time: string) => string,
+  timeToMinutes: (time?: string | null) => number,
+  getEventPatientName: (event: UpcomingEvent) => string
+): UpcomingEventPreview[] {
+  const futureEvents = upcomingEvents
+    .filter((event) => event?.date === todayKey && event?.status !== 'cancelled')
+    .slice()
+    .sort((a, b) => (a.start_time || '').localeCompare(b.start_time || ''));
+
+  if (futureEvents.length === 0) return [];
+
+  const nowMinutes = now ? now.getHours() * 60 + now.getMinutes() : -1;
+
+  const getTimeRange = (event: UpcomingEvent) => {
+    const start = event.start_time || '';
+    const end = event.end_time || start;
+    return `${formatClock12(start)} - ${formatClock12(end)}`;
+  };
+
+  // Find current/active event (now >= start && now < end)
+  let currentEvent = futureEvents.find((event) => {
+    const start = timeToMinutes(event.start_time);
+    const end = timeToMinutes(event.end_time) > start ? timeToMinutes(event.end_time) : start + 30;
+    return start >= 0 && nowMinutes >= start && nowMinutes < end;
+  });
+
+  // Find next upcoming event (start > now, or if current exists, start > current.start)
+  let nextEvent = futureEvents.find((event) => {
+    const start = timeToMinutes(event.start_time);
+    if (currentEvent) {
+      const currentStart = timeToMinutes(currentEvent.start_time);
+      return start > currentStart;
+    }
+    return start > nowMinutes;
+  });
+
+  // If no current event, nextEvent becomes the first upcoming
+  if (!currentEvent) {
+    currentEvent = nextEvent;
+    nextEvent = futureEvents.find((event) => {
+      const start = timeToMinutes(event.start_time);
+      if (currentEvent) {
+        const currentStart = timeToMinutes(currentEvent.start_time);
+        return start > currentStart;
+      }
+      return start > nowMinutes;
+    });
+  }
+
+  // Build previews array (max 2: current + next)
+  const previews: UpcomingEventPreview[] = [];
+
+  // Check for concurrent events at the same time as currentEvent
+  const currentTimeKey = currentEvent?.start_time || '';
+  const concurrentAtCurrentTime = currentTimeKey
+    ? futureEvents.filter((e) => e.start_time === currentTimeKey)
+    : [];
+
+  if (concurrentAtCurrentTime.length >= 2) {
+    // Concurrent Multi-Cubicle Rule: show both with cubicle badges
+    for (const event of concurrentAtCurrentTime.slice(0, 2)) {
+      previews.push({
+        id: String(event.id),
+        patientName: getEventPatientName(event),
+        timeRange: `${formatClock12(event.start_time || '')} - ${formatClock12(event.end_time || event.start_time || '')}`,
+        doctor: event.dentist || undefined,
+        cubiculo: event.cubiculo === 1 || event.cubiculo === 2 ? event.cubiculo : undefined,
+        isConcurrent: true,
+      });
+    }
+  } else if (currentEvent) {
+    // Single Event Rule for current: show 1 preview without cubicle badge
+    previews.push({
+      id: String(currentEvent.id),
+      patientName: getEventPatientName(currentEvent),
+      timeRange: getTimeRange(currentEvent),
+      doctor: currentEvent.dentist || undefined,
+      cubiculo: undefined,
+      isConcurrent: false,
+    });
+  }
+
+  // Check for concurrent events at the same time as nextEvent
+  if (nextEvent) {
+    const nextTimeKey = nextEvent.start_time || '';
+    const concurrentAtNextTime = nextTimeKey
+      ? futureEvents.filter((e) => e.start_time === nextTimeKey && e.id !== currentEvent?.id)
+      : [];
+
+    if (concurrentAtNextTime.length >= 2) {
+      // Concurrent Multi-Cubicle Rule at next time slot: show both with badges
+      for (const event of concurrentAtNextTime.slice(0, 2)) {
+        if (previews.length < 2) {
+          previews.push({
+            id: String(event.id),
+            patientName: getEventPatientName(event),
+            timeRange: `${formatClock12(event.start_time || '')} - ${formatClock12(event.end_time || event.start_time || '')}`,
+            doctor: event.dentist || undefined,
+            cubiculo: event.cubiculo === 1 || event.cubiculo === 2 ? event.cubiculo : undefined,
+            isConcurrent: true,
+          });
+        }
+      }
+    } else if (previews.length < 2) {
+        // Single Event Rule for next: show 1 preview without cubicle badge
+        previews.push({
+          id: String(nextEvent.id),
+          patientName: getEventPatientName(nextEvent),
+          timeRange: getTimeRange(nextEvent),
+          doctor: nextEvent.dentist || undefined,
+          cubiculo: undefined,
+          isConcurrent: false,
+        });
+      }
+    }
+
+  return previews.slice(0, 2);
+}
+
 type AccentKey = 'teal' | 'slate';
 
 const ACCENTS: Record<AccentKey, { icon: string }> = {
@@ -562,69 +711,18 @@ export default function DashboardPage() {
     };
   });
 
-  // Compute upcoming event previews for Alertas Financieras
-  // Single Event Rule: 1 preview without cubicle badge
-  // Concurrent Multi-Cubicle Rule: 2 overlapping events -> both with cubicle badges
-  const upcomingEventPreviews = (() => {
-    const futureEvents = upcomingEvents
-      .filter((event) => event?.date === todayKey && event?.status !== 'cancelled')
-      .slice()
-      .sort((a, b) => (a.start_time || '').localeCompare(b.start_time || ''));
-
-    if (futureEvents.length === 0) return [];
-
-    // Group events by time slot (start_time) to detect concurrent events
-    const eventsByTime = new Map<string, typeof futureEvents>();
-    for (const event of futureEvents) {
-      const timeKey = event.start_time || '';
-      if (!timeKey) continue;
-      const existing = eventsByTime.get(timeKey) || [];
-      existing.push(event);
-      eventsByTime.set(timeKey, existing);
-    }
-
-    const previews: Array<{
-      id: string;
-      patientName: string;
-      timeRange: string;
-      doctor?: string;
-      cubiculo?: number;
-      isConcurrent: boolean;
-    }> = [];
-
-    for (const [timeKey, events] of eventsByTime) {
-      const isConcurrent = events.length >= 2;
-      const endTime = events[0]?.end_time || timeKey;
-      const timeRange = `${formatClock12(timeKey)} - ${formatClock12(endTime)}`;
-
-      if (isConcurrent) {
-        // Concurrent Multi-Cubicle Rule: show both with cubicle badges
-        for (const event of events) {
-          previews.push({
-            id: String(event.id),
-            patientName: getEventPatientName(event),
-            timeRange,
-            doctor: event.dentist || undefined,
-            cubiculo: event.cubiculo === 1 || event.cubiculo === 2 ? event.cubiculo : undefined,
-            isConcurrent: true,
-          });
-        }
-      } else {
-        // Single Event Rule: show 1 preview without cubicle badge
-        const event = events[0];
-        previews.push({
-          id: String(event.id),
-          patientName: getEventPatientName(event),
-          timeRange,
-          doctor: event.dentist || undefined,
-          cubiculo: undefined, // No badge for single event
-          isConcurrent: false,
-        });
-      }
-    }
-
-    return previews;
-  })();
+  // Compute upcoming event previews for Alertas Financieras (Próximas citas)
+  // Limit to max 2 events: Slot 1 (current/active) + Slot 2 (next)
+  // Single Event Rule: no cubicle badge
+  // Concurrent Multi-Cubicle Rule: 2 overlapping events at same time -> both with cubicle badges
+  const upcomingEventPreviews = computeUpcomingEventPreviews(
+    upcomingEvents,
+    todayKey,
+    now,
+    formatClock12,
+    timeToMinutes,
+    getEventPatientName
+  );
 
   const financialAlerts = [
     {
