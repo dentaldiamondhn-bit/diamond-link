@@ -260,18 +260,36 @@ export async function GET(req: NextRequest) {
     const doctorEmail = isDoctor && !isAdmin ? user.emailAddresses?.[0]?.emailAddress : undefined;
     const doctorUserId = isDoctor && !isAdmin ? userId : undefined;
 
+    // Resolve doctor name for methods that accept doctorName string (getMonthlyNewPatients, getMonthlyReturningPatients)
+    let doctorName: string | undefined;
+    if (isDoctor && !isAdmin && (doctorEmail || doctorUserId)) {
+      const supabase = createServerServiceClient();
+      if (doctorEmail) {
+        const { data } = await supabase.from('doctors').select('name').eq('user_email', doctorEmail).single();
+        if (data) doctorName = data.name;
+      }
+      if (!doctorName && doctorUserId) {
+        const { data } = await supabase.from('doctors').select('name').eq('user_id', doctorUserId).single();
+        if (data) doctorName = data.name;
+      }
+    }
+
     const { searchParams } = new URL(req.url);
     const rangeParam = searchParams.get('range');
     const range: RangeKey = isRangeKey(rangeParam) ? rangeParam : 'current_month';
     const clinicTodayKey = getClinicTodayKey();
     const { startDate, endDate, granularity } = getRangeWindow(range, clinicTodayKey);
 
-    const [cashSeries, appointments, treatments, monthIngresos, todayIndividualTreatments] = await Promise.all([
+    const [cashSeries, appointments, treatments, monthIngresos, todayIndividualTreatments, monthNewPatients, monthReturningPatients, monthCompletedTreatments, monthIndividualTreatments] = await Promise.all([
       ReportsService.getDailyCashFlowSeries(startDate, endDate, doctorEmail, doctorUserId),
       getScheduledAppointmentsSeries(startDate, endDate, userId),
       getCompletedTreatmentsSeries(startDate, endDate),
       ReportsService.getMonthlyCashIncome(clinicTodayKey, doctorEmail, doctorUserId),
       ReportsService.getIndividualTreatmentsCountOnDate(clinicTodayKey, doctorEmail, doctorUserId),
+      ReportsService.getMonthlyNewPatients(clinicTodayKey, isAdmin ? undefined : doctorName),
+      ReportsService.getMonthlyReturningPatients(clinicTodayKey, isAdmin ? undefined : doctorName),
+      ReportsService.getMonthlyCompletedTreatmentsCount(clinicTodayKey, doctorEmail, doctorUserId),
+      ReportsService.getMonthlyIndividualTreatmentsCount(clinicTodayKey, doctorEmail, doctorUserId),
     ]);
 
     // Patients attended per day = union of patients with completed treatments
@@ -311,6 +329,10 @@ export async function GET(req: NextRequest) {
       todayIngresos,
       monthIngresos: Number(monthIngresos.toFixed(2)),
       todayIndividualTreatments,
+      monthNewPatients: Number(monthNewPatients),
+      monthReturningPatients: Number(monthReturningPatients),
+      monthCompletedTreatments: Number(monthCompletedTreatments),
+      monthIndividualTreatments: Number(monthIndividualTreatments),
       currency: 'HNL',
       points,
       totals: {

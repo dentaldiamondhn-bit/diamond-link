@@ -424,6 +424,38 @@ export class InventarioService {
     return inventoryValuation(items).retail;
   }
 
+  /**
+   * Inventory alerts summary for Admin dashboard.
+   * Returns low-stock count, out-of-stock count, and the items themselves.
+   * lowStock = stock_actual <= stock_minimo && stock_actual > 0
+   * outOfStock = stock_actual === 0
+   * Only active items considered.
+   */
+  static async getInventarioAlertsSummary(): Promise<{
+    lowStockCount: number;
+    outOfStockCount: number;
+    items: Array<{ id: string; nombre: string; stock_actual: number; stock_minimo: number }>;
+  }> {
+    try {
+      const items = await this.getInventario(true); // activeOnly = true
+      const lowStockItems = items.filter(item => item.stock_actual > 0 && item.stock_actual <= item.stock_minimo);
+      const outOfStockItems = items.filter(item => item.stock_actual === 0);
+      return {
+        lowStockCount: lowStockItems.length,
+        outOfStockCount: outOfStockItems.length,
+        items: [...lowStockItems, ...outOfStockItems].map(item => ({
+          id: item.id,
+          nombre: item.nombre,
+          stock_actual: item.stock_actual,
+          stock_minimo: item.stock_minimo,
+        })),
+      };
+    } catch (error) {
+      console.error('Error fetching inventario alerts summary:', error);
+      return { lowStockCount: 0, outOfStockCount: 0, items: [] };
+    }
+  }
+
   static async getMarcas(): Promise<any[]> {
     const { data, error } = await getDb()
       .from('marcas')

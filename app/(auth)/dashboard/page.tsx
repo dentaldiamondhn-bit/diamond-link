@@ -22,10 +22,12 @@ import {
   LayoutGrid,
   FilePlus2,
   Bell,
+  AlertTriangle,
 } from 'lucide-react';
 import { MicroSparkline } from '@/components/ui/MicroSparkline';
-import { CashFlowChart, type DashboardChartPoint } from '@/components/ui/CashFlowChart';
+import { CashFlowChart, type DashboardChartPoint, type AdminProductionChartPoint } from '@/components/ui/CashFlowChart';
 import { ChairOccupancyAlerts } from '@/components/ui/ChairOccupancyAlerts';
+import { AdminOperationalPanel } from '@/components/ui/AdminOperationalPanel';
 import { cn } from '@/lib/utils';
 import { PatientService } from '../../../services/patientService';
 import { CompletedTreatmentService } from '../../../services/completedTreatmentService';
@@ -399,6 +401,16 @@ export default function DashboardPage() {
   const [cashFlowPoints, setCashFlowPoints] = useState<DashboardChartPoint[]>([]);
   const [cashFlowLoading, setCashFlowLoading] = useState<boolean>(true);
 
+  // Admin-only metrics state
+  const [outstandingBalances, setOutstandingBalances] = useState<{ totalOutstandingHNL: number; patientsWithBalance: number }>({ totalOutstandingHNL: 0, patientsWithBalance: 0 });
+  const [inventarioAlerts, setInventarioAlerts] = useState<{ lowStockCount: number; outOfStockCount: number; items: any[] }>({ lowStockCount: 0, outOfStockCount: 0, items: [] });
+  const [cobradoVsFacturadoPoints, setCobradoVsFacturadoPoints] = useState<Array<{ date: string; cobrado: number; facturado: number }>>([]);
+  const [doctorProductivity, setDoctorProductivity] = useState<Array<{ doctorName: string; specialty: string; appointmentsToday: number; monthlyRevenueHNL: number }>>([]);
+  const [cubicleUtilization, setCubicleUtilization] = useState<{ cubiculo1: { occupiedMinutes: number; totalMinutes: number; percent: number }; cubiculo2: { occupiedMinutes: number; totalMinutes: number; percent: number } }>({ cubiculo1: { occupiedMinutes: 0, totalMinutes: 600, percent: 0 }, cubiculo2: { occupiedMinutes: 0, totalMinutes: 600, percent: 0 } });
+  const [cobrosPendientesHoy, setCobrosPendientesHoy] = useState<{ count: number; totalOutstandingHNL: number }>({ count: 0, totalOutstandingHNL: 0 });
+  const [citasSinConfirmarManana, setCitasSinConfirmarManana] = useState<{ count: number }>({ count: 0 });
+  const [adminMetricsLoading, setAdminMetricsLoading] = useState<boolean>(true);
+
   const openPatientsModal = async () => {
     try {
       const doctorName = user?.fullName || '';
@@ -510,6 +522,12 @@ export default function DashboardPage() {
       setTodayIncome(Number(json.todayIngresos ?? 0));
       setMonthIncome(Number(json.monthIngresos ?? 0));
       setTodayIndividualTreatments(Number(json.todayIndividualTreatments ?? 0));
+      if (userRole === 'admin') {
+        setMonthlyNewPatients(Number(json.monthNewPatients ?? 0));
+        setMonthlyReturningPatients(Number(json.monthReturningPatients ?? 0));
+        setTreatmentCount(Number(json.monthCompletedTreatments ?? 0));
+        setIndividualTreatmentCount(Number(json.monthIndividualTreatments ?? 0));
+      }
     } catch (error) {
       console.error('Error loading dashboard metrics:', error);
       setCashFlowPoints([]);
@@ -517,11 +535,37 @@ export default function DashboardPage() {
       setCashFlowLoading(false);
       setMonthIncomeLoading(false);
     }
-  }, []);
+  }, [userRole]);
 
   useEffect(() => {
     loadCashFlowMetrics(cashFlowRange);
   }, [cashFlowRange, loadCashFlowMetrics]);
+
+  const loadAdminMetrics = useCallback(async (range: 'current_month' | '30d' | '6m' | '1y') => {
+    try {
+      setAdminMetricsLoading(true);
+      const res = await fetch(`/api/dashboard/admin-metrics?range=${range}`, { cache: 'no-store' });
+      if (!res.ok) throw new Error('Failed to load admin metrics');
+      const json = await res.json();
+      setOutstandingBalances(json.outstandingBalances || { totalOutstandingHNL: 0, patientsWithBalance: 0 });
+      setInventarioAlerts(json.inventarioAlerts || { lowStockCount: 0, outOfStockCount: 0, items: [] });
+      setCobradoVsFacturadoPoints(Array.isArray(json.cobradoVsFacturadoSeries) ? json.cobradoVsFacturadoSeries : []);
+      setDoctorProductivity(Array.isArray(json.doctorProductivity) ? json.doctorProductivity : []);
+      setCubicleUtilization(json.cubicleUtilization || { cubiculo1: { occupiedMinutes: 0, totalMinutes: 600, percent: 0 }, cubiculo2: { occupiedMinutes: 0, totalMinutes: 600, percent: 0 } });
+      setCobrosPendientesHoy(json.cobrosPendientesHoy || { count: 0, totalOutstandingHNL: 0 });
+      setCitasSinConfirmarManana(json.citasSinConfirmarManana || { count: 0 });
+    } catch (error) {
+      console.error('Error loading admin metrics:', error);
+    } finally {
+      setAdminMetricsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (userRole === 'admin') {
+      loadAdminMetrics(cashFlowRange);
+    }
+  }, [cashFlowRange, loadAdminMetrics, userRole]);
 
   useEffect(() => {
     const fetchDashboardData = async () => {
@@ -566,31 +610,6 @@ export default function DashboardPage() {
           const { OdontogramPilotService } = await import('../../../services/odontogramPilotService');
           const prospectCount = await OdontogramPilotService.getProspectOrtoCount();
           setProspectOrtoCount(prospectCount);
-
-          const now = new Date();
-          const firstOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-          const firstOfNextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-          const { supabase } = await import('../../../lib/supabase');
-
-          const { data: monthlyCompleted } = await supabase
-            .from('tratamientos_completados')
-            .select(`
-              id,
-              fecha_cita,
-              vista_tratamientos_realizados_detalles!inner (
-                doctor_name
-              )
-            `)
-            .gte('fecha_cita', firstOfMonth.toISOString().split('T')[0])
-            .lt('fecha_cita', firstOfNextMonth.toISOString().split('T')[0]);
-          setTreatmentCount(monthlyCompleted?.length || 0);
-
-          const { data: monthlyItems } = await supabase
-            .from('vista_tratamientos_realizados_detalles')
-            .select('id')
-            .gte('creado_en', firstOfMonth.toISOString())
-            .lt('creado_en', firstOfNextMonth.toISOString());
-          setIndividualTreatmentCount(monthlyItems?.length || 0);
 
           const followUpRes = await fetch('/api/patient-follow-up?type=all');
           const followUpJson = await followUpRes.json();
@@ -821,66 +840,49 @@ export default function DashboardPage() {
                   icon={<Users size={20} />}
                   title="Total de pacientes"
                   value={patientCount}
-                  change="Todos los roles"
+                  change={`${monthlyNewPatients} nuevos · ${monthlyReturningPatients} recurrentes (este mes)`}
                   loading={loading}
+                  onClick={() => router.push('/pacientes')}
                   sparklineData={cashFlowPoints.map((p) => p.citasProgramadas)}
                   sparklineColor="#2dd4bf"
                 />
                 <StatTile
-                  icon={<Activity size={20} />}
-                  title="Tratamientos totales"
-                  value={treatmentCount}
-                  change="Todos los tratamientos"
-                  loading={loading}
-                  sparklineData={cashFlowPoints.map((p) => p.citasProgramadas)}
-                  sparklineColor="#14b8a6"
-                />
-                <StatTile
                   icon={<DollarSign size={20} />}
-                  title="Ingresos hoy"
-                  value={formatHNL(todayIncome)}
-                  change="Efectivo recibido hoy"
-                  loading={loading}
+                  title="Ingresos del mes"
+                  value={formatHNL(monthIncome)}
+                  change="Del 1° al 1° del próx. mes (todos los doctores)"
+                  loading={loading || monthIncomeLoading}
                   sparklineData={cashFlowPoints.map((p) => p.ingresos)}
                   sparklineColor="#14b8a6"
                 />
                 <StatTile
-                  icon={<TrendingUp size={20} />}
-                  title="Tasa de actividad"
-                  value="87%"
-                  change="vs mes pasado"
+                  icon={<Activity size={20} />}
+                  title="Tratamientos completados"
+                  value={treatmentCount}
+                  change={`${individualTreatmentCount} ${individualTreatmentCount === 1 ? 'tratamiento' : 'tratamientos'} individuales este mes (todos)`}
                   loading={loading}
-                  sparklineData={cashFlowPoints.map((p) => p.citasProgramadas)}
-                  sparklineColor="#38bdf8"
-                />
-                <StatTile
-                  icon={<CalendarClock size={20} />}
-                  title="Tratamientos individuales"
-                  value={individualTreatmentCount}
-                  change="Este mes"
-                  loading={loading}
-                  sparklineData={cashFlowPoints.map((p) => p.citasProgramadas)}
-                  sparklineColor="#a78bfa"
-                />
-                <StatTile
-                  icon={<CalendarClock size={20} />}
-                  title="Seguimiento pacientes"
-                  value={followUpCount}
-                  change="Más de 5 meses sin tratamiento"
-                  loading={loading}
-                  onClick={() => router.push('/patient-follow-up')}
-                  sparklineData={cashFlowPoints.map((p) => p.citasProgramadas)}
+                  sparklineData={cashFlowPoints.map((p) => p.tratamientosCompletados)}
                   sparklineColor="#f59e0b"
                 />
                 <StatTile
-                  icon={<Users size={20} />}
-                  title="Prospectos ortodoncia"
-                  value={prospectOrtoCount}
-                  change="Marcados en odontograma"
-                  loading={loading}
-                  onClick={openProspectOrtoModal}
+                  icon={<DollarSign size={20} />}
+                  title="Cuentas por cobrar"
+                  value={formatHNL(outstandingBalances.totalOutstandingHNL)}
+                  change={`${outstandingBalances.patientsWithBalance} pacientes con saldo pendiente`}
+                  loading={loading || adminMetricsLoading}
+                  onClick={() => router.push('/reports')}
+                  sparklineData={cobradoVsFacturadoPoints.map((p) => Math.max(0, p.facturado - p.cobrado))}
+                  sparklineColor="#f59e0b"
+                />
+                <StatTile
+                  icon={<AlertTriangle size={20} />}
+                  title="Alertas de inventario"
+                  value={inventarioAlerts.lowStockCount + inventarioAlerts.outOfStockCount}
+                  change={`${inventarioAlerts.lowStockCount} bajo mínimo · ${inventarioAlerts.outOfStockCount} agotados`}
+                  loading={loading || adminMetricsLoading}
+                  onClick={() => router.push('/inventario')}
                   sparklineData={cashFlowPoints.map((p) => p.citasProgramadas)}
-                  sparklineColor="#a78bfa"
+                  sparklineColor="#ef4444"
                 />
               </>
             ) : userRole === 'staff' ? (
@@ -950,22 +952,50 @@ export default function DashboardPage() {
             )}
           </div>
 
-        {/* Main content: chart + occupancy */}
-        <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 mb-8">
-          <div className="xl:col-span-2 rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-slate-900/50 backdrop-blur-sm overflow-hidden p-4 sm:p-5 min-h-[420px]">
-            <CashFlowChart
-              data={cashFlowPoints}
-              loading={cashFlowLoading}
-              chartType={cashFlowChartType}
-              onChartTypeChange={setCashFlowChartType}
-              selectedTimeframe={cashFlowRange}
-              onTimeframeChange={(range) => setCashFlowRange(range as 'current_month' | '30d' | '6m' | '1y')}
-            />
+        {/* Main content: chart + right panel */}
+        {userRole === 'admin' ? (
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 mb-8">
+            <div className="xl:col-span-8 rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-slate-900/50 backdrop-blur-sm overflow-hidden p-4 sm:p-5 min-h-[420px]">
+              <CashFlowChart
+                data={cashFlowPoints}
+                adminData={cobradoVsFacturadoPoints.map(p => ({ ...p, label: p.date.slice(8, 10) + '/' + p.date.slice(5, 7), citasProgramadas: cashFlowPoints.find(c => c.date === p.date)?.citasProgramadas || 0 }))}
+                loading={cashFlowLoading}
+                chartType={cashFlowChartType}
+                onChartTypeChange={setCashFlowChartType}
+                selectedTimeframe={cashFlowRange}
+                onTimeframeChange={(range) => setCashFlowRange(range as 'current_month' | '30d' | '6m' | '1y')}
+                mode="admin-production"
+                onDoctorBreakdownToggle={() => {}}
+              />
+            </div>
+            <div className="xl:col-span-4 rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-slate-900/50 backdrop-blur-sm overflow-hidden p-4 sm:p-5 min-h-[420px]">
+              <AdminOperationalPanel
+                cobrosPendientesHoy={cobrosPendientesHoy}
+                citasSinConfirmarManana={citasSinConfirmarManana}
+                inventarioAlerts={inventarioAlerts}
+                doctorProductivity={doctorProductivity}
+                cubicleUtilization={cubicleUtilization}
+                loading={adminMetricsLoading}
+              />
+            </div>
           </div>
-          <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-slate-900/50 backdrop-blur-sm overflow-hidden p-4 sm:p-5">
-            <ChairOccupancyAlerts chairs={chairs} financialAlerts={financialAlerts} upcomingEventPreviews={upcomingEventPreviews} loading={loading} />
+        ) : (
+          <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 mb-8">
+            <div className="xl:col-span-2 rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-slate-900/50 backdrop-blur-sm overflow-hidden p-4 sm:p-5 min-h-[420px]">
+              <CashFlowChart
+                data={cashFlowPoints}
+                loading={cashFlowLoading}
+                chartType={cashFlowChartType}
+                onChartTypeChange={setCashFlowChartType}
+                selectedTimeframe={cashFlowRange}
+                onTimeframeChange={(range) => setCashFlowRange(range as 'current_month' | '30d' | '6m' | '1y')}
+              />
+            </div>
+            <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-slate-900/50 backdrop-blur-sm overflow-hidden p-4 sm:p-5">
+              <ChairOccupancyAlerts chairs={chairs} financialAlerts={financialAlerts} upcomingEventPreviews={upcomingEventPreviews} loading={loading} />
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Próximos eventos */}
         <div className="grid grid-cols-1 gap-6 mb-8">

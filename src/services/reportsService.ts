@@ -552,6 +552,80 @@ export class ReportsService {
   }
 
   /**
+   * Count of completed treatments (tratamientos_completados) within the current clinic-local month
+   * ([monthStart, nextMonthStart) in America/Tegucigalpa time), optionally restricted to one doctor.
+   */
+  static async getMonthlyCompletedTreatmentsCount(
+    clinicTodayKey: string,
+    doctorEmail?: string,
+    doctorUserId?: string
+  ): Promise<number> {
+    try {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(clinicTodayKey || '').slice(0, 10));
+      if (!m) return 0;
+      const monthStart = `${m[1]}-${m[2]}-01`;
+      const nextMonthStart = new Date(Date.UTC(Number(m[1]), Number(m[2]), 1)).toISOString().split('T')[0];
+
+      let query = supabase
+        .from('tratamientos_completados')
+        .select('id, patients!inner(doctor)', { count: 'exact', head: true })
+        .gte('fecha_cita', monthStart)
+        .lt('fecha_cita', nextMonthStart);
+
+      if (doctorEmail || doctorUserId) {
+        const doctorName = await this.resolveDoctorName(doctorEmail, doctorUserId);
+        if (doctorName) query = query.eq('patients.doctor', doctorName);
+      }
+
+      const { count, error } = await query;
+      if (error) throw error;
+      return count || 0;
+    } catch (error) {
+      console.error('Error fetching monthly completed treatments count:', error);
+      return 0;
+    }
+  }
+
+  /**
+   * Count of individual treatment items (vista_tratamientos_realizados_detalles)
+   * recorded within the current clinic-local month ([monthStart, nextMonthStart) in America/Tegucigalpa time),
+   * optionally restricted to one doctor's items.
+   */
+  static async getMonthlyIndividualTreatmentsCount(
+    clinicTodayKey: string,
+    doctorEmail?: string,
+    doctorUserId?: string
+  ): Promise<number> {
+    try {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(clinicTodayKey || '').slice(0, 10));
+      if (!m) return 0;
+      const monthStart = `${m[1]}-${m[2]}-01`;
+      const nextMonthStart = new Date(Date.UTC(Number(m[1]), Number(m[2]), 1)).toISOString().split('T')[0];
+      // Tegucigalpa is UTC-6 without DST: clinic-local midnight == 06:00 UTC.
+      const clinicMonthStart = new Date(`${monthStart}T06:00:00.000Z`);
+      const clinicMonthEnd = new Date(`${nextMonthStart}T06:00:00.000Z`);
+
+      let query = supabase
+        .from('vista_tratamientos_realizados_detalles')
+        .select('id', { count: 'exact', head: true })
+        .gte('creado_en', clinicMonthStart.toISOString())
+        .lt('creado_en', clinicMonthEnd.toISOString());
+
+      if (doctorEmail || doctorUserId) {
+        const doctorName = await this.resolveDoctorName(doctorEmail, doctorUserId);
+        if (doctorName) query = query.eq('doctor_name', doctorName);
+      }
+
+      const { count, error } = await query;
+      if (error) throw error;
+      return count || 0;
+    } catch (error) {
+      console.error('Error fetching monthly individual treatments count:', error);
+      return 0;
+    }
+  }
+
+  /**
    * Cash actually received (HNL) per patient — excludes saldo_positivo / advance-concept entries.
    * Includes standalone "Pago Adelantado" payments (tratamiento_completado_id NULL) via payments.paciente_id.
    */
@@ -1654,5 +1728,274 @@ export class ReportsService {
     ].join('\n');
 
     return csvContent;
+  }
+
+  /**
+   * Clinic-wide outstanding balances summary (Admin only).
+   * Returns total unpaid HNL and count of patients with pending balances.
+   * Reuses same logic as getDetailedPatientAnalytics: totalSpent (tratamientos_completados.total_final via toHNL)
+   * minus totalPaid (cash-only via isCashLedgerEntry + paymentToHNL).
+   */
+  static async getOutstandingBalancesSummary(): Promise<{ totalOutstandingHNL: number; patientsWithBalance: number }> {
+    try {
+      const analytics = await this.getDetailedPatientAnalytics();
+      let totalOutstandingHNL = 0;
+      let patientsWithBalance = 0;
+      for (const p of analytics) {
+        if (p.outstandingBalance > 0) {
+          totalOutstandingHNL += p.outstandingBalance;
+          patientsWithBalance++;
+        }
+      }
+      return { totalOutstandingHNL: Number(totalOutstandingHNL.toFixed(2)), patientsWithBalance };
+    } catch (error) {
+      console.error('Error fetching outstanding balances summary:', error);
+      return { totalOutstandingHNL: 0, patientsWithBalance: 0 };
+    }
+  }
+
+  /**
+   * Daily Cobrado vs Facturado series for a range.
+   * facturado = sum of vista_tratamientos_realizados_detalles.precio_final * cantidad (converted via toHNL) grouped by clinic-local creado_en date.
+   * cobrado = cash received via getDailyCashFlowSeries (isCashLedgerEntry + paymentToHNL) grouped by fecha_pago.
+   * Optional doctorFilter for Por Doctor breakdown.
+   */
+  static async getCobradoVsFacturadoSeries(
+    startDate: string,
+    endDate: string,
+    doctorName?: string
+  ): Promise<Array<{ date: string; cobrado: number; facturado: number }>> {
+    try {
+      // 1. Get cobrado (cash received) daily series
+      const cobradoSeries = await this.getDailyCashFlowSeries(startDate, endDate, undefined, undefined);
+
+      // 2. Get facturado (billed treatments) daily series
+      let facturadoQuery = supabase
+        .from('vista_tratamientos_realizados_detalles')
+        .select('precio_final, cantidad, creado_en, doctor_name')
+        .gte('creado_en', startDate)
+        .lte('creado_en', endDate);
+
+      if (doctorName) {
+        facturadoQuery = facturadoQuery.eq('doctor_name', doctorName);
+      }
+
+      const { data: facturadoItems, error } = await facturadoQuery;
+      if (error) throw error;
+
+      const facturadoByDate = new Map<string, number>();
+      for (const item of facturadoItems || []) {
+        const date = String(item.creado_en || '').slice(0, 10);
+        if (!date) continue;
+        const amount = this.toHNL(item.precio_final || 0) * (item.cantidad || 1);
+        facturadoByDate.set(date, (facturadoByDate.get(date) || 0) + amount);
+      }
+
+      // 3. Merge into daily series
+      const series: Array<{ date: string; cobrado: number; facturado: number }> = [];
+      const cursor = new Date(`${startDate}T00:00:00.000Z`);
+      const end = new Date(`${endDate}T00:00:00.000Z`);
+      for (let d = new Date(cursor); d <= end; d.setUTCDate(d.getUTCDate() + 1)) {
+        const key = d.toISOString().split('T')[0];
+        series.push({
+          date: key,
+          cobrado: Number((cobradoSeries.find(s => s.date === key)?.ingresos || 0).toFixed(2)),
+          facturado: Number((facturadoByDate.get(key) || 0).toFixed(2)),
+        });
+      }
+      return series;
+    } catch (error) {
+      console.error('Error fetching Cobrado vs Facturado series:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Per-doctor productivity for today (appointments) and monthly (revenue).
+   * Returns array per active doctor: { doctorName, specialty, appointmentsToday, monthlyRevenueHNL }.
+   * appointmentsToday = non-cancelled events for clinic-local today, grouped by dentist.
+   * monthlyRevenueHNL = cash received this month via getMonthlyCashIncome per doctor.
+   */
+  static async getDoctorProductivityTodayAndMonthly(): Promise<Array<{ doctorName: string; specialty: string; appointmentsToday: number; monthlyRevenueHNL: number }>> {
+    try {
+      // Get all active doctors
+      const { data: doctors, error: doctorsError } = await supabase
+        .from('doctors')
+        .select('name, specialty, user_email, user_id')
+        .eq('is_active', true);
+
+      if (doctorsError) throw doctorsError;
+      if (!doctors || doctors.length === 0) return [];
+
+      // Get clinic-local today key
+      const clinicTodayKey = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Tegucigalpa' });
+
+      // Get today's non-cancelled events grouped by dentist
+      const { data: todayEvents, error: eventsError } = await supabase
+        .from('events')
+        .select('dentist, date, status')
+        .eq('date', clinicTodayKey)
+        .neq('status', 'cancelled');
+
+      if (eventsError) throw eventsError;
+
+      const appointmentsByDoctor = new Map<string, number>();
+      for (const event of todayEvents || []) {
+        if (event.dentist) {
+          appointmentsByDoctor.set(event.dentist, (appointmentsByDoctor.get(event.dentist) || 0) + 1);
+        }
+      }
+
+      // Get monthly revenue per doctor
+      const monthlyRevenue: Record<string, number> = {};
+      for (const doc of doctors) {
+        if (doc.user_email || doc.user_id) {
+          const revenue = await this.getMonthlyCashIncome(clinicTodayKey, doc.user_email, doc.user_id);
+          monthlyRevenue[doc.name] = revenue;
+        } else {
+          monthlyRevenue[doc.name] = 0;
+        }
+      }
+
+      return doctors.map(doc => ({
+        doctorName: doc.name,
+        specialty: doc.specialty || 'No especificada',
+        appointmentsToday: appointmentsByDoctor.get(doc.name) || 0,
+        monthlyRevenueHNL: monthlyRevenue[doc.name] || 0,
+      }));
+    } catch (error) {
+      console.error('Error fetching doctor productivity:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Cobros pendientes hoy: today's completed/attended appointments where patient has outstandingBalance > 0.
+   * Returns { count: number; totalOutstandingHNL: number }.
+   */
+  static async getCobrosPendientesHoy(): Promise<{ count: number; totalOutstandingHNL: number }> {
+    try {
+      const clinicTodayKey = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Tegucigalpa' });
+      
+      // Get today's completed/attended events
+      const { data: todayEvents, error: eventsError } = await supabase
+        .from('events')
+        .select('patient_id')
+        .eq('date', clinicTodayKey)
+        .in('status', ['completed', 'attended']);
+
+      if (eventsError) throw eventsError;
+
+      const patientIds = [...new Set((todayEvents || []).map(e => e.patient_id).filter(Boolean))];
+      if (patientIds.length === 0) return { count: 0, totalOutstandingHNL: 0 };
+
+      // Get outstanding balances for these patients
+      const analytics = await this.getDetailedPatientAnalytics();
+      const patientAnalyticsMap = new Map(analytics.map(p => [p.paciente_id, p]));
+      
+      let count = 0;
+      let totalOutstandingHNL = 0;
+      for (const pid of patientIds) {
+        const p = patientAnalyticsMap.get(pid);
+        if (p && p.outstandingBalance > 0) {
+          count++;
+          totalOutstandingHNL += p.outstandingBalance;
+        }
+      }
+      return { count, totalOutstandingHNL: Number(totalOutstandingHNL.toFixed(2)) };
+    } catch (error) {
+      console.error('Error fetching cobros pendientes hoy:', error);
+      return { count: 0, totalOutstandingHNL: 0 };
+    }
+  }
+
+  /**
+   * Citas sin confirmar mañana: tomorrow's events with status !== 'confirmed'.
+   * Returns { count: number }.
+   */
+  static async getCitasSinConfirmarManana(): Promise<{ count: number }> {
+    try {
+      const tomorrow = new Date();
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      const tomorrowKey = tomorrow.toLocaleDateString('en-CA', { timeZone: 'America/Tegucigalpa' });
+      
+      const { count, error } = await supabase
+        .from('events')
+        .select('id', { count: 'exact', head: true })
+        .eq('date', tomorrowKey)
+        .neq('status', 'confirmed')
+        .neq('status', 'cancelled');
+
+      if (error) throw error;
+      return { count: count || 0 };
+    } catch (error) {
+      console.error('Error fetching citas sin confirmar mañana:', error);
+      return { count: 0 };
+    }
+  }
+
+  /**
+   * Cubicle utilization today: % of clinic hours (08:00-18:00 = 600 min) occupied by appointments in Cubículo 1 and 2.
+   * Returns { cubiculo1: { occupiedMinutes, totalMinutes: 600, percent }, cubiculo2: { ... } }.
+   */
+  static async getCubicleUtilizationToday(): Promise<{
+    cubiculo1: { occupiedMinutes: number; totalMinutes: number; percent: number };
+    cubiculo2: { occupiedMinutes: number; totalMinutes: number; percent: number };
+  }> {
+    try {
+      const clinicTodayKey = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Tegucigalpa' });
+      const CLINIC_HOURS_START = 8 * 60; // 08:00 in minutes
+      const CLINIC_HOURS_END = 18 * 60;  // 18:00 in minutes
+      const totalMinutes = CLINIC_HOURS_END - CLINIC_HOURS_START; // 600 minutes
+
+      const { data: events, error } = await supabase
+        .from('events')
+        .select('cubiculo, start_time, end_time')
+        .eq('date', clinicTodayKey)
+        .in('cubiculo', [1, 2])
+        .neq('status', 'cancelled');
+
+      if (error) throw error;
+
+      let cubiculo1Occupied = 0;
+      let cubiculo2Occupied = 0;
+
+      for (const event of events || []) {
+        if (!event.start_time) continue;
+        const startParts = event.start_time.split(':').map(Number);
+        const endParts = event.end_time ? event.end_time.split(':').map(Number) : [startParts[0] + 1, startParts[1]];
+        const startMin = startParts[0] * 60 + startParts[1];
+        const endMin = endParts[0] * 60 + endParts[1];
+        const clampedStart = Math.max(startMin, CLINIC_HOURS_START);
+        const clampedEnd = Math.min(endMin, CLINIC_HOURS_END);
+        const occupiedInClinicHours = Math.max(0, clampedEnd - clampedStart);
+        
+        if (event.cubiculo === 1) {
+          cubiculo1Occupied += occupiedInClinicHours;
+        } else if (event.cubiculo === 2) {
+          cubiculo2Occupied += occupiedInClinicHours;
+        }
+      }
+
+      return {
+        cubiculo1: {
+          occupiedMinutes: cubiculo1Occupied,
+          totalMinutes,
+          percent: totalMinutes > 0 ? Number(((cubiculo1Occupied / totalMinutes) * 100).toFixed(1)) : 0,
+        },
+        cubiculo2: {
+          occupiedMinutes: cubiculo2Occupied,
+          totalMinutes,
+          percent: totalMinutes > 0 ? Number(((cubiculo2Occupied / totalMinutes) * 100).toFixed(1)) : 0,
+        },
+      };
+    } catch (error) {
+      console.error('Error fetching cubicle utilization:', error);
+      const totalMinutes = 600;
+      return {
+        cubiculo1: { occupiedMinutes: 0, totalMinutes, percent: 0 },
+        cubiculo2: { occupiedMinutes: 0, totalMinutes, percent: 0 },
+      };
+    }
   }
 }
