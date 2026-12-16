@@ -45,6 +45,7 @@ interface CashFlowChartProps {
   selectedTimeframe?: RangeKey;
   onTimeframeChange?: (timeframe: RangeKey) => void;
   mode?: ChartMode;
+  hideTimeframeSelect?: boolean;
   adminData?: AdminProductionChartPoint[];
   onDoctorBreakdownToggle?: (enabled: boolean) => void;
   showDoctorBreakdown?: boolean;
@@ -123,6 +124,7 @@ export function CashFlowChart({
   selectedTimeframe = 'current_month',
   onTimeframeChange,
   mode = 'clinical',
+  hideTimeframeSelect = false,
   adminData = [],
   onDoctorBreakdownToggle,
   showDoctorBreakdown = false,
@@ -208,16 +210,18 @@ export function CashFlowChart({
                 </button>
               ))}
             </div>
-            <select
-              value={selectedTimeframe}
-              onChange={(e) => onTimeframeChange?.(e.target.value as RangeKey)}
-              className="cursor-pointer rounded-full border border-slate-200 bg-white/70 px-3 py-1.5 text-xs font-medium text-slate-700 backdrop-blur-md focus:outline-none focus:ring-1 focus:ring-teal-500/40 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300"
-              aria-label="Filtrar por período"
-            >
-              {(Object.keys(RANGE_LABELS) as RangeKey[]).map((key) => (
-                <option key={key} value={key}>{RANGE_LABELS[key]}</option>
-              ))}
-            </select>
+            {!hideTimeframeSelect && (
+              <select
+                value={selectedTimeframe}
+                onChange={(e) => onTimeframeChange?.(e.target.value as RangeKey)}
+                className="cursor-pointer rounded-full border border-slate-200 bg-white/70 px-3 py-1.5 text-xs font-medium text-slate-700 backdrop-blur-md focus:outline-none focus:ring-1 focus:ring-teal-500/40 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300"
+                aria-label="Filtrar por período"
+              >
+                {(Object.keys(RANGE_LABELS) as RangeKey[]).map((key) => (
+                  <option key={key} value={key}>{RANGE_LABELS[key]}</option>
+                ))}
+              </select>
+            )}
             {isAdminMode && (
               <button
                 type="button"

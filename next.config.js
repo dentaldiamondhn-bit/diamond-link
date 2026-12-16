@@ -17,6 +17,9 @@ const nextConfig = {
     // ESLint errors in legacy code fail the build; lint runs separately via `npm run lint`.
     ignoreDuringBuilds: true
   },
+  env: {
+    NEXT_PUBLIC_CLERK_UI_VERSION: process.env.NEXT_PUBLIC_CLERK_UI_VERSION || '1.25.5'
+  },
 };
 
 export default process.env.ANALYZE === 'true'

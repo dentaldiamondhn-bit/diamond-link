@@ -4,11 +4,21 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useUser, UserButton } from '@clerk/nextjs';
 import { useUserRole } from '@/hooks/useUserRole';
-import { usePagePreferences, useUserPreferences } from '@/hooks/useUserPreferences';
+import { usePagePreferences } from '@/hooks/useUserPreferences';
 import { formatCurrency, formatNumber } from '@/utils/currencyUtils';
-import { ReportsService } from '@/services/reportsService';
+import {
+  detectReportPreset,
+  getClinicTodayKey,
+  getPresetDateRange,
+  isValidSavedReportRange,
+  type ReportPreset,
+} from '@/lib/reports/dateRange';
+import { cn } from '@/lib/utils';
+import { ReportsService, type OverviewSummary, type OverviewSummaryInsight } from '@/services/reportsService';
 import { PaymentService } from '@/services/paymentService';
 import { FinancialExportButton } from '@/components/FinancialExportButton';
+import { CashFlowChart } from '@/components/ui/CashFlowChart';
+import { MicroSparkline } from '@/components/ui/MicroSparkline';
 import type {
   DailyFinancialData,
   MonthlyFinancialData,
@@ -16,7 +26,7 @@ import type {
   FinancialExportPayload,
 } from '@/types/financial';
 import { useTheme } from '@/contexts/ThemeContext';
-import { 
+import {
   LineChart, 
   Line, 
   AreaChart, 
@@ -31,11 +41,8 @@ import {
   Tooltip, 
   Legend, 
   ResponsiveContainer,
-  RadialBarChart,
-  RadialBar,
   Cell
 } from 'recharts';
-import { motion, AnimatePresence, type Variants } from 'framer-motion';
 import AccessDenied from '@/components/AccessDenied';
 import { 
   FiDollarSign, 
@@ -47,19 +54,17 @@ import {
   FiArrowDown,
   FiRefreshCw,
   FiDownload,
-  FiFilter,
-  FiChevronDown,
   FiPieChart,
   FiBarChart2,
   FiUserCheck,
   FiGift,
   FiShield,
-  FiZap,
   FiTarget,
   FiClock,
   FiCheckCircle,
   FiAlertCircle,
-  FiInfo
+  FiInfo,
+  FiX
 } from 'react-icons/fi';
 
 const COLORS = {
@@ -75,134 +80,143 @@ const COLORS = {
   indigo: '#6366f1'
 };
 
-const containerVariants: Variants = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: {
-      staggerChildren: 0.1
-    }
-  }
-};
+type ReportChartType = 'area' | 'bar' | 'stacked' | 'line' | 'mixed';
 
-const itemVariants: Variants = {
-  hidden: { opacity: 0, y: 20 },
-  visible: { 
-    opacity: 1, 
-    y: 0,
-    transition: { type: 'spring', stiffness: 100 }
-  }
-};
+function formatEsHnNumber(value: unknown): string {
+  const numeric = Number(value) || 0;
+  return new Intl.NumberFormat('es-HN', { maximumFractionDigits: 2 }).format(numeric);
+}
 
-const cardVariants: Variants = {
-  hidden: { opacity: 0, scale: 0.95 },
-  visible: { 
-    opacity: 1, 
-    scale: 1,
-    transition: { type: 'spring', stiffness: 100 }
+function getKpiTrend(kpi?: { deltaPercent: number | null }): { value: number; positive: boolean } | undefined {
+  if (!kpi || kpi.deltaPercent === null) return undefined;
+  return {
+    value: Math.round(Math.abs(kpi.deltaPercent) * 10) / 10,
+    positive: kpi.deltaPercent >= 0,
+  };
+}
+
+const REPORT_CARD = 'rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white/80 dark:bg-slate-900/50 backdrop-blur-sm';
+
+const INSIGHT_STYLES: Record<OverviewSummaryInsight['type'], {
+  label: string;
+  Icon: React.ElementType;
+  accent: string;
+  iconColor: string;
+  labelColor: string;
+}> = {
+  opportunity: {
+    label: 'Oportunidad',
+    Icon: FiTarget,
+    accent: 'border-l-teal-400',
+    iconColor: 'text-teal-600 dark:text-teal-300',
+    labelColor: 'text-teal-600 dark:text-teal-300',
   },
-  hover: { 
-    scale: 1.02,
-    transition: { type: 'spring', stiffness: 400 }
-  }
+  optimization: {
+    label: 'Optimización',
+    Icon: FiClock,
+    accent: 'border-l-amber-400',
+    iconColor: 'text-amber-600 dark:text-amber-300',
+    labelColor: 'text-amber-600 dark:text-amber-300',
+  },
+  info: {
+    label: 'Información',
+    Icon: FiInfo,
+    accent: 'border-l-sky-400',
+    iconColor: 'text-sky-600 dark:text-sky-300',
+    labelColor: 'text-sky-600 dark:text-sky-300',
+  },
 };
 
-function MetricCard({ 
-  title, 
-  value, 
-  subtitle, 
-  icon: Icon, 
-  gradient,
+function MetricCard({
+  title,
+  value,
+  subtitle,
+  icon: Icon,
   trend,
-  delay = 0 
+  sparklineData,
+  sparklineColor = '#14b8a6',
 }: {
   title: string;
   value: string;
   subtitle?: string;
   icon: React.ElementType;
-  gradient: string;
   trend?: { value: number; positive: boolean };
-  delay?: number;
+  sparklineData?: number[];
+  sparklineColor?: string;
 }) {
   return (
-    <motion.div
-      variants={cardVariants}
-      initial="hidden"
-      animate="visible"
-      whileHover="hover"
-      custom={delay}
-      className="relative overflow-hidden rounded-2xl shadow-xl"
-    >
-      <div className={`absolute inset-0 bg-gradient-to-br ${gradient} opacity-10`} />
-      <div className="absolute -right-4 -top-4 w-24 h-24 bg-white opacity-10 rounded-full" />
-      <div className="absolute -right-2 -bottom-2 w-16 h-16 bg-white opacity-10 rounded-full" />
-      
-      <div className="relative p-6">
-        <div className="flex items-start justify-between">
-          <div className="flex-1">
-            <p className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-1">{title}</p>
-            <motion.p 
-              className="text-3xl font-bold text-gray-900 dark:text-white"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: delay * 0.1 + 0.2 }}
-            >
-              {value}
-            </motion.p>
-            {subtitle && (
-              <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">{subtitle}</p>
-            )}
-            {trend && (
-              <div className={`flex items-center mt-2 text-sm ${trend.positive ? 'text-green-500' : 'text-red-500'}`}>
-                {trend.positive ? <FiArrowUp className="w-4 h-4 mr-1" /> : <FiArrowDown className="w-4 h-4 mr-1" />}
-                <span className="font-medium">{Math.abs(trend.value)}%</span>
-                <span className="text-gray-400 ml-1">vs periodo anterior</span>
-              </div>
-            )}
-          </div>
-          <div className={`p-3 rounded-xl bg-gradient-to-br ${gradient}`}>
-            <Icon className="w-6 h-6 text-white" />
-          </div>
-        </div>
+    <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-slate-900/50 backdrop-blur-sm p-4">
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-sm font-medium leading-snug text-slate-600 dark:text-slate-300">{title}</p>
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 text-slate-500 dark:bg-white/[0.04] dark:text-slate-400">
+          <Icon className="h-4 w-4" />
+        </span>
       </div>
-    </motion.div>
+      <div className="mt-2 flex items-end justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="whitespace-nowrap text-2xl font-medium leading-tight text-slate-900 dark:text-slate-100 tabular-nums">
+            {value}
+          </p>
+          {subtitle && (
+            <p className="mt-1 text-xs leading-snug text-slate-500 dark:text-slate-400 tabular-nums">
+              {subtitle}
+            </p>
+          )}
+        </div>
+        {sparklineData && sparklineData.length > 1 ? (
+          <div className="shrink-0 pb-0.5">
+            <MicroSparkline data={sparklineData} color={sparklineColor} width={56} height={22} />
+          </div>
+        ) : null}
+      </div>
+      {trend && (
+        <div
+          className={cn(
+            'mt-3 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium tabular-nums',
+            trend.positive
+              ? 'border-teal-500/20 bg-teal-500/10 text-teal-700 dark:text-teal-300'
+              : 'border-rose-500/20 bg-rose-500/10 text-rose-600 dark:text-rose-300'
+          )}
+        >
+          {trend.positive ? <FiArrowUp className="h-3 w-3" /> : <FiArrowDown className="h-3 w-3" />}
+          <span>{trend.value}%</span>
+          <span className="font-normal text-slate-500 dark:text-slate-400">vs período anterior</span>
+        </div>
+      )}
+    </div>
   );
 }
 
 function AnimatedChart({ children }: { children: React.ReactNode }) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.5 }}
-    >
-      {children}
-    </motion.div>
-  );
+  return <div>{children}</div>;
 }
 
 function SkeletonCard() {
   return (
-    <div className="animate-pulse rounded-2xl bg-gray-200 dark:bg-gray-700 h-32" />
+    <div className="animate-pulse rounded-2xl border border-slate-200 bg-white p-4 dark:border-white/[0.08] dark:bg-slate-900/50">
+      <div className="h-4 w-1/3 rounded bg-slate-200 dark:bg-white/[0.08]" />
+      <div className="mt-4 h-7 w-1/2 rounded bg-slate-200 dark:bg-white/[0.08]" />
+      <div className="mt-3 h-3 w-2/3 rounded bg-slate-100 dark:bg-white/[0.05]" />
+    </div>
   );
 }
 
 function CustomTooltip({ active, payload, label, formatter }: any) {
   if (active && payload && payload.length) {
     return (
-      <div className="bg-white/95 dark:bg-gray-800/95 backdrop-blur-sm rounded-xl shadow-2xl p-4 border border-gray-100 dark:border-gray-700">
-        <p className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-2">{label}</p>
+      <div className="rounded-xl border border-slate-200 bg-white/95 p-3 shadow-sm backdrop-blur-sm dark:border-white/[0.08] dark:bg-slate-900/95">
+        <p className="mb-2 text-xs font-medium text-slate-500 dark:text-slate-400">{label}</p>
         {payload.map((entry: any, index: number) => (
           <div key={index} className="flex items-center gap-2">
             <div 
               className="w-3 h-3 rounded-full" 
               style={{ backgroundColor: entry.color }}
             />
-            <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
+            <span className="text-sm font-medium text-slate-600 dark:text-slate-300">
               {entry.name}:
             </span>
-            <span className="text-sm font-bold text-gray-900 dark:text-white">
-              {formatter ? formatter(entry.value) : entry.value}
+            <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              {formatter ? formatter(entry.value) : formatEsHnNumber(entry.value)}
             </span>
           </div>
         ))}
@@ -226,36 +240,29 @@ export default function ReportsPage() {
   const router = useRouter();
   const { user } = useUser();
   const { userRole, isLoaded } = useUserRole();
-  const { updatePagePreferences } = useUserPreferences();
+  const isAdminRole = userRole === 'admin' || (userRole as string) === 'master_admin';
   const [activeTab, setActiveTab] = useState('overview');
+  const [initialRange] = useState(() => getPresetDateRange('monthly'));
   const [timeRange, setTimeRange] = useState<'daily' | 'weekly' | 'monthly' | 'yearly'>('monthly');
+  const [activePreset, setActivePreset] = useState<ReportPreset>('monthly');
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
   const [isRefreshing, setIsRefreshing] = useState(false);
   const { preferences: pagePrefs, loading: prefsLoading, updatePreferences: updatePagePrefs } = usePagePreferences('reports');
-  const [appliedStartDate, setAppliedStartDate] = useState('');
-  const [appliedEndDate, setAppliedEndDate] = useState('');
+  const [appliedStartDate, setAppliedStartDate] = useState(initialRange.startDate);
+  const [appliedEndDate, setAppliedEndDate] = useState(initialRange.endDate);
   const [reloadTrigger, setReloadTrigger] = useState(0);
-  const currentDatesRef = useRef<{ start: string; end: string }>({ start: '', end: '' });
-  const getCurrentDateRange = () => {
-    const range = tabDateRanges[activeTab];
-    if (range?.startDate && range?.endDate) {
-      return { startDate: range.startDate, endDate: range.endDate };
-    }
-    const now = new Date();
-    const startDate = new Date(now);
-    startDate.setDate(startDate.getDate() - 30);
-    return {
-      startDate: startDate.toISOString().slice(0, 10),
-      endDate: now.toISOString().slice(0, 10)
-    };
-  };
+  const [cashFlowChartType, setCashFlowChartType] = useState<ReportChartType>('area');
+  const currentDatesRef = useRef<{ start: string; end: string }>({
+    start: initialRange.startDate,
+    end: initialRange.endDate,
+  });
 
   const [reportData, setReportData] = useState<any[]>([]);
+  const [overviewSummary, setOverviewSummary] = useState<OverviewSummary | null>(null);
   const [doctorPerformance, setDoctorPerformance] = useState<any[]>([]);
   const [treatmentTypes, setTreatmentTypes] = useState<any[]>([]);
   const [patientStats, setPatientStats] = useState<any>({});
   const [patientDemographics, setPatientDemographics] = useState<any>({});
-  const [revenueStats, setRevenueStats] = useState<any>({});
   const [patientAnalytics, setPatientAnalytics] = useState<any[]>([]);
   const [financialTransactions, setFinancialTransactions] = useState<any[]>([]);
   const [monthlyIncome, setMonthlyIncome] = useState<any[]>([]);
@@ -263,29 +270,50 @@ export default function ReportsPage() {
   const [filterStatus, setFilterStatus] = useState<'all' | 'Con Saldo' | 'Al Día' | 'Sin Tratamientos'>('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [sectionErrors, setSectionErrors] = useState<Record<string, string> | null>(null);
+  const [errorsDismissed, setErrorsDismissed] = useState(false);
 
   // Money actually received (excludes saldo_positivo credit-usage rows). Those
   // rows are kept in `financialTransactions` to render as grayed references but
   // are never added into any income/expense total.
   const cashFinancialTransactions = (financialTransactions || []).filter((t: any) => !t.esSaldoPositivo);
 
-  const [currentStartDate, setCurrentStartDate] = useState('');
-  const [currentEndDate, setCurrentEndDate] = useState('');
+  const [currentStartDate, setCurrentStartDate] = useState(initialRange.startDate);
+  const [currentEndDate, setCurrentEndDate] = useState(initialRange.endDate);
 
-  const tabDateRanges = pagePrefs?.tabDateRanges || {};
-
-  const getCurrentTabRange = () => {
-    const range = tabDateRanges[activeTab];
-    if (range?.startDate && range?.endDate) {
-      return { startDate: range.startDate, endDate: range.endDate };
+  const handlePresetClick = async (preset: Exclude<ReportPreset, 'custom'>) => {
+    const { startDate, endDate } = getPresetDateRange(preset);
+    currentDatesRef.current = { start: startDate, end: endDate };
+    setActivePreset(preset);
+    setTimeRange(preset);
+    setCurrentStartDate(startDate);
+    setCurrentEndDate(endDate);
+    setAppliedStartDate(startDate);
+    setAppliedEndDate(endDate);
+    if (user?.id) {
+      const ranges = pagePrefs?.tabDateRanges || {};
+      const updated = {
+        ...ranges,
+        [activeTab]: { startDate, endDate }
+      };
+      await updatePagePrefs({ timeRange: preset, tabDateRanges: updated });
     }
-    const now = new Date();
-    const startDate = new Date(now);
-    startDate.setDate(startDate.getDate() - 30);
-    return {
-      startDate: startDate.toISOString().slice(0, 10),
-      endDate: now.toISOString().slice(0, 10)
-    };
+  };
+
+  const commitCustomRange = async () => {
+    const start = currentDatesRef.current.start;
+    const end = currentDatesRef.current.end;
+    if (!isValidSavedReportRange(start, end)) return;
+    setAppliedStartDate(start);
+    setAppliedEndDate(end);
+    if (user?.id) {
+      const ranges = pagePrefs?.tabDateRanges || {};
+      const updated = {
+        ...ranges,
+        [activeTab]: { startDate: start, endDate: end }
+      };
+      await updatePagePrefs({ timeRange, tabDateRanges: updated });
+    }
   };
 
   const aggregateMonthlyIncome = (transactions: any[]) => {
@@ -343,73 +371,77 @@ export default function ReportsPage() {
     return Object.values(monthlyData);
   };
 
-  useEffect(() => {
-    if (!prefsLoading && pagePrefs) {
-      if (pagePrefs.timeRange) {
-        setTimeRange(pagePrefs.timeRange);
-      }
-      const currentTabRange = tabDateRanges[activeTab] || {
-        startDate: new Date(new Date().setDate(new Date().getDate() - 30)).toISOString().slice(0, 10),
-        endDate: new Date().toISOString().slice(0, 10)
-      };
-      setCurrentStartDate(currentTabRange.startDate);
-      setCurrentEndDate(currentTabRange.endDate);
-      currentDatesRef.current = { start: currentTabRange.startDate, end: currentTabRange.endDate };
-      setAppliedStartDate(currentTabRange.startDate);
-      setAppliedEndDate(currentTabRange.endDate);
-    }
-  }, [prefsLoading, pagePrefs, activeTab]);
-
+  const hydratedTabRef = useRef<string | null>(null);
   const prevDatesKeyRef = useRef('');
 
   useEffect(() => {
-    if (!user?.id || !pagePrefs) return;
+    if (prefsLoading || !pagePrefs) return;
+    if (hydratedTabRef.current === activeTab) return;
+    hydratedTabRef.current = activeTab;
 
+    const todayKey = getClinicTodayKey();
     const ranges = pagePrefs?.tabDateRanges || {};
-    const currentTabRange = ranges[activeTab];
-    if (!currentTabRange) {
-      const defaultRange = {
-        startDate: new Date(new Date().setDate(new Date().getDate() - 30)).toISOString().slice(0, 10),
-        endDate: new Date().toISOString().slice(0, 10)
-      };
-      const updated = {
-        ...ranges,
-        [activeTab]: defaultRange
-      };
-      updatePagePrefs({ tabDateRanges: updated });
-      currentDatesRef.current = { start: defaultRange.startDate, end: defaultRange.endDate };
-    } else {
-      currentDatesRef.current = { start: currentTabRange.startDate, end: currentTabRange.endDate };
-    }
-    setCurrentStartDate(currentDatesRef.current.start);
-    setCurrentEndDate(currentDatesRef.current.end);
-    setAppliedStartDate(currentDatesRef.current.start);
-    setAppliedEndDate(currentDatesRef.current.end);
+    const savedRange = ranges[activeTab];
+    const savedStart = savedRange?.startDate;
+    const savedEnd = savedRange?.endDate;
+    const hasSavedRange = isValidSavedReportRange(savedStart, savedEnd);
+    const nextRange = hasSavedRange
+      ? { startDate: savedStart as string, endDate: savedEnd as string }
+      : getPresetDateRange('monthly', todayKey);
 
-    const datesKey = `${currentDatesRef.current.start}_${currentDatesRef.current.end}`;
+    const detectedPreset = detectReportPreset(nextRange.startDate, nextRange.endDate, todayKey);
+    const savedTimeRange = pagePrefs?.timeRange;
+    const hasValidSavedTimeRange = ['daily', 'weekly', 'monthly', 'yearly'].includes(savedTimeRange);
+    const nextTimeRange = detectedPreset !== 'custom'
+      ? detectedPreset
+      : hasValidSavedTimeRange
+        ? savedTimeRange
+        : 'monthly';
+
+    currentDatesRef.current = { start: nextRange.startDate, end: nextRange.endDate };
+    setActivePreset(detectedPreset);
+    setTimeRange(nextTimeRange);
+    setCurrentStartDate(nextRange.startDate);
+    setCurrentEndDate(nextRange.endDate);
+    setAppliedStartDate(nextRange.startDate);
+    setAppliedEndDate(nextRange.endDate);
+
+    if (!hasSavedRange && user?.id) {
+      void updatePagePrefs({
+        timeRange: 'monthly',
+        tabDateRanges: { ...ranges, [activeTab]: nextRange },
+      });
+    }
+
+    const datesKey = `${nextRange.startDate}_${nextRange.endDate}`;
     if (datesKey !== prevDatesKeyRef.current) {
-      setReloadTrigger(t => t + 1);
+      if (prevDatesKeyRef.current) {
+        setReloadTrigger((value) => value + 1);
+      }
       prevDatesKeyRef.current = datesKey;
     }
-  }, [activeTab, pagePrefs]);
+  }, [activeTab, pagePrefs, prefsLoading, user?.id, updatePagePrefs]);
 
   // In-memory cache keyed by `${timeRange}_${appliedStartDate}_${appliedEndDate}`
   const dataCache = useRef<Record<string, any>>({});
 
   useEffect(() => {
-    if (user && (userRole === 'admin' || userRole === 'doctor' || userRole === 'tech_support')) {
-      const start = appliedStartDate || currentStartDate;
-      const end = appliedEndDate || currentEndDate;
+    if (user && (userRole === 'admin' || (userRole as string) === 'master_admin' || userRole === 'doctor' || userRole === 'tech_support')) {
+      const fallbackRange = getPresetDateRange('monthly');
+      const start = appliedStartDate || currentStartDate || fallbackRange.startDate;
+      const end = appliedEndDate || currentEndDate || fallbackRange.endDate;
       
       const cacheKey = `${timeRange}_${start}_${end}`;
       if (dataCache.current[cacheKey]) {
         const cached = dataCache.current[cacheKey];
+        setSectionErrors(null);
+        setErrorsDismissed(false);
+        setOverviewSummary(cached.overviewSummary || null);
         setReportData(cached.reportData);
         setDoctorPerformance(cached.doctorPerformance);
         setTreatmentTypes(cached.treatmentTypes);
         setPatientStats(cached.patientStats);
         setPatientDemographics(cached.patientDemographics);
-        setRevenueStats(cached.revenueStats);
         setPatientAnalytics(cached.patientAnalytics);
         setFinancialTransactions(cached.financialTransactions);
         setMonthlyIncome(cached.monthlyIncome);
@@ -420,41 +452,31 @@ export default function ReportsPage() {
           });
           setMonthlyIncome(aggregateMonthlyIncome(filtered));
         }
+        setLoading(false);
+        setIsRefreshing(false);
         return;
       }
 
       const loadWithDates = async () => {
         setLoading(true);
         setError(null);
+        setErrorsDismissed(false);
         setIsRefreshing(true);
         
         try {
-          const now = new Date();
-          let startDate = start;
-          let endDate = end;
-          
-          if (!startDate) {
-            const startDateObj = new Date(now);
-            switch (timeRange) {
-              case 'daily':
-                startDateObj.setHours(startDateObj.getHours() - 24);
-                break;
-              case 'weekly':
-                startDateObj.setDate(startDateObj.getDate() - 7);
-                break;
-              case 'monthly':
-                startDateObj.setDate(startDateObj.getDate() - 30);
-                break;
-              case 'yearly':
-                startDateObj.setFullYear(startDateObj.getFullYear() - 1);
-                break;
-            }
-            startDate = startDateObj.toISOString();
-          }
-          
-          if (!endDate) {
-            endDate = now.toISOString();
-          }
+          const startDate = start;
+          const endDate = end;
+          const sections = [
+            'overviewSummary',
+            'reportData',
+            ...(isAdminRole ? ['doctorPerformance'] : []),
+            'treatmentTypes',
+            'patientStats',
+            'patientDemographics',
+            'detailedPatientAnalytics',
+            'financialTransactions',
+            'allFinancialTransactions',
+          ];
 
           const res = await fetch('/api/reports/data', {
             method: 'POST',
@@ -463,18 +485,31 @@ export default function ReportsPage() {
               timeRange,
               startDate,
               endDate,
-              sections: ['reportData','doctorPerformance','treatmentTypes','patientStats','patientDemographics','revenueStats','detailedPatientAnalytics','financialTransactions','allFinancialTransactions'],
+              sections,
             }),
           });
-          if (!res.ok) throw new Error(`Reports API returned ${res.status}`);
-          const { data: apiData } = await res.json();
+          const payload = await res.json().catch(() => null);
+          if (!res.ok || payload?.success === false) {
+            throw new Error(payload?.error || `Reports API returned ${res.status}`);
+          }
+          if (!payload?.data || typeof payload.data !== 'object') {
+            throw new Error('Respuesta inválida del servidor de reportes');
+          }
+          const apiData = payload.data;
+          const apiErrors = payload?.errors && typeof payload.errors === 'object'
+            ? payload.errors as Record<string, string>
+            : null;
+          const hasSectionErrors = Boolean(apiErrors && Object.keys(apiErrors).length > 0);
+          setSectionErrors(hasSectionErrors ? apiErrors : null);
 
+          if (apiData.overviewSummary !== undefined) {
+            setOverviewSummary(apiData.overviewSummary || null);
+          }
           setReportData(apiData.reportData || []);
           setDoctorPerformance(apiData.doctorPerformance || []);
           setTreatmentTypes(apiData.treatmentTypes || []);
           setPatientStats(apiData.patientStats || {});
           setPatientDemographics(apiData.patientDemographics || {});
-          setRevenueStats(apiData.revenueStats || {});
           setPatientAnalytics(apiData.detailedPatientAnalytics || []);
           setFinancialTransactions(apiData.financialTransactions || []);
 
@@ -487,22 +522,25 @@ export default function ReportsPage() {
           const monthlyData = aggregateMonthlyIncome(filteredTransactions);
           setMonthlyIncome(monthlyData);
 
-          dataCache.current[cacheKey] = {
-            reportData: apiData.reportData || [],
-            doctorPerformance: apiData.doctorPerformance || [],
-            treatmentTypes: apiData.treatmentTypes || [],
-            patientStats: apiData.patientStats || {},
-            patientDemographics: apiData.patientDemographics || {},
-            revenueStats: apiData.revenueStats || {},
-            patientAnalytics: apiData.detailedPatientAnalytics || [],
-            financialTransactions: apiData.financialTransactions || [],
-            monthlyIncome: monthlyData,
-            allFinancialTransactions: apiData.allFinancialTransactions || [],
-          };
+          if (!hasSectionErrors) {
+            dataCache.current[cacheKey] = {
+              overviewSummary: apiData.overviewSummary || null,
+              reportData: apiData.reportData || [],
+              doctorPerformance: apiData.doctorPerformance || [],
+              treatmentTypes: apiData.treatmentTypes || [],
+              patientStats: apiData.patientStats || {},
+              patientDemographics: apiData.patientDemographics || {},
+              patientAnalytics: apiData.detailedPatientAnalytics || [],
+              financialTransactions: apiData.financialTransactions || [],
+              monthlyIncome: monthlyData,
+              allFinancialTransactions: apiData.allFinancialTransactions || [],
+            };
+          }
           
         } catch (err) {
           console.error('Error loading report data:', err);
-          setError('Failed to load report data');
+          setSectionErrors(null);
+          setError(err instanceof Error ? err.message : 'Failed to load report data');
         } finally {
           setLoading(false);
           setIsRefreshing(false);
@@ -515,6 +553,11 @@ export default function ReportsPage() {
   }, [user, userRole, timeRange, reloadTrigger, appliedStartDate, appliedEndDate, selectedYear]);
 
   const handleRefresh = () => {
+    const fallbackRange = getPresetDateRange('monthly');
+    const start = appliedStartDate || currentStartDate || fallbackRange.startDate;
+    const end = appliedEndDate || currentEndDate || fallbackRange.endDate;
+    const cacheKey = `${timeRange}_${start}_${end}`;
+    delete dataCache.current[cacheKey];
     setReloadTrigger(t => t + 1);
   };
 
@@ -554,9 +597,28 @@ export default function ReportsPage() {
     };
   };
 
+  const overviewSeries = overviewSummary?.series || [];
+  const clinicalCashFlowData = overviewSeries.map((point) => ({
+    date: point.date,
+    label: point.label,
+    ingresos: point.ingresos,
+    citasProgramadas: 0,
+    tratamientosCompletados: point.tratamientosCompletados,
+    pacientesAtendidos: point.pacientesAtendidos,
+  }));
+  const adminCashFlowData = overviewSeries.map((point) => ({
+    date: point.date,
+    label: point.label,
+    cobrado: point.ingresos,
+    facturado: point.facturado,
+    citasProgramadas: point.tratamientosCompletados,
+  }));
+  const chartGridStroke = resolvedTheme === 'dark' ? 'rgba(148,163,184,0.16)' : '#e2e8f0';
+  const chartAxisStroke = resolvedTheme === 'dark' ? '#64748b' : '#94a3b8';
+
   const tabs = [
     { id: 'overview', label: 'Resumen', icon: FiPieChart },
-    ...(userRole === 'admin' ? [{ id: 'doctors', label: 'Doctores', icon: FiUserCheck }] : []),
+    ...(isAdminRole ? [{ id: 'doctors', label: 'Doctores', icon: FiUserCheck }] : []),
     { id: 'patients', label: 'Pacientes', icon: FiUsers },
     { id: 'patient-data', label: 'Datos Pacientes', icon: FiBarChart2 },
     { id: 'treatments', label: 'Tratamientos', icon: FiActivity },
@@ -564,70 +626,15 @@ export default function ReportsPage() {
     { id: 'promotions', label: 'Promociones', icon: FiGift }
   ];
 
-  if (!isLoaded || loading) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-gray-50 via-white to-gray-100 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <div className="animate-pulse space-y-6">
-            <div className="h-8 bg-gray-200 dark:bg-gray-700 rounded w-1/3" />
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              {[...Array(4)].map((_, i) => <SkeletonCard key={i} />)}
-            </div>
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {[...Array(2)].map((_, i) => <SkeletonCard key={i} />)}
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 dark:from-gray-900 dark:to-gray-800 flex items-center justify-center">
-        <motion.div 
-          initial={{ opacity: 0, scale: 0.9 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="text-center p-8 bg-white dark:bg-gray-800 rounded-3xl shadow-2xl max-w-md"
-        >
-          <div className="w-20 h-20 bg-red-100 dark:bg-red-900/30 rounded-full flex items-center justify-center mx-auto mb-6">
-            <FiAlertCircle className="w-10 h-10 text-red-500" />
-          </div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">Error Loading Reports</h1>
-          <p className="text-gray-600 dark:text-gray-400 mb-6">{error}</p>
-          <div className="flex gap-4 justify-center">
-            <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              onClick={handleRefresh}
-              className="px-6 py-3 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-xl font-medium hover:shadow-lg transition-shadow flex items-center gap-2"
-            >
-              <FiRefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
-              Retry
-            </motion.button>
-            <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              onClick={() => router.push('/dashboard')}
-              className="px-6 py-3 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-xl font-medium hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
-            >
-              Back to Dashboard
-            </motion.button>
-          </div>
-        </motion.div>
-      </div>
-    );
-  }
-
   if (!isLoaded) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-teal-600"></div>
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-teal-500 dark:border-white/10 dark:border-t-teal-400" />
       </div>
     );
   }
 
-  if (userRole !== 'admin' && userRole !== 'doctor' && userRole !== 'tech_support') {
+  if (userRole !== 'admin' && (userRole as string) !== 'master_admin' && userRole !== 'doctor' && userRole !== 'tech_support') {
     return (
       <AccessDenied
         title="Acceso Denegado"
@@ -639,290 +646,308 @@ export default function ReportsPage() {
     );
   }
 
-  return (
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <motion.div
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mb-8"
-        >
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                onClick={() => router.push('/menu-navegacion')}
-                className="p-2 rounded-xl bg-white dark:bg-gray-800 shadow-lg hover:shadow-xl transition-shadow"
-              >
-                <svg className="w-5 h-5 text-gray-600 dark:text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-                </svg>
-              </motion.button>
-              <div>
-                <p className="text-gray-500 dark:text-gray-400">Análisis completo de tu clínica dental</p>
-              </div>
+  if (loading) {
+    return (
+      <div className="min-h-screen">
+        <div className="mx-auto max-w-7xl px-4 pb-8 pt-4 sm:px-6 lg:px-8">
+          <div className="animate-pulse space-y-6">
+            <div className="h-7 w-48 rounded bg-slate-200 dark:bg-white/[0.08]" />
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+              {[...Array(4)].map((_, i) => <SkeletonCard key={i} />)}
             </div>
-            
-            <div className="flex items-center gap-3">
-              <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                onClick={handleRefresh}
-                disabled={isRefreshing}
-                className="p-3 rounded-xl bg-white dark:bg-gray-800 shadow-lg hover:shadow-xl transition-all text-gray-600 dark:text-gray-300 disabled:opacity-50"
-              >
-                <FiRefreshCw className={`w-5 h-5 ${isRefreshing ? 'animate-spin' : ''}`} />
-              </motion.button>
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              {[...Array(2)].map((_, i) => <SkeletonCard key={i} />)}
             </div>
           </div>
-        </motion.div>
+        </div>
+      </div>
+    );
+  }
 
-        <motion.div
-          variants={containerVariants}
-          initial="hidden"
-          animate="visible"
-          className="space-y-6"
-        >
-          <motion.div variants={itemVariants}>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+  if (error) {
+    return (
+      <div className="flex min-h-screen items-center justify-center px-4">
+        <div className={cn(REPORT_CARD, 'max-w-md p-8 text-center')}>
+          <FiAlertCircle className="mx-auto mb-4 h-8 w-8 text-rose-500" />
+          <h1 className="text-xl font-medium text-slate-900 dark:text-slate-100">Error al cargar reportes</h1>
+          <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{error}</p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <button
+              type="button"
+              onClick={handleRefresh}
+              className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-700 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
+            >
+              <FiRefreshCw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+              Reintentar
+            </button>
+            <button
+              type="button"
+              onClick={() => router.push('/dashboard')}
+              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 dark:border-white/[0.08] dark:text-slate-300 dark:hover:bg-white/[0.04]"
+            >
+              Volver al dashboard
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 pb-8 pt-4 sm:px-6 lg:px-8">
+      <div className="space-y-6">
+        {sectionErrors && !errorsDismissed && (
+          <div
+            role="alert"
+            className="flex items-start gap-3 rounded-2xl border border-amber-300/70 bg-amber-50/80 px-4 py-3 text-amber-900 backdrop-blur-sm dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100"
+          >
+            <FiAlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300" />
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-medium">Algunas secciones no se pudieron cargar</p>
+              <ul className="mt-1 space-y-1 text-xs">
+                {Object.entries(sectionErrors).map(([section, message]) => (
+                  <li key={section} className="break-words">
+                    <span className="font-medium">{section}:</span> {message}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <button
+              type="button"
+              onClick={() => setErrorsDismissed(true)}
+              aria-label="Cerrar aviso de errores"
+              className="rounded-lg p-1 text-amber-700 transition-colors hover:bg-amber-100 dark:text-amber-200 dark:hover:bg-white/10"
+            >
+              <FiX className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
+          <div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               <MetricCard
                 title="Ingresos Totales"
-                value={formatCurrency(cashFinancialTransactions.reduce((sum: number, t: any) => sum + (typeof t.totalPagado === 'number' ? t.totalPagado : Number(t.totalPagado) || 0), 0))}
+                value={formatCurrency(overviewSummary?.kpis.ingresos.value ?? 0)}
                 subtitle="Basado en datos reales"
                 icon={FiDollarSign}
-                gradient="from-teal-500 to-cyan-500"
-                trend={{ value: 12.5, positive: true }}
-                delay={0}
+                trend={getKpiTrend(overviewSummary?.kpis.ingresos)}
+                sparklineData={overviewSeries.map((point) => point.ingresos)}
+                sparklineColor="#14b8a6"
               />
               <MetricCard
                 title="Pacientes Totales"
-                value={formatNumber(Math.floor(new Set(financialTransactions.map((t: any) => t.paciente)).size), 0)}
+                value={formatNumber(Math.floor(overviewSummary?.kpis.pacientes.value ?? 0), 0)}
                 subtitle="Con transacciones en el período"
                 icon={FiUsers}
-                gradient="from-blue-500 to-indigo-500"
-                trend={{ value: 8.2, positive: true }}
-                delay={1}
+                trend={getKpiTrend(overviewSummary?.kpis.pacientes)}
+                sparklineData={overviewSeries.map((point) => point.pacientesAtendidos)}
+                sparklineColor="#38bdf8"
               />
               <MetricCard
                 title="Tratamientos"
-                value={formatNumber(Math.floor(revenueStats.totalTreatments || 0), 0)}
-                subtitle={revenueStats.averageRevenuePerTreatment > 0 ? `Promedio: ${formatCurrency(revenueStats.averageRevenuePerTreatment)}` : 'Sin datos'}
+                value={formatNumber(Math.floor(overviewSummary?.kpis.tratamientos.value ?? 0), 0)}
+                subtitle={`Promedio: ${formatCurrency(overviewSummary?.kpis.tratamientos.promedio ?? 0)}`}
                 icon={FiActivity}
-                gradient="from-purple-500 to-pink-500"
-                delay={2}
+                trend={getKpiTrend(overviewSummary?.kpis.tratamientos)}
+                sparklineData={overviewSeries.map((point) => point.tratamientosCompletados)}
+                sparklineColor="#f59e0b"
               />
-              <MetricCard
-                title="Total Neto"
-                value={formatCurrency(cashFinancialTransactions.reduce((sum: number, t: any) => sum + t.totalNeto, 0))}
-                subtitle={`Resta: ${formatCurrency(cashFinancialTransactions.reduce((sum: number, t: any) => sum + (t.totalPagado - t.totalNeto), 0))}`}
-                icon={FiDollarSign}
-                gradient="from-indigo-500 to-purple-500"
-                delay={3}
-              />
+              {isAdminRole ? (
+                <MetricCard
+                  title="Cuentas por Cobrar"
+                  value={formatCurrency(overviewSummary?.kpis.outstandingBalances?.value ?? 0)}
+                  subtitle={
+                    overviewSummary?.kpis.outstandingBalances
+                      ? `${overviewSummary.kpis.outstandingBalances.patientsWithBalance} pacientes con saldo pendiente`
+                      : 'Sin datos'
+                  }
+                  icon={FiDollarSign}
+                />
+              ) : (
+                <MetricCard
+                  title="Flujo Neto"
+                  value={formatCurrency(overviewSummary?.kpis.ingresos.value ?? 0)}
+                  subtitle="Sin fuente de egresos configurada"
+                  icon={FiDollarSign}
+                />
+              )}
             </div>
-          </motion.div>
+          </div>
 
-          <motion.div variants={itemVariants}>
-            <div className="bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm rounded-2xl shadow-xl border border-gray-100 dark:border-gray-700 p-6">
-              <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-                <div className="flex flex-wrap items-center gap-4">
-                  <div className="flex items-center gap-2">
-                    <FiCalendar className="w-5 h-5 text-gray-400" />
-                    <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Periodo:</span>
+          <div>
+            <div className="rounded-2xl border border-slate-200 bg-white/80 dark:border-white/10 dark:bg-slate-900/50 backdrop-blur-sm p-4">
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+                    <FiCalendar className="h-4 w-4" />
+                    <span>Periodo</span>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="inline-flex rounded-full border border-slate-200/80 bg-white/70 p-0.5 dark:border-white/10 dark:bg-white/[0.04]">
                     {(['daily', 'weekly', 'monthly', 'yearly'] as const).map((range) => (
-                      <motion.button
+                      <button
                         key={range}
-                        whileHover={{ scale: 1.02 }}
-                        whileTap={{ scale: 0.98 }}
-                        onClick={() => {
-                          setTimeRange(range);
-                          updatePagePrefs({ timeRange: range });
-                        }}
-                        className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
-                          timeRange === range
-                            ? 'bg-gradient-to-r from-teal-500 to-cyan-500 text-white shadow-lg'
-                            : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
+                        type="button"
+                        onClick={() => handlePresetClick(range)}
+                        aria-pressed={activePreset === range}
+                        className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                          activePreset === range
+                            ? 'bg-teal-500/15 text-teal-700 dark:text-teal-300'
+                            : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
                         }`}
                       >
                         {range === 'daily' ? 'Hoy' : range === 'weekly' ? 'Semana' : range === 'monthly' ? 'Mes' : 'Año'}
-                      </motion.button>
+                      </button>
                     ))}
                   </div>
                 </div>
-                
-                <div className="flex items-center gap-4">
-                  <div className="flex items-center gap-2">
-                    <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Desde:</label>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+                    <span>Desde</span>
                     <input
                       type="date"
                       value={currentStartDate}
                       onChange={(e) => {
                         const newStart = e.target.value;
+                        if (!newStart) return;
                         currentDatesRef.current.start = newStart;
+                        setActivePreset('custom');
                         setCurrentStartDate(newStart);
                       }}
-                      onBlur={async () => {
-                        if (user?.id) {
-                          setAppliedStartDate(currentDatesRef.current.start);
-                          setReloadTrigger(t => t + 1);
-                          const ranges = pagePrefs?.tabDateRanges || {};
-                          const updated = {
-                            ...ranges,
-                            [activeTab]: { startDate: currentDatesRef.current.start, endDate: currentDatesRef.current.end }
-                          };
-                          await updatePagePrefs({ tabDateRanges: updated });
-                        }
+                      onBlur={() => {
+                        void commitCustomRange();
                       }}
-                      className="px-3 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500 text-gray-900 dark:text-white text-sm"
+                      className="h-9 w-[136px] rounded-xl border border-slate-200 bg-white/80 px-2.5 text-xs text-slate-900 backdrop-blur-sm dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-100 tabular-nums focus:outline-none focus:ring-1 focus:ring-teal-500/40"
                       style={{ colorScheme: resolvedTheme }}
                     />
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Hasta:</label>
+                  </label>
+                  <label className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+                    <span>Hasta</span>
                     <input
                       type="date"
                       value={currentEndDate}
                       onChange={(e) => {
                         const newEnd = e.target.value;
+                        if (!newEnd) return;
                         currentDatesRef.current.end = newEnd;
+                        setActivePreset('custom');
                         setCurrentEndDate(newEnd);
                       }}
-                      onBlur={async () => {
-                        if (user?.id) {
-                          setAppliedEndDate(currentDatesRef.current.end);
-                          setReloadTrigger(t => t + 1);
-                          const ranges = pagePrefs?.tabDateRanges || {};
-                          const updated = {
-                            ...ranges,
-                            [activeTab]: { startDate: currentDatesRef.current.start, endDate: currentDatesRef.current.end }
-                          };
-                          await updatePagePrefs({ tabDateRanges: updated });
-                        }
+                      onBlur={() => {
+                        void commitCustomRange();
                       }}
-                      className="px-3 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500 text-gray-900 dark:text-white text-sm"
+                      className="h-9 w-[136px] rounded-xl border border-slate-200 bg-white/80 px-2.5 text-xs text-slate-900 backdrop-blur-sm dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-100 tabular-nums focus:outline-none focus:ring-1 focus:ring-teal-500/40"
                       style={{ colorScheme: resolvedTheme }}
                     />
-                  </div>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleRefresh}
+                    disabled={isRefreshing}
+                    aria-label="Actualizar reportes"
+                    title="Actualizar reportes"
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white/80 text-slate-600 backdrop-blur-sm transition-colors hover:bg-slate-50 disabled:opacity-50 dark:border-white/10 dark:bg-slate-900/50 dark:text-slate-300 dark:hover:bg-white/[0.04]"
+                  >
+                    <FiRefreshCw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+                  </button>
                 </div>
               </div>
             </div>
-          </motion.div>
+          </div>
 
-          <motion.div variants={itemVariants}>
-            <div className="bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm rounded-2xl shadow-xl border border-gray-100 dark:border-gray-700 overflow-hidden">
-              <div className="border-b border-gray-100 dark:border-gray-700">
-                <nav className="flex overflow-x-auto px-4">
+          <div>
+            <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-slate-900/50 backdrop-blur-sm overflow-hidden">
+              <div className="border-b border-slate-200 dark:border-white/[0.08]">
+                <nav className="flex overflow-x-auto px-2" aria-label="Secciones de reportes">
                   {tabs.map((tab) => (
-                    <motion.button
+                    <button
                       key={tab.id}
-                      whileHover={{ scale: 1.02 }}
-                      whileTap={{ scale: 0.98 }}
+                      type="button"
                       onClick={() => setActiveTab(tab.id)}
-                      className={`flex items-center gap-2 py-4 px-4 border-b-2 font-medium text-sm whitespace-nowrap transition-colors ${
+                      className={`flex items-center gap-2 px-3 py-3.5 border-b-2 font-medium text-sm whitespace-nowrap transition-colors ${
                         activeTab === tab.id
                           ? 'border-teal-500 text-teal-600 dark:text-teal-400'
-                          : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'
+                          : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-300'
                       }`}
                     >
-                      <tab.icon className="w-4 h-4" />
+                      <tab.icon className="h-4 w-4" />
                       {tab.label}
-                    </motion.button>
+                    </button>
                   ))}
                 </nav>
               </div>
 
-              <div className="p-6">
-                <AnimatePresence mode="wait">
-                  <motion.div
-                    key={activeTab}
-                    initial={{ opacity: 0, x: 20 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -20 }}
-                    transition={{ duration: 0.2 }}
-                  >
+              <div className="p-4 sm:p-5">
+                <div key={activeTab}>
                     {activeTab === 'overview' && (
-                      <div className="space-y-6">
-                        <div className="flex items-center gap-3 mb-6">
-                          <div className="p-2 bg-gradient-to-br from-teal-500 to-cyan-500 rounded-xl">
-                            <FiPieChart className="w-5 h-5 text-white" />
-                          </div>
-                          <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Resumen General</h2>
-                        </div>
-                        
-                        <AnimatedChart>
-                          <div className="bg-gradient-to-br from-gray-50 to-white dark:from-gray-800 dark:to-gray-800/50 rounded-2xl p-6 border border-gray-100 dark:border-gray-700">
-                            <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-4 flex items-center gap-2">
-                              <span className="w-2 h-2 bg-teal-500 rounded-full animate-pulse" />
-                              Tendencia de Ingresos
-                            </h3>
-                            <ResponsiveContainer width="100%" height={320}>
-                              <AreaChart data={reportData}>
-                                <defs>
-                                  <linearGradient id="revenueGradient" x1="0" y1="0" x2="0" y2="1">
-                                    <stop offset="5%" stopColor={COLORS.teal} stopOpacity={0.4}/>
-                                    <stop offset="95%" stopColor={COLORS.teal} stopOpacity={0}/>
-                                  </linearGradient>
-                                </defs>
-                                <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                                <XAxis dataKey="date" stroke="#9ca3af" fontSize={12} />
-                                <YAxis stroke="#9ca3af" fontSize={12} />
-                                <Tooltip content={<CustomTooltip formatter={(v: number) => formatCurrency(v)} />} />
-                                <Area 
-                                  type="monotone" 
-                                  dataKey="revenue" 
-                                  stroke={COLORS.teal} 
-                                  strokeWidth={3}
-                                  fill="url(#revenueGradient)"
-                                />
-                              </AreaChart>
-                            </ResponsiveContainer>
-                          </div>
-                        </AnimatedChart>
+                      <div className="space-y-5">
+                        <h2 className="text-base font-medium text-slate-900 dark:text-slate-100">Resumen General</h2>
 
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <div className="rounded-2xl border border-slate-200/80 bg-white/80 p-5 backdrop-blur-sm dark:border-white/[0.08] dark:bg-slate-900/50">
+                          <div className="h-[380px]">
+                            {isAdminRole ? (
+                              <CashFlowChart
+                                mode="admin-production"
+                                data={clinicalCashFlowData}
+                                adminData={adminCashFlowData}
+                                chartType={cashFlowChartType}
+                                onChartTypeChange={setCashFlowChartType}
+                                hideTimeframeSelect
+                              />
+                            ) : (
+                              <CashFlowChart
+                                mode="clinical"
+                                data={clinicalCashFlowData}
+                                chartType={cashFlowChartType}
+                                onChartTypeChange={setCashFlowChartType}
+                                hideTimeframeSelect
+                              />
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                           <AnimatedChart>
-                            <div className="bg-gradient-to-br from-gray-50 to-white dark:from-gray-800 dark:to-gray-800/50 rounded-2xl p-6 border border-gray-100 dark:border-gray-700">
-                              <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-4 flex items-center gap-2">
-                                <span className="w-2 h-2 bg-blue-500 rounded-full animate-pulse" />
+                            <div className={cn(REPORT_CARD, 'p-5')}>
+                              <h3 className="mb-4 text-sm font-medium text-slate-900 dark:text-slate-100">
                                 Tendencia de Pacientes
                               </h3>
                               <ResponsiveContainer width="100%" height={280}>
-                                <LineChart data={reportData}>
-                                  <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                                  <XAxis dataKey="date" stroke="#9ca3af" fontSize={12} />
-                                  <YAxis stroke="#9ca3af" fontSize={12} />
+                                <LineChart data={overviewSeries}>
+                                  <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} />
+                                  <XAxis dataKey="label" stroke={chartAxisStroke} fontSize={12} />
+                                  <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} />
                                   <Tooltip content={<CustomTooltip />} />
                                   <Line 
                                     type="monotone" 
-                                    dataKey="patients" 
+                                    name="Pacientes atendidos"
+                                    dataKey="pacientesAtendidos"
                                     stroke={COLORS.blue}
-                                    strokeWidth={3}
-                                    dot={{ fill: COLORS.blue, strokeWidth: 2, r: 4, stroke: '#fff' }}
-                                    activeDot={{ r: 6, strokeWidth: 0 }}
+                                    strokeWidth={2}
+                                    dot={false}
+                                    activeDot={{ r: 4, strokeWidth: 0 }}
                                   />
                                 </LineChart>
                               </ResponsiveContainer>
                             </div>
                           </AnimatedChart>
-                          
+
                           <AnimatedChart>
-                            <div className="bg-gradient-to-br from-gray-50 to-white dark:from-gray-800 dark:to-gray-800/50 rounded-2xl p-6 border border-gray-100 dark:border-gray-700">
-                              <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-4 flex items-center gap-2">
-                                <span className="w-2 h-2 bg-purple-500 rounded-full animate-pulse" />
+                            <div className={cn(REPORT_CARD, 'p-5')}>
+                              <h3 className="mb-4 text-sm font-medium text-slate-900 dark:text-slate-100">
                                 Tratamientos Realizados
                               </h3>
                               <ResponsiveContainer width="100%" height={280}>
-                                <BarChart data={reportData}>
-                                  <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                                  <XAxis dataKey="date" stroke="#9ca3af" fontSize={12} />
-                                  <YAxis stroke="#9ca3af" fontSize={12} />
+                                <BarChart data={overviewSeries}>
+                                  <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} />
+                                  <XAxis dataKey="label" stroke={chartAxisStroke} fontSize={12} />
+                                  <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} />
                                   <Tooltip content={<CustomTooltip />} />
                                   <Bar 
-                                    dataKey="treatments" 
+                                    name="Tratamientos completados"
+                                    dataKey="tratamientosCompletados"
                                     fill={COLORS.purple}
-                                    radius={[8, 8, 0, 0]}
+                                    radius={[6, 6, 0, 0]}
                                   />
                                 </BarChart>
                               </ResponsiveContainer>
@@ -931,85 +956,57 @@ export default function ReportsPage() {
                         </div>
 
                         <AnimatedChart>
-                          <div className="mt-8">
-                            <div className="flex items-center gap-3 mb-6">
-                              <div className="p-2 bg-gradient-to-br from-amber-500 to-orange-500 rounded-xl">
-                                <FiZap className="w-5 h-5 text-white" />
-                              </div>
-                              <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Insights Inteligentes</h3>
-                            </div>
-                            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                              <motion.div 
-                                whileHover={{ scale: 1.02 }}
-                                className="p-5 rounded-2xl bg-gradient-to-br from-red-50 to-red-100/50 dark:from-red-900/20 dark:to-red-900/10 border border-red-100 dark:border-red-800/30"
-                              >
-                                <div className="flex items-center gap-2 mb-3">
-                                  <div className="p-1.5 bg-red-500/20 rounded-lg">
-                                    <FiTarget className="w-4 h-4 text-red-600" />
+                          <div>
+                            <h3 className="mb-4 text-sm font-medium text-slate-900 dark:text-slate-100">Insights del período</h3>
+                            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                              {(overviewSummary?.insights || []).map((insight, index) => {
+                                const style = INSIGHT_STYLES[insight.type];
+                                const InsightIcon = style.Icon;
+                                return (
+                                  <div
+                                    key={`${insight.type}-${index}`}
+                                    className={cn(REPORT_CARD, 'border-l-2 p-4', style.accent)}
+                                  >
+                                    <div className="flex items-center gap-2">
+                                      <InsightIcon className={`h-4 w-4 ${style.iconColor}`} />
+                                      <span className={`text-xs font-medium ${style.labelColor}`}>
+                                        {style.label}
+                                      </span>
+                                    </div>
+                                    <h4 className="mt-2 text-sm font-medium text-slate-900 dark:text-slate-100">{insight.title}</h4>
+                                    <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-400">{insight.description}</p>
                                   </div>
-                                  <h4 className="font-medium text-red-800 dark:text-red-200">Oportunidad</h4>
+                                );
+                              })}
+                              {(!overviewSummary?.insights || overviewSummary.insights.length === 0) && (
+                                <div className={cn(REPORT_CARD, 'p-5 lg:col-span-3')}>
+                                  <p className="text-sm text-slate-500 dark:text-slate-400">
+                                    Sin datos suficientes para generar insights en este período.
+                                  </p>
                                 </div>
-                                <p className="text-sm text-red-700 dark:text-red-300">
-                                  Las consultas de ortodoncia han aumentado un 25% este {timeRange === 'daily' ? 'día' : timeRange === 'weekly' ? 'semana' : 'mes'}. Considera expandir el equipo.
-                                </p>
-                              </motion.div>
-                              
-                              <motion.div 
-                                whileHover={{ scale: 1.02 }}
-                                className="p-5 rounded-2xl bg-gradient-to-br from-amber-50 to-amber-100/50 dark:from-amber-900/20 dark:to-amber-900/10 border border-amber-100 dark:border-amber-800/30"
-                              >
-                                <div className="flex items-center gap-2 mb-3">
-                                  <div className="p-1.5 bg-amber-500/20 rounded-lg">
-                                    <FiClock className="w-4 h-4 text-amber-600" />
-                                  </div>
-                                  <h4 className="font-medium text-amber-800 dark:text-amber-200">Optimización</h4>
-                                </div>
-                                <p className="text-sm text-amber-700 dark:text-amber-300">
-                                  Los lunes y martes tienen menor ocupación. Considera ofrecer promociones estos días.
-                                </p>
-                              </motion.div>
-                              
-                              <motion.div 
-                                whileHover={{ scale: 1.02 }}
-                                className="p-5 rounded-2xl bg-gradient-to-br from-blue-50 to-blue-100/50 dark:from-blue-900/20 dark:to-blue-900/10 border border-blue-100 dark:border-blue-800/30"
-                              >
-                                <div className="flex items-center gap-2 mb-3">
-                                  <div className="p-1.5 bg-blue-500/20 rounded-lg">
-                                    <FiInfo className="w-4 h-4 text-blue-600" />
-                                  </div>
-                                  <h4 className="font-medium text-blue-800 dark:text-blue-200">Información</h4>
-                                </div>
-                                <p className="text-sm text-blue-700 dark:text-blue-300">
-                                  El costo de materiales ha aumentado 8%. Revisa proveedores alternativos.
-                                </p>
-                              </motion.div>
+                              )}
                             </div>
                           </div>
                         </AnimatedChart>
                       </div>
                     )}
 
-                    {activeTab === 'doctors' && userRole === 'admin' && (
-                      <div className="space-y-6">
-                        <div className="flex items-center gap-3 mb-6">
-                          <div className="p-2 bg-gradient-to-br from-blue-500 to-indigo-500 rounded-xl">
-                            <FiUserCheck className="w-5 h-5 text-white" />
-                          </div>
-                          <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Desempeño de Doctores</h2>
-                        </div>
+                    {activeTab === 'doctors' && isAdminRole && (
+                      <div className="space-y-5">
+                        <h2 className="text-base font-medium text-slate-900 dark:text-slate-100">Desempeño de Doctores</h2>
 
                         <AnimatedChart>
-                          <div className="bg-gradient-to-br from-gray-50 to-white dark:from-gray-800 dark:to-gray-800/50 rounded-2xl p-6 border border-gray-100 dark:border-gray-700">
-                            <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-4">Distribución de Tratamientos por Doctor</h3>
+                          <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white/80 dark:bg-slate-900/50 backdrop-blur-sm p-5">
+                            <h3 className="mb-4 text-sm font-medium text-slate-900 dark:text-slate-100">Distribución de Tratamientos por Doctor</h3>
                             <ResponsiveContainer width="100%" height={320}>
                               <BarChart data={doctorPerformance.map(doctor => ({
                                 doctor: doctor.name?.split(' ')[0] || doctor.name,
                                 tratamientos: doctor.treatments,
                                 pacientes: doctor.patients
                               }))}>
-                                <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                                <XAxis dataKey="doctor" stroke="#9ca3af" fontSize={12} />
-                                <YAxis stroke="#9ca3af" fontSize={12} />
+                                <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} />
+                                <XAxis dataKey="doctor" stroke={chartAxisStroke} fontSize={12} />
+                                <YAxis stroke={chartAxisStroke} fontSize={12} />
                                 <Tooltip content={<CustomTooltip />} />
                                 <Bar dataKey="tratamientos" fill={COLORS.blue} name="Tratamientos" radius={[6, 6, 0, 0]} />
                                 <Bar dataKey="pacientes" fill={COLORS.green} name="Pacientes" radius={[6, 6, 0, 0]} />
@@ -1019,42 +1016,39 @@ export default function ReportsPage() {
                         </AnimatedChart>
 
                         <AnimatedChart>
-                          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-lg overflow-hidden border border-gray-100 dark:border-gray-700">
+                          <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white/80 dark:bg-slate-900/50 backdrop-blur-sm overflow-hidden">
                             <div className="overflow-x-auto">
                               <table className="min-w-full">
-                                <thead className="bg-gradient-to-r from-gray-50 to-gray-100 dark:from-gray-700 dark:to-gray-800">
+                                <thead className="bg-slate-50 dark:bg-white/[0.03]">
                                   <tr>
                                     {['Doctor', 'Especialidad', 'Pacientes', 'Tratamientos', 'Ingresos', 'Pagado', 'Pendiente'].map((header) => (
-                                      <th key={header} className="px-6 py-4 text-left text-xs font-bold text-gray-600 dark:text-gray-300 uppercase tracking-wider">
+                                      <th key={header} className="px-4 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400">
                                         {header}
                                       </th>
                                     ))}
                                   </tr>
                                 </thead>
-                                <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
+                                <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
                                   {doctorPerformance.map((doctor, index) => (
-                                    <motion.tr 
+                                    <tr
                                       key={index}
-                                      initial={{ opacity: 0 }}
-                                      animate={{ opacity: 1 }}
-                                      transition={{ delay: index * 0.05 }}
-                                      className="hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
+                                      className="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors"
                                     >
-                                      <td className="px-6 py-4 whitespace-nowrap">
+                                      <td className="px-4 py-3 whitespace-nowrap">
                                         <div className="flex items-center gap-3">
-                                          <div className="w-10 h-10 bg-gradient-to-br from-teal-400 to-cyan-500 rounded-full flex items-center justify-center text-white font-bold">
+                                          <div className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-slate-100 text-xs font-medium text-slate-600 dark:border-white/[0.08] dark:bg-white/[0.06] dark:text-slate-300">
                                             {doctor.name?.charAt(0) || 'D'}
                                           </div>
-                                          <span className="font-medium text-gray-900 dark:text-white">{doctor.name}</span>
+                                          <span className="font-medium text-slate-900 dark:text-slate-100">{doctor.name}</span>
                                         </div>
                                       </td>
-                                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{doctor.specialty || 'General'}</td>
-                                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">{doctor.patients}</td>
-                                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">{doctor.treatments}</td>
-                                      <td className="px-6 py-4 whitespace-nowrap text-sm font-bold text-teal-600 dark:text-teal-400">{formatCurrency(doctor.revenue)}</td>
-                                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{formatCurrency(doctor.paidAmount || 0)}</td>
-                                      <td className="px-6 py-4 whitespace-nowrap text-sm text-amber-600 dark:text-amber-400">{formatCurrency(doctor.pendingAmount || 0)}</td>
-                                    </motion.tr>
+                                      <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-600 dark:text-slate-400">{doctor.specialty || 'General'}</td>
+                                      <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-slate-900 dark:text-slate-100">{doctor.patients}</td>
+                                      <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-slate-900 dark:text-slate-100">{doctor.treatments}</td>
+                                      <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold text-teal-600 dark:text-teal-400">{formatCurrency(doctor.revenue)}</td>
+                                      <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-600 dark:text-slate-400">{formatCurrency(doctor.paidAmount || 0)}</td>
+                                      <td className="px-4 py-3 whitespace-nowrap text-sm text-amber-600 dark:text-amber-400">{formatCurrency(doctor.pendingAmount || 0)}</td>
+                                    </tr>
                                   ))}
                                 </tbody>
                               </table>
@@ -1062,48 +1056,37 @@ export default function ReportsPage() {
                           </div>
                         </AnimatedChart>
 
-                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
                           <MetricCard
                             title="Doctores Activos"
                             value={String(doctorPerformance.length)}
                             subtitle="En el período seleccionado"
                             icon={FiUsers}
-                            gradient="from-blue-500 to-indigo-500"
-                            delay={0}
                           />
                           <MetricCard
                             title="Ingresos Totales"
                             value={formatCurrency(doctorPerformance.reduce((sum, d) => sum + d.revenue, 0))}
                             subtitle="Suma de todos los doctores"
                             icon={FiDollarSign}
-                            gradient="from-green-500 to-emerald-500"
-                            delay={1}
                           />
                           <MetricCard
                             title="Promedio por Doctor"
                             value={formatCurrency(doctorPerformance.length > 0 ? Math.floor(doctorPerformance.reduce((sum, d) => sum + d.revenue, 0) / doctorPerformance.length) : 0)}
                             subtitle="Ingreso promedio"
                             icon={FiTrendingUp}
-                            gradient="from-purple-500 to-pink-500"
-                            delay={2}
                           />
                         </div>
                       </div>
                     )}
 
                     {activeTab === 'patients' && (
-                      <div className="space-y-6">
-                        <div className="flex items-center gap-3 mb-6">
-                          <div className="p-2 bg-gradient-to-br from-blue-500 to-cyan-500 rounded-xl">
-                            <FiUsers className="w-5 h-5 text-white" />
-                          </div>
-                          <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Análisis de Pacientes</h2>
-                        </div>
+                      <div className="space-y-5">
+                        <h2 className="text-base font-medium text-slate-900 dark:text-slate-100">Análisis de Pacientes</h2>
 
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                           <AnimatedChart>
-                            <div className="bg-gradient-to-br from-gray-50 to-white dark:from-gray-800 dark:to-gray-800/50 rounded-2xl p-6 border border-gray-100 dark:border-gray-700">
-                              <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-4">Distribución de Pacientes</h3>
+                            <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white/80 dark:bg-slate-900/50 backdrop-blur-sm p-5">
+                              <h3 className="mb-4 text-sm font-medium text-slate-900 dark:text-slate-100">Distribución de Pacientes</h3>
                               <ResponsiveContainer width="100%" height={280}>
                                 <PieChart>
                                   <Pie
@@ -1126,7 +1109,7 @@ export default function ReportsPage() {
                                   <Legend 
                                     verticalAlign="bottom" 
                                     height={36}
-                                    formatter={(value) => <span className="text-gray-600 dark:text-gray-400">{value}</span>}
+                                    formatter={(value) => <span className="text-slate-600 dark:text-slate-400">{value}</span>}
                                   />
                                 </PieChart>
                               </ResponsiveContainer>
@@ -1134,28 +1117,28 @@ export default function ReportsPage() {
                           </AnimatedChart>
                           
                           <AnimatedChart>
-                            <div className="bg-gradient-to-br from-gray-50 to-white dark:from-gray-800 dark:to-gray-800/50 rounded-2xl p-6 border border-gray-100 dark:border-gray-700">
-                              <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-4">Demografía</h3>
-                              <div className="space-y-6">
-                                <div className="flex items-center justify-between p-4 bg-white dark:bg-gray-700/50 rounded-xl">
-                                  <span className="text-sm font-medium text-gray-600 dark:text-gray-400">Edad Promedio</span>
-                                  <span className="text-2xl font-bold text-amber-500">{patientDemographics.averageAge || 0} años</span>
+                            <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white/80 dark:bg-slate-900/50 backdrop-blur-sm p-5">
+                              <h3 className="mb-4 text-sm font-medium text-slate-900 dark:text-slate-100">Demografía</h3>
+                              <div className="space-y-5">
+                                <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 dark:border-white/[0.06] dark:bg-white/[0.03]">
+                                  <span className="text-sm text-slate-500 dark:text-slate-400">Edad Promedio</span>
+                                  <span className="text-lg font-medium text-slate-900 dark:text-slate-100 tabular-nums">{patientDemographics.averageAge || 0} años</span>
                                 </div>
-                                
+
                                 <div>
-                                  <span className="text-sm font-medium text-gray-600 dark:text-gray-400 block mb-3">Distribución de Género</span>
+                                  <span className="mb-3 block text-xs font-medium text-slate-500 dark:text-slate-400">Distribución de Género</span>
                                   <div className="space-y-2">
                                     <div className="flex items-center gap-3">
-                                      <div className="w-3 h-3 bg-blue-500 rounded-full" />
-                                      <span className="text-sm text-gray-600 dark:text-gray-400">Masculino</span>
-                                      <span className="ml-auto font-bold text-gray-900 dark:text-white">
+                                      <div className="h-2 w-2 rounded-full bg-blue-400" />
+                                      <span className="text-sm text-slate-600 dark:text-slate-400">Masculino</span>
+                                      <span className="ml-auto text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">
                                         {patientDemographics.genderDistribution?.masculino || 0}
                                       </span>
                                     </div>
                                     <div className="flex items-center gap-3">
-                                      <div className="w-3 h-3 bg-pink-500 rounded-full" />
-                                      <span className="text-sm text-gray-600 dark:text-gray-400">Femenino</span>
-                                      <span className="ml-auto font-bold text-gray-900 dark:text-white">
+                                      <div className="h-2 w-2 rounded-full bg-pink-400" />
+                                      <span className="text-sm text-slate-600 dark:text-slate-400">Femenino</span>
+                                      <span className="ml-auto text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">
                                         {patientDemographics.genderDistribution?.femenino || 0}
                                       </span>
                                     </div>
@@ -1163,12 +1146,12 @@ export default function ReportsPage() {
                                 </div>
 
                                 <div>
-                                  <span className="text-sm font-medium text-gray-600 dark:text-gray-400 block mb-3">Categorías de Edad</span>
-                                  <div className="grid grid-cols-2 gap-3">
+                                  <span className="mb-3 block text-xs font-medium text-slate-500 dark:text-slate-400">Categorías de Edad</span>
+                                  <div className="grid grid-cols-2 gap-2">
                                     {Object.entries(patientDemographics.ageCategories || {}).map(([range, count]: [string, any]) => (
-                                      <div key={range} className="flex items-center justify-between p-3 bg-white dark:bg-gray-700/50 rounded-lg">
-                                        <span className="text-sm font-medium text-gray-600 dark:text-gray-300">{range}</span>
-                                        <span className="text-sm font-bold text-blue-500">{count}</span>
+                                      <div key={range} className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 dark:border-white/[0.06] dark:bg-white/[0.03]">
+                                        <span className="text-xs text-slate-600 dark:text-slate-400">{range}</span>
+                                        <span className="text-xs font-medium text-slate-900 dark:text-slate-100 tabular-nums">{count}</span>
                                       </div>
                                     ))}
                                   </div>
@@ -1181,18 +1164,13 @@ export default function ReportsPage() {
                     )}
 
                     {activeTab === 'treatments' && (
-                      <div className="space-y-6">
-                        <div className="flex items-center gap-3 mb-6">
-                          <div className="p-2 bg-gradient-to-br from-purple-500 to-pink-500 rounded-xl">
-                            <FiActivity className="w-5 h-5 text-white" />
-                          </div>
-                          <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Análisis de Tratamientos</h2>
-                        </div>
+                      <div className="space-y-5">
+                        <h2 className="text-base font-medium text-slate-900 dark:text-slate-100">Análisis de Tratamientos</h2>
 
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                           <AnimatedChart>
-                            <div className="bg-gradient-to-br from-gray-50 to-white dark:from-gray-800 dark:to-gray-800/50 rounded-2xl p-6 border border-gray-100 dark:border-gray-700">
-                              <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-4">Volumen de Tratamientos</h3>
+                            <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white/80 dark:bg-slate-900/50 backdrop-blur-sm p-5">
+                              <h3 className="mb-4 text-sm font-medium text-slate-900 dark:text-slate-100">Volumen de Tratamientos</h3>
                               <ResponsiveContainer width="100%" height={280}>
                                 <AreaChart data={reportData}>
                                   <defs>
@@ -1201,15 +1179,15 @@ export default function ReportsPage() {
                                       <stop offset="95%" stopColor={COLORS.purple} stopOpacity={0}/>
                                     </linearGradient>
                                   </defs>
-                                  <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                                  <XAxis dataKey="date" stroke="#9ca3af" fontSize={12} />
-                                  <YAxis stroke="#9ca3af" fontSize={12} />
+                                  <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} />
+                                  <XAxis dataKey="date" stroke={chartAxisStroke} fontSize={12} />
+                                  <YAxis stroke={chartAxisStroke} fontSize={12} />
                                   <Tooltip content={<CustomTooltip />} />
                                   <Area 
                                     type="monotone" 
                                     dataKey="treatments" 
                                     stroke={COLORS.purple}
-                                    strokeWidth={3}
+                                    strokeWidth={2}
                                     fill="url(#treatmentGradient)"
                                   />
                                 </AreaChart>
@@ -1218,8 +1196,8 @@ export default function ReportsPage() {
                           </AnimatedChart>
 
                           <AnimatedChart>
-                            <div className="bg-gradient-to-br from-gray-50 to-white dark:from-gray-800 dark:to-gray-800/50 rounded-2xl p-6 border border-gray-100 dark:border-gray-700">
-                              <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-4">Tratamientos Populares</h3>
+                            <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white/80 dark:bg-slate-900/50 backdrop-blur-sm p-5">
+                              <h3 className="mb-4 text-sm font-medium text-slate-900 dark:text-slate-100">Tratamientos Populares</h3>
                               <ResponsiveContainer width="100%" height={280}>
                                 <PieChart>
                                   <Pie
@@ -1247,62 +1225,46 @@ export default function ReportsPage() {
                         </div>
 
                         <AnimatedChart>
-                          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                            <div className="bg-white dark:bg-gray-800 rounded-2xl p-6 border border-gray-100 dark:border-gray-700">
-                              <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-4">Top 5 Tratamientos</h3>
-                              <div className="space-y-3">
+                          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                            <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white/80 dark:bg-slate-900/50 backdrop-blur-sm p-5">
+                              <h3 className="mb-3 text-sm font-medium text-slate-900 dark:text-slate-100">Top 5 Tratamientos</h3>
+                              <div className="space-y-1">
                                 {treatmentTypes.slice(0, 5).map((treatment, index) => (
-                                  <motion.div 
+                                  <div
                                     key={index}
-                                    initial={{ opacity: 0, x: -20 }}
-                                    animate={{ opacity: 1, x: 0 }}
-                                    transition={{ delay: index * 0.1 }}
-                                    className="flex items-center justify-between p-3 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
+                                    className="flex items-center justify-between rounded-lg px-2 py-2"
                                   >
                                     <div className="flex items-center gap-3">
-                                      <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-white font-bold text-sm ${
-                                        index === 0 ? 'bg-gradient-to-br from-amber-400 to-orange-500' :
-                                        index === 1 ? 'bg-gradient-to-br from-gray-300 to-gray-400' :
-                                        index === 2 ? 'bg-gradient-to-br from-amber-600 to-amber-700' :
-                                        'bg-gradient-to-br from-blue-400 to-indigo-500'
-                                      }`}>
+                                      <div className="flex h-6 w-6 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-xs font-medium text-slate-500 dark:border-white/[0.06] dark:bg-white/[0.03] dark:text-slate-400">
                                         {index + 1}
                                       </div>
-                                      <span className="font-medium text-gray-900 dark:text-white">{treatment.name}</span>
+                                      <span className="text-sm font-medium text-slate-900 dark:text-slate-100">{treatment.name}</span>
                                     </div>
-                                    <div className="text-right">
-                                      <span className="text-lg font-bold text-gray-900 dark:text-white">{treatment.count}</span>
-                                      <span className="text-sm text-gray-500 ml-1">({treatment.percentage}%)</span>
+                                    <div className="text-right tabular-nums">
+                                      <span className="text-sm font-medium text-slate-900 dark:text-slate-100">{treatment.count}</span>
+                                      <span className="ml-1 text-xs text-slate-500 dark:text-slate-400">({treatment.percentage}%)</span>
                                     </div>
-                                  </motion.div>
+                                  </div>
                                 ))}
                               </div>
                             </div>
 
-                            <div className="bg-white dark:bg-gray-800 rounded-2xl p-6 border border-gray-100 dark:border-gray-700">
-                              <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-4">Ingresos por Tratamiento</h3>
+                            <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white/80 dark:bg-slate-900/50 backdrop-blur-sm p-5">
+                              <h3 className="mb-3 text-sm font-medium text-slate-900 dark:text-slate-100">Ingresos por Tratamiento</h3>
                               <div className="space-y-3">
                                 {treatmentTypes.slice(0, 5).map((treatment, index) => (
-                                  <motion.div 
-                                    key={index}
-                                    initial={{ opacity: 0, x: 20 }}
-                                    animate={{ opacity: 1, x: 0 }}
-                                    transition={{ delay: index * 0.1 }}
-                                    className="p-3 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
-                                  >
-                                    <div className="flex justify-between items-center mb-2">
-                                      <span className="font-medium text-gray-900 dark:text-white">{treatment.name}</span>
-                                      <span className="text-lg font-bold text-teal-600 dark:text-teal-400">{formatCurrency(treatment.revenue)}</span>
+                                  <div key={index} className="py-1">
+                                    <div className="mb-2 flex items-center justify-between gap-3">
+                                      <span className="text-sm font-medium text-slate-900 dark:text-slate-100">{treatment.name}</span>
+                                      <span className="text-sm font-medium text-teal-600 dark:text-teal-400 tabular-nums">{formatCurrency(treatment.revenue)}</span>
                                     </div>
-                                    <div className="h-2 bg-gray-100 dark:bg-gray-700 rounded-full overflow-hidden">
-                                      <motion.div 
-                                        initial={{ width: 0 }}
-                                        animate={{ width: `${treatment.percentage}%` }}
-                                        transition={{ delay: index * 0.1 + 0.3, duration: 0.5 }}
-                                        className="h-full bg-gradient-to-r from-teal-400 to-cyan-500 rounded-full"
+                                    <div className="h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-white/[0.06]">
+                                      <div
+                                        className="h-full rounded-full bg-teal-500"
+                                        style={{ width: `${treatment.percentage}%` }}
                                       />
                                     </div>
-                                  </motion.div>
+                                  </div>
                                 ))}
                               </div>
                             </div>
@@ -1312,48 +1274,41 @@ export default function ReportsPage() {
                     )}
 
                     {activeTab === 'patient-data' && (
-                      <div className="space-y-6">
-                        <div className="flex items-center gap-3 mb-6">
-                          <div className="p-2 bg-gradient-to-br from-blue-500 to-cyan-500 rounded-xl">
-                            <FiBarChart2 className="w-5 h-5 text-white" />
-                          </div>
-                          <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Análisis de Pacientes</h2>
-                        </div>
+                      <div className="space-y-5">
+                        <h2 className="text-base font-medium text-slate-900 dark:text-slate-100">Análisis de Pacientes</h2>
 
-                        {/* Filtering and Sorting Controls */}
-                        <div className="bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm rounded-2xl shadow-xl border border-gray-100 dark:border-gray-700 p-6">
-                          <div className="flex flex-col lg:flex-row lg:items-center gap-4 justify-between">
-                            <div className="flex gap-3">
-                              <div className="flex items-center gap-2">
-                                <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Ordenar por:</span>
+                        <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white/80 dark:bg-slate-900/50 backdrop-blur-sm p-4">
+                          <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
+                            <div className="flex flex-wrap gap-3">
+                              <label className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+                                <span>Ordenar por</span>
                                 <select
                                   value={sortBy}
                                   onChange={(e) => setSortBy(e.target.value as any)}
-                                  className="px-3 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500 text-gray-900 dark:text-white text-sm"
+                                  className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-teal-500/40 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-slate-100"
                                 >
                                   <option value="totalSpent">Gasto Total</option>
                                   <option value="outstandingBalance">Saldo Pendiente</option>
                                   <option value="lastVisit">Última Visita</option>
                                   <option value="treatments"># Tratamientos</option>
                                 </select>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Filtrar:</span>
+                              </label>
+                              <label className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+                                <span>Filtrar</span>
                                 <select
                                   value={filterStatus}
                                   onChange={(e) => setFilterStatus(e.target.value as any)}
-                                  className="px-3 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500 text-gray-900 dark:text-white text-sm"
+                                  className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-teal-500/40 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-slate-100"
                                 >
                                   <option value="all">Todos</option>
                                   <option value="Con Saldo">Con Saldo</option>
                                   <option value="Al Día">Al Día</option>
                                   <option value="Sin Tratamientos">Sin Tratamientos</option>
                                 </select>
-                              </div>
+                              </label>
                             </div>
-                            <motion.button
-                              whileHover={{ scale: 1.05 }}
-                              whileTap={{ scale: 0.95 }}
+                            <button
+                              type="button"
                               onClick={async () => {
                                 const csv = await ReportsService.exportPatientAnalyticsToCSV(patientAnalytics);
                                 const blob = new Blob([csv], { type: 'text/csv' });
@@ -1363,29 +1318,29 @@ export default function ReportsPage() {
                                 a.download = `patient-analytics-${new Date().toISOString().split('T')[0]}.csv`;
                                 a.click();
                               }}
-                              className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-lg hover:shadow-lg transition-all"
+                              className="inline-flex h-8 items-center justify-center gap-2 rounded-lg bg-slate-900 px-3 text-xs font-medium text-white transition-colors hover:bg-slate-700 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
                             >
-                              <FiDownload className="w-4 h-4" />
+                              <FiDownload className="h-4 w-4" />
                               Exportar CSV
-                            </motion.button>
+                            </button>
                           </div>
                         </div>
 
                         {/* Patient Data Table */}
                         <AnimatedChart>
-                          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-lg overflow-hidden border border-gray-100 dark:border-gray-700">
+                          <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white/80 dark:bg-slate-900/50 backdrop-blur-sm overflow-hidden">
                             <div className="overflow-x-auto">
                               <table className="min-w-full">
-                                <thead className="bg-gradient-to-r from-gray-50 to-gray-100 dark:from-gray-700 dark:to-gray-800 sticky top-0">
+                                <thead className="bg-slate-50 dark:bg-white/[0.03] sticky top-0">
                                   <tr>
                                     {['Paciente', 'Identidad', 'Teléfono', 'Tratamientos', 'Gasto Total', 'Pagado', 'Pendiente', '% Pago', 'Última Visita', 'Estado'].map((header) => (
-                                      <th key={header} className="px-6 py-4 text-left text-xs font-bold text-gray-600 dark:text-gray-300 uppercase tracking-wider whitespace-nowrap">
+                                      <th key={header} className="px-4 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
                                         {header}
                                       </th>
                                     ))}
                                   </tr>
                                 </thead>
-                                <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
+                                <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
                                   {patientAnalytics
                                     .filter(p => filterStatus === 'all' || p.status === filterStatus)
                                     .sort((a: any, b: any) => {
@@ -1403,41 +1358,38 @@ export default function ReportsPage() {
                                       }
                                     })
                                     .map((patient: any, index: number) => (
-                                      <motion.tr 
+                                      <tr
                                         key={index}
-                                        initial={{ opacity: 0 }}
-                                        animate={{ opacity: 1 }}
-                                        transition={{ delay: index * 0.02 }}
-                                        className="hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
+                                        className="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors"
                                       >
-                                        <td className="px-6 py-4 whitespace-nowrap">
+                                        <td className="px-4 py-3 whitespace-nowrap">
                                           <div className="flex items-center gap-2">
-                                            <div className="w-8 h-8 bg-gradient-to-br from-teal-400 to-cyan-500 rounded-full flex items-center justify-center text-white text-xs font-bold">
+                                            <div className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-slate-100 text-xs font-medium text-slate-600 dark:border-white/[0.08] dark:bg-white/[0.06] dark:text-slate-300">
                                               {patient.nombre?.charAt(0) || 'P'}
                                             </div>
-                                            <span className="font-medium text-gray-900 dark:text-white text-sm">{patient.nombre}</span>
+                                            <span className="font-medium text-slate-900 dark:text-slate-100 text-sm">{patient.nombre}</span>
                                           </div>
                                         </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{patient.identidad}</td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{patient.telefono || 'N/A'}</td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">{patient.totalTreatments}</td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm font-bold text-teal-600 dark:text-teal-400">{formatCurrency(patient.totalSpent)}</td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-green-600 dark:text-green-400">{formatCurrency(patient.totalPaid)}</td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-orange-600 dark:text-orange-400">{formatCurrency(patient.outstandingBalance)}</td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">{patient.paymentPercentage.toFixed(1)}%</td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{patient.lastVisit}</td>
-                                        <td className="px-6 py-4 whitespace-nowrap">
+                                        <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-600 dark:text-slate-400">{patient.identidad}</td>
+                                        <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-600 dark:text-slate-400">{patient.telefono || 'N/A'}</td>
+                                        <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-slate-900 dark:text-slate-100">{patient.totalTreatments}</td>
+                                        <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold text-teal-600 dark:text-teal-400">{formatCurrency(patient.totalSpent)}</td>
+                                        <td className="px-4 py-3 whitespace-nowrap text-sm text-green-600 dark:text-green-400">{formatCurrency(patient.totalPaid)}</td>
+                                        <td className="px-4 py-3 whitespace-nowrap text-sm text-orange-600 dark:text-orange-400">{formatCurrency(patient.outstandingBalance)}</td>
+                                        <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-slate-900 dark:text-slate-100">{patient.paymentPercentage.toFixed(1)}%</td>
+                                        <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-600 dark:text-slate-400">{patient.lastVisit}</td>
+                                        <td className="px-4 py-3 whitespace-nowrap">
                                           <span className={`px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap ${
                                             patient.status === 'Al Día' 
                                               ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' 
                                               : patient.status === 'Con Saldo'
                                               ? 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400'
-                                              : 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300'
+                                              : 'bg-slate-100 text-slate-600 dark:bg-white/[0.06] dark:text-slate-300'
                                           }`}>
                                             {patient.status}
                                           </span>
                                         </td>
-                                      </motion.tr>
+                                      </tr>
                                     ))}
                                 </tbody>
                               </table>
@@ -1446,81 +1398,65 @@ export default function ReportsPage() {
                         </AnimatedChart>
 
                         {/* Summary Metrics */}
-                        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
                           <MetricCard
                             title="Ingresos Totales de Pacientes"
                             value={formatCurrency(patientAnalytics.reduce((sum: number, p: any) => sum + p.totalSpent, 0))}
                             subtitle={`${patientAnalytics.length} pacientes`}
                             icon={FiDollarSign}
-                            gradient="from-teal-500 to-cyan-500"
-                            delay={0}
                           />
                           <MetricCard
                             title="Saldo Pendiente"
                             value={formatCurrency(patientAnalytics.reduce((sum: number, p: any) => sum + p.outstandingBalance, 0))}
                             subtitle={`${patientAnalytics.filter((p: any) => p.outstandingBalance > 0).length} con deuda`}
                             icon={FiAlertCircle}
-                            gradient="from-orange-500 to-red-500"
-                            delay={1}
                           />
                           <MetricCard
                             title="Cobrado"
                             value={formatCurrency(patientAnalytics.reduce((sum: number, p: any) => sum + p.totalPaid, 0))}
                             subtitle={`${((patientAnalytics.reduce((sum: number, p: any) => sum + p.totalPaid, 0) / (patientAnalytics.reduce((sum: number, p: any) => sum + p.totalSpent, 0) || 1)) * 100).toFixed(1)}% de ingresos`}
                             icon={FiCheckCircle}
-                            gradient="from-green-500 to-emerald-500"
-                            delay={2}
                           />
                           <MetricCard
                             title="Gasto Promedio"
                             value={formatCurrency(patientAnalytics.length > 0 ? patientAnalytics.reduce((sum: number, p: any) => sum + p.totalSpent, 0) / patientAnalytics.length : 0)}
                             subtitle="Por paciente"
                             icon={FiUsers}
-                            gradient="from-blue-500 to-indigo-500"
-                            delay={3}
                           />
                         </div>
                       </div>
                     )}
 
                     {activeTab === 'financial' && (
-                      <div className="space-y-6">
-                        <div className="flex items-center justify-between gap-3 mb-6">
-                          <div className="flex items-center gap-3">
-                            <div className="p-2 bg-gradient-to-br from-green-500 to-emerald-500 rounded-xl">
-                              <FiDollarSign className="w-5 h-5 text-white" />
-                            </div>
-                            <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Transacciones Financieras</h2>
-                          </div>
+                      <div className="space-y-5">
+                        <div className="flex items-center justify-between gap-3">
+                          <h2 className="text-base font-medium text-slate-900 dark:text-slate-100">Transacciones Financieras</h2>
                           <FinancialExportButton getExportData={getExportData} />
                         </div>
 
                         <AnimatedChart>
-                          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-lg overflow-hidden border border-gray-100 dark:border-gray-700">
+                          <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white/80 dark:bg-slate-900/50 backdrop-blur-sm overflow-hidden">
                             <div className="overflow-x-auto">
                               <table className="min-w-full">
-                                <thead className="bg-gradient-to-r from-gray-50 to-gray-100 dark:from-gray-700 dark:to-gray-800 sticky top-0">
+                                <thead className="bg-slate-50 dark:bg-white/[0.03] sticky top-0">
                                   <tr>
                                     {['Fecha', 'Paciente', 'Total Pagado', 'Método de Pago', 'Total Neto', 'Tratamiento'].map((header) => (
-                                      <th key={header} className="px-6 py-4 text-left text-xs font-bold text-gray-600 dark:text-gray-300 uppercase tracking-wider whitespace-nowrap">
+                                      <th key={header} className="px-4 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
                                         {header}
                                       </th>
                                     ))}
                                   </tr>
                                 </thead>
-                                <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
+                                <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
                                   {financialTransactions.length > 0 ? (
                                     financialTransactions.map((transaction: any, index: number) => (
-                                      <motion.tr 
+                                      <tr
                                         key={index}
-                                        initial={{ opacity: 0 }}
-                                        animate={{ opacity: 1 }}
-                                        transition={{ delay: index * 0.02 }}
-                                        className={`transition-colors ${transaction.esSaldoPositivo ? 'opacity-50 bg-gray-50 dark:bg-gray-700/40' : 'hover:bg-gray-50 dark:hover:bg-gray-700/50'}`}
+                                        className={`transition-colors ${transaction.esSaldoPositivo ? 'opacity-50 bg-slate-50 dark:bg-white/[0.03]' : 'hover:bg-slate-50 dark:hover:bg-white/[0.03]'}`}
                                       >
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                        <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-600 dark:text-slate-400">
                                           {transaction.esSaldoPositivo && (
-                                            <span className="mr-2 px-2 py-0.5 rounded-full text-xs bg-gray-200 dark:bg-gray-600 text-gray-600 dark:text-gray-300">
+                                            <span className="mr-2 px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-600 dark:bg-white/[0.06] dark:text-slate-300">
                                               Saldo Positivo aplicado
                                             </span>
                                           )}
@@ -1531,19 +1467,19 @@ export default function ReportsPage() {
                                           )}
                                           {transaction.fecha ? new Date(transaction.fecha).toLocaleDateString('es-HN') : 'N/A'}
                                         </td>
-                                        <td className="px-6 py-4 whitespace-nowrap">
+                                        <td className="px-4 py-3 whitespace-nowrap">
                                           <div className="flex items-center gap-2">
-                                            <div className="w-8 h-8 bg-gradient-to-br from-teal-400 to-cyan-500 rounded-full flex items-center justify-center text-white text-xs font-bold">
+                                            <div className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-slate-100 text-xs font-medium text-slate-600 dark:border-white/[0.08] dark:bg-white/[0.06] dark:text-slate-300">
                                               {transaction.paciente?.charAt(0) || 'P'}
                                             </div>
-                                            <span className="font-medium text-gray-900 dark:text-white text-sm">{transaction.paciente}</span>
+                                            <span className="font-medium text-slate-900 dark:text-slate-100 text-sm">{transaction.paciente}</span>
                                           </div>
                                         </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm font-bold text-teal-600 dark:text-teal-400">
+                                        <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold text-teal-600 dark:text-teal-400">
                                           {formatCurrency(typeof transaction.totalPagado === 'number' ? transaction.totalPagado : Number(transaction.totalPagado) || 0)}
-                                          {transaction.esSaldoPositivo && <span className="ml-1 text-xs text-gray-400 dark:text-gray-500">(referencia)</span>}
+                                          {transaction.esSaldoPositivo && <span className="ml-1 text-xs text-slate-400 dark:text-slate-500">(referencia)</span>}
                                         </td>
-                                        <td className="px-6 py-4 whitespace-nowrap">
+                                        <td className="px-4 py-3 whitespace-nowrap">
                                           <span className={`px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap ${
                                             transaction.metodoPago === 'Efectivo' || transaction.metodoPago === 'efectivo'
                                               ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' 
@@ -1553,25 +1489,25 @@ export default function ReportsPage() {
                                               ? 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400'
                                               : transaction.metodoPago === 'Depósito Bancario' || transaction.metodoPago === 'deposito_bancario' || transaction.metodoPago === 'Extra BAC 6meses' || transaction.metodoPago === 'extra_bac_6meses' || transaction.metodoPago === 'Extra BAC 3meses' || transaction.metodoPago === 'extra_bac_3meses' || transaction.metodoPago === 'Extra BAC 9meses' || transaction.metodoPago === 'extra_bac_9meses'
                                               ? 'bg-pink-100 text-pink-700 dark:bg-pink-900/30 dark:text-pink-400'
-                                              : 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300'
+                                              : 'bg-slate-100 text-slate-600 dark:bg-white/[0.06] dark:text-slate-300'
                                           }`}>
                                             {PaymentService.formatPaymentMethod(transaction.metodoPago)}
                                           </span>
                                         </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm font-bold text-indigo-600 dark:text-indigo-400">
+                                        <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold text-indigo-600 dark:text-indigo-400">
                                           {formatCurrency(transaction.totalNeto)}
                                           {transaction.monedaOriginal && transaction.monedaOriginal !== transaction.moneda && (
-                                            <span className="text-xs text-gray-500 dark:text-gray-400 ml-1">({transaction.monedaOriginal})</span>
+                                            <span className="text-xs text-slate-500 dark:text-slate-400 ml-1">({transaction.monedaOriginal})</span>
                                           )}
                                         </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">
+                                        <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-600 dark:text-slate-400">
                                           {transaction.tratamiento}
                                         </td>
-                                      </motion.tr>
+                                      </tr>
                                     ))
                                   ) : (
                                     <tr>
-                                      <td colSpan={6} className="px-6 py-12 text-center text-gray-500 dark:text-gray-400">
+                                      <td colSpan={6} className="px-4 py-12 text-center text-slate-500 dark:text-slate-400">
                                         No hay transacciones en este período
                                       </td>
                                     </tr>
@@ -1582,109 +1518,98 @@ export default function ReportsPage() {
                           </div>
                         </AnimatedChart>
 
-                        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
                           <MetricCard
                             title="Ingresos Totales"
                             value={formatCurrency(cashFinancialTransactions.reduce((sum: number, t: any) => sum + t.totalPagado, 0))}
                             subtitle="Este período (efectivo recibido)"
                             icon={FiDollarSign}
-                            gradient="from-teal-500 to-cyan-500"
-                            delay={0}
                           />
                           <MetricCard
                             title="Transacciones"
                             value={String(cashFinancialTransactions.length)}
                             subtitle="Total de pagos"
                             icon={FiCheckCircle}
-                            gradient="from-green-500 to-emerald-500"
-                            delay={1}
                           />
                           <MetricCard
                             title="Promedio por Pago"
                             value={formatCurrency(cashFinancialTransactions.length > 0 ? cashFinancialTransactions.reduce((sum: number, t: any) => sum + t.totalPagado, 0) / cashFinancialTransactions.length : 0)}
                             subtitle="Por transacción"
                             icon={FiTrendingUp}
-                            gradient="from-blue-500 to-cyan-500"
-                            delay={2}
                           />
                           <MetricCard
                             title="Pacientes Únicos"
                             value={String(new Set(cashFinancialTransactions.map((t: any) => t.paciente)).size)}
                             subtitle="Con pagos en período"
                             icon={FiUsers}
-                            gradient="from-purple-500 to-pink-500"
-                            delay={3}
                           />
                         </div>
 
                         <AnimatedChart>
-                          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-lg overflow-hidden border border-gray-100 dark:border-gray-700">
-                            <div className="px-6 py-4 border-b border-gray-100 dark:border-gray-700 flex items-center justify-between">
-                              <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Ingresos Mensuales</h3>
-                              <div className="flex items-center gap-2">
-                                <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Año:</label>
+                          <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white/80 dark:bg-slate-900/50 backdrop-blur-sm overflow-hidden">
+                            <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-white/[0.08]">
+                              <h3 className="text-sm font-medium text-slate-900 dark:text-slate-100">Ingresos Mensuales</h3>
+                              <label className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+                                <span>Año</span>
                                 <select
                                   value={selectedYear}
                                   onChange={(e) => setSelectedYear(Number(e.target.value))}
-                                  className="px-3 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500 text-gray-900 dark:text-white text-sm"
+                                  className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-teal-500/40 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-slate-100"
                                 >
                                   {[...Array(11)].map((_, i) => {
                                     const year = new Date().getFullYear() - i;
                                     return <option key={year} value={year}>{year}</option>;
                                   })}
                                 </select>
-                              </div>
+                              </label>
                             </div>
                             <div className="overflow-x-auto">
                               <table className="min-w-full">
-                                <thead className="bg-gradient-to-r from-gray-50 to-gray-100 dark:from-gray-700 dark:to-gray-800">
+                                <thead className="bg-slate-50 dark:bg-white/[0.03]">
                                   <tr>
                                     {['Mes', 'Total Pagado', 'Método de Pago', 'Total Neto', 'Comision'].map((header) => (
-                                      <th key={header} className="px-6 py-4 text-left text-xs font-bold text-gray-600 dark:text-gray-300 uppercase tracking-wider whitespace-nowrap">
+                                      <th key={header} className="px-4 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
                                         {header}
                                       </th>
                                     ))}
                                   </tr>
                                 </thead>
-                                <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
+                                <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
                                   {monthlyIncome.length > 0 ? (
                                     monthlyIncome.map((month: any, index: number) => {
                                       const primaryMethod = Object.entries(month.paymentMethods)[0];
                                       return (
-                                        <motion.tr 
+                                        <tr
                                           key={index}
-                                          initial={{ opacity: 0 }}
-                                          animate={{ opacity: 1 }}
-                                          transition={{ delay: index * 0.05 }}
-                                          className="hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
+                                          className="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors"
                                         >
-                                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                                          <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-slate-900 dark:text-slate-100">
                                             {month.month}
                                           </td>
-                                          <td className="px-6 py-4 whitespace-nowrap text-sm font-bold text-teal-600 dark:text-teal-400">
+                                          <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold text-teal-600 dark:text-teal-400">
                                             {formatCurrency(month.totalPagado)}
                                           </td>
-                                          <td className="px-6 py-4 whitespace-nowrap">
+                                          <td className="px-4 py-3 whitespace-nowrap">
                                             <span className={`px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap ${
                                               (primaryMethod?.[1] as any)?.total > 0
                                                 ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
-                                                : 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300'
+                                                : 'bg-slate-100 text-slate-600 dark:bg-white/[0.06] dark:text-slate-300'
                                             }`}>
                                               {primaryMethod?.[0] || 'N/A'}
                                             </span>
                                           </td>
-                                          <td className="px-6 py-4 whitespace-nowrap text-sm font-bold text-indigo-600 dark:text-indigo-400">
+                                          <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold text-indigo-600 dark:text-indigo-400">
                                             {formatCurrency(month.totalNeto)}
                                           </td>
-                                          <td className="px-6 py-4 whitespace-nowrap text-sm text-red-600 dark:text-red-400">
+                                          <td className="px-4 py-3 whitespace-nowrap text-sm text-red-600 dark:text-red-400">
                                             {formatCurrency(month.comision)}
                                           </td>
-                                        </motion.tr>
+                                        </tr>
                                       );
                                     })
                                   ) : (
                                     <tr>
-                                      <td colSpan={5} className="px-6 py-12 text-center text-gray-500 dark:text-gray-400">
+                                      <td colSpan={5} className="px-4 py-12 text-center text-slate-500 dark:text-slate-400">
                                         No hay datos mensuales en este período
                                       </td>
                                     </tr>
@@ -1698,52 +1623,39 @@ export default function ReportsPage() {
                     )}
 
                     {activeTab === 'promotions' && (
-                      <div className="space-y-6">
-                        <div className="flex items-center gap-3 mb-6">
-                          <div className="p-2 bg-gradient-to-br from-green-500 to-emerald-500 rounded-xl">
-                            <FiGift className="w-5 h-5 text-white" />
-                          </div>
-                          <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Descuentos y Promociones</h2>
-                        </div>
+                      <div className="space-y-5">
+                        <h2 className="text-base font-medium text-slate-900 dark:text-slate-100">Descuentos y Promociones</h2>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
                           <MetricCard
                             title="Promociones Activas"
                             value="5"
                             subtitle="Actualmente vigentes"
                             icon={FiCheckCircle}
-                            gradient="from-green-500 to-emerald-500"
-                            delay={0}
                           />
                           <MetricCard
                             title="Descuentos Aplicados"
                             value={formatCurrency(8450)}
                             subtitle="Este período"
                             icon={FiShield}
-                            gradient="from-blue-500 to-cyan-500"
-                            delay={1}
                           />
                           <MetricCard
                             title="Pacientes Beneficiados"
                             value="127"
                             subtitle="Únicos pacientes"
                             icon={FiUsers}
-                            gradient="from-purple-500 to-pink-500"
-                            delay={2}
                           />
                           <MetricCard
                             title="Ahorro Promedio"
                             value={formatCurrency(66.50)}
                             subtitle="Por paciente"
                             icon={FiTrendingUp}
-                            gradient="from-amber-500 to-orange-500"
-                            delay={3}
                           />
                         </div>
 
                         <AnimatedChart>
-                          <div className="bg-gradient-to-br from-gray-50 to-white dark:from-gray-800 dark:to-gray-800/50 rounded-2xl p-6 border border-gray-100 dark:border-gray-700">
-                            <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-4">Rendimiento de Promociones</h3>
+                          <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white/80 dark:bg-slate-900/50 backdrop-blur-sm p-5">
+                            <h3 className="mb-4 text-sm font-medium text-slate-900 dark:text-slate-100">Rendimiento de Promociones</h3>
                             <ResponsiveContainer width="100%" height={320}>
                               <BarChart data={[
                                 { promotion: 'Limpieza 20%', usos: 45, descuento: 2250, ingresos: 9000 },
@@ -1751,9 +1663,9 @@ export default function ReportsPage() {
                                 { promotion: 'Familiar 10%', usos: 28, descuento: 1400, ingresos: 12600 },
                                 { promotion: 'Primer Paciente 25%', usos: 22, descuento: 2750, ingresos: 8250 }
                               ]}>
-                                <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                                <XAxis dataKey="promotion" stroke="#9ca3af" fontSize={11} angle={-15} textAnchor="end" />
-                                <YAxis stroke="#9ca3af" fontSize={12} />
+                                <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} />
+                                <XAxis dataKey="promotion" stroke={chartAxisStroke} fontSize={11} angle={-15} textAnchor="end" />
+                                <YAxis stroke={chartAxisStroke} fontSize={12} />
                                 <Tooltip content={<CustomTooltip formatter={(v: number) => typeof v === 'number' && v > 100 ? formatCurrency(v) : v} />} />
                                 <Bar dataKey="descuento" fill={COLORS.red} name="Descuento" radius={[4, 4, 0, 0]} />
                                 <Bar dataKey="ingresos" fill={COLORS.green} name="Ingresos" radius={[4, 4, 0, 0]} />
@@ -1763,19 +1675,19 @@ export default function ReportsPage() {
                         </AnimatedChart>
 
                         <AnimatedChart>
-                          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-lg overflow-hidden border border-gray-100 dark:border-gray-700">
+                          <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white/80 dark:bg-slate-900/50 backdrop-blur-sm overflow-hidden">
                             <div className="overflow-x-auto">
                               <table className="min-w-full">
-                                <thead className="bg-gradient-to-r from-gray-50 to-gray-100 dark:from-gray-700 dark:to-gray-800">
+                                <thead className="bg-slate-50 dark:bg-white/[0.03]">
                                   <tr>
                                     {['Promoción', 'Tipo', 'Descuento', 'Usos', 'Ahorro', 'Estado'].map((header) => (
-                                      <th key={header} className="px-6 py-4 text-left text-xs font-bold text-gray-600 dark:text-gray-300 uppercase tracking-wider">
+                                      <th key={header} className="px-4 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400">
                                         {header}
                                       </th>
                                     ))}
                                   </tr>
                                 </thead>
-                                <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
+                                <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
                                   {[
                                     { promocion: 'Limpieza Dental', tipo: 'Porcentaje', descuento: '20%', usos: 45, ahorro: 2250, estado: 'Activa' },
                                     { promocion: 'Descuento Estudiante', tipo: 'Porcentaje', descuento: '15%', usos: 32, ahorro: 1800, estado: 'Activa' },
@@ -1783,24 +1695,21 @@ export default function ReportsPage() {
                                     { promocion: 'Primer Paciente', tipo: 'Porcentaje', descuento: '25%', usos: 22, ahorro: 2750, estado: 'Activa' },
                                     { promocion: 'Blanqueamiento', tipo: 'Fijo', descuento: 'L. 500', usos: 15, ahorro: 7500, estado: 'Pausada' }
                                   ].map((item, index) => (
-                                    <motion.tr 
+                                    <tr
                                       key={index}
-                                      initial={{ opacity: 0 }}
-                                      animate={{ opacity: 1 }}
-                                      transition={{ delay: index * 0.05 }}
-                                      className="hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
+                                      className="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors"
                                     >
-                                      <td className="px-6 py-4 whitespace-nowrap">
+                                      <td className="px-4 py-3 whitespace-nowrap">
                                         <div className="flex items-center gap-2">
-                                          <FiGift className="w-4 h-4 text-purple-500" />
-                                          <span className="font-medium text-gray-900 dark:text-white">{item.promocion}</span>
+                                          <FiGift className="h-4 w-4 text-slate-400" />
+                                          <span className="font-medium text-slate-900 dark:text-slate-100">{item.promocion}</span>
                                         </div>
                                       </td>
-                                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{item.tipo}</td>
-                                      <td className="px-6 py-4 whitespace-nowrap text-sm font-bold text-teal-600 dark:text-teal-400">{item.descuento}</td>
-                                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">{item.usos}</td>
-                                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 dark:text-gray-400">{formatCurrency(item.ahorro)}</td>
-                                      <td className="px-6 py-4 whitespace-nowrap">
+                                      <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-600 dark:text-slate-400">{item.tipo}</td>
+                                      <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold text-teal-600 dark:text-teal-400">{item.descuento}</td>
+                                      <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-slate-900 dark:text-slate-100">{item.usos}</td>
+                                      <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-600 dark:text-slate-400">{formatCurrency(item.ahorro)}</td>
+                                      <td className="px-4 py-3 whitespace-nowrap">
                                         <span className={`px-3 py-1 rounded-full text-xs font-medium ${
                                           item.estado === 'Activa' 
                                             ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' 
@@ -1809,7 +1718,7 @@ export default function ReportsPage() {
                                           {item.estado}
                                         </span>
                                       </td>
-                                    </motion.tr>
+                                    </tr>
                                   ))}
                                 </tbody>
                               </table>
@@ -1818,12 +1727,11 @@ export default function ReportsPage() {
                         </AnimatedChart>
                       </div>
                     )}
-                  </motion.div>
-                </AnimatePresence>
+                </div>
               </div>
             </div>
-          </motion.div>
-        </motion.div>
+          </div>
+        </div>
       </div>
   );
 }

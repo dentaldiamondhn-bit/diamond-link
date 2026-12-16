@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { clerkClient } from '@clerk/nextjs/server';
 import { auth } from '@clerk/nextjs/server';
 import { ReportsService } from '@/services/reportsService';
+import {
+  isValidReportDateKey,
+  normalizeReportDateRange,
+} from '@/lib/reports/dateRange';
 
 export async function POST(req: NextRequest) {
   try {
@@ -19,8 +23,14 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { timeRange, startDate, endDate, sections, selectedYear } = body || {};
+    const { timeRange, sections } = body || {};
+    const { startDate, endDate } = normalizeReportDateRange(body?.startDate, body?.endDate);
 
+    if (!isValidReportDateKey(startDate) || !isValidReportDateKey(endDate) || startDate > endDate) {
+      return NextResponse.json({ success: false, error: 'Invalid date range' }, { status: 400 });
+    }
+
+    const isAdmin = role === 'admin' || role === 'master_admin';
     const doctorEmail = role === 'doctor' ? user.emailAddresses?.[0]?.emailAddress : undefined;
     const doctorUserId = role === 'doctor' ? userId : undefined;
 
@@ -28,8 +38,11 @@ export async function POST(req: NextRequest) {
     const errors: Record<string, string> = {};
 
     const sectionMap: Record<string, () => Promise<any>> = {
+      overviewSummary: () => ReportsService.getOverviewSummary(startDate, endDate, doctorEmail, doctorUserId),
       reportData: () => ReportsService.getReportData(timeRange || 'monthly', startDate, endDate, doctorEmail, doctorUserId),
-      doctorPerformance: () => ReportsService.getDoctorPerformance(startDate, endDate, doctorEmail, doctorUserId),
+      ...(isAdmin
+        ? { doctorPerformance: () => ReportsService.getDoctorPerformance(startDate, endDate, doctorEmail, doctorUserId) }
+        : {}),
       treatmentTypes: () => ReportsService.getTreatmentTypes(startDate, endDate, doctorEmail, doctorUserId),
       patientStats: () => ReportsService.getPatientStats(startDate, endDate, doctorEmail, doctorUserId),
       patientDemographics: () => ReportsService.getPatientDemographics(startDate, endDate, doctorEmail, doctorUserId),
@@ -50,7 +63,9 @@ export async function POST(req: NextRequest) {
         try {
           results[section] = await sectionMap[section]();
         } catch (e) {
-          errors[section] = e instanceof Error ? e.message : 'Unknown error';
+          const message = e instanceof Error ? e.message : 'Unknown error';
+          errors[section] = message;
+          console.error(`Reports API section "${section}" failed: ${message}`);
         }
       })
     );
