@@ -14,7 +14,7 @@ import {
   type ReportPreset,
 } from '@/lib/reports/dateRange';
 import { cn } from '@/lib/utils';
-import { ReportsService, type OverviewSummary, type OverviewSummaryInsight } from '@/services/reportsService';
+import { ReportsService, type OverviewSummary, type OverviewSummaryInsight, type DoctorPerformance } from '@/services/reportsService';
 import { PaymentService } from '@/services/paymentService';
 import { FinancialExportButton } from '@/components/FinancialExportButton';
 import { CashFlowChart } from '@/components/ui/CashFlowChart';
@@ -93,6 +93,41 @@ function getKpiTrend(kpi?: { deltaPercent: number | null }): { value: number; po
     value: Math.round(Math.abs(kpi.deltaPercent) * 10) / 10,
     positive: kpi.deltaPercent >= 0,
   };
+}
+
+function getDoctorShortName(name?: string): string {
+  const full = String(name || '').trim();
+  if (!full || full === 'Sin Doctor Asignado') return 'Sin Asignar';
+  const match = full.match(/^(Dra?\.|Dr\.)\s+(.+)$/i);
+  if (!match) {
+    const words = full.split(/\s+/).filter(Boolean);
+    if (words.length <= 1) return full;
+    return `${words[0]} ${words[words.length - 1].charAt(0).toUpperCase()}.`;
+  }
+  const title = match[1];
+  const words = match[2].trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return title;
+  if (words.length === 1) return `${title} ${words[0]}`;
+  const firstInitial = words[0].charAt(0).toUpperCase();
+  const last = words[words.length - 1];
+  return `${title} ${firstInitial}. ${last}`;
+}
+
+function getDoctorInitials(name?: string): string {
+  const full = String(name || '').trim();
+  if (!full) return 'D';
+  if (full === 'Sin Doctor Asignado') return 'SA';
+  const withoutTitle = full.replace(/^(Dra?\.|Dr\.)\s+/i, '').trim();
+  const parts = withoutTitle.split(/\s+/).filter(Boolean);
+  if (!parts.length) return full.charAt(0).toUpperCase();
+  return parts.slice(0, 2).map((p) => p.charAt(0).toUpperCase()).join('');
+}
+
+function formatCompactHnl(value: unknown): string {
+  const num = Number(value) || 0;
+  if (Math.abs(num) >= 1_000_000) return `L. ${(num / 1_000_000).toFixed(1)}M`;
+  if (Math.abs(num) >= 1_000) return `L. ${Math.round(num / 1_000)}k`;
+  return `L. ${Math.round(num)}`;
 }
 
 const REPORT_CARD = 'rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white/80 dark:bg-slate-900/50 backdrop-blur-sm';
@@ -203,9 +238,10 @@ function SkeletonCard() {
 
 function CustomTooltip({ active, payload, label, formatter }: any) {
   if (active && payload && payload.length) {
+    const tooltipTitle = payload[0]?.payload?.fullName ?? label;
     return (
       <div className="rounded-xl border border-slate-200 bg-white/95 p-3 shadow-sm backdrop-blur-sm dark:border-white/[0.08] dark:bg-slate-900/95">
-        <p className="mb-2 text-xs font-medium text-slate-500 dark:text-slate-400">{label}</p>
+        <p className="mb-2 text-xs font-medium text-slate-500 dark:text-slate-400">{tooltipTitle}</p>
         {payload.map((entry: any, index: number) => (
           <div key={index} className="flex items-center gap-2">
             <div 
@@ -259,7 +295,7 @@ export default function ReportsPage() {
 
   const [reportData, setReportData] = useState<any[]>([]);
   const [overviewSummary, setOverviewSummary] = useState<OverviewSummary | null>(null);
-  const [doctorPerformance, setDoctorPerformance] = useState<any[]>([]);
+  const [doctorPerformance, setDoctorPerformance] = useState<DoctorPerformance[]>([]);
   const [treatmentTypes, setTreatmentTypes] = useState<any[]>([]);
   const [patientStats, setPatientStats] = useState<any>({});
   const [patientDemographics, setPatientDemographics] = useState<any>({});
@@ -613,6 +649,17 @@ export default function ReportsPage() {
     facturado: point.facturado,
     citasProgramadas: point.tratamientosCompletados,
   }));
+
+  const doctorChartData = doctorPerformance.map((doctor) => ({
+    fullName: doctor.name || 'Sin Doctor Asignado',
+    shortName: getDoctorShortName(doctor.name),
+    tratamientos: Number(doctor.tratamientos) || 0,
+    pacientes: Number(doctor.pacientes) || 0,
+    citasCompletadas: Number(doctor.citasCompletadas) || 0,
+    facturado: Number(doctor.facturado) || 0,
+    cobrado: Number(doctor.cobrado) || 0,
+  }));
+
   const chartGridStroke = resolvedTheme === 'dark' ? 'rgba(148,163,184,0.16)' : '#e2e8f0';
   const chartAxisStroke = resolvedTheme === 'dark' ? '#64748b' : '#94a3b8';
 
@@ -994,88 +1041,108 @@ export default function ReportsPage() {
                     {activeTab === 'doctors' && isAdminRole && (
                       <div className="space-y-5">
                         <h2 className="text-base font-medium text-slate-900 dark:text-slate-100">Desempeño de Doctores</h2>
-
-                        <AnimatedChart>
-                          <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white/80 dark:bg-slate-900/50 backdrop-blur-sm p-5">
-                            <h3 className="mb-4 text-sm font-medium text-slate-900 dark:text-slate-100">Distribución de Tratamientos por Doctor</h3>
-                            <ResponsiveContainer width="100%" height={320}>
-                              <BarChart data={doctorPerformance.map(doctor => ({
-                                doctor: doctor.name?.split(' ')[0] || doctor.name,
-                                tratamientos: doctor.treatments,
-                                pacientes: doctor.patients
-                              }))}>
-                                <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} />
-                                <XAxis dataKey="doctor" stroke={chartAxisStroke} fontSize={12} />
-                                <YAxis stroke={chartAxisStroke} fontSize={12} />
-                                <Tooltip content={<CustomTooltip />} />
-                                <Bar dataKey="tratamientos" fill={COLORS.blue} name="Tratamientos" radius={[6, 6, 0, 0]} />
-                                <Bar dataKey="pacientes" fill={COLORS.green} name="Pacientes" radius={[6, 6, 0, 0]} />
-                              </BarChart>
-                            </ResponsiveContainer>
+                        {doctorPerformance.length === 0 ? (
+                          <div role="status" className={cn(REPORT_CARD, 'px-5 py-12 text-center')}>
+                            <FiUserCheck className="mx-auto h-9 w-9 text-slate-300 dark:text-slate-600" />
+                            <h3 className="mt-3 text-sm font-medium text-slate-900 dark:text-slate-100">Sin actividad de doctores</h3>
+                            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">No hay actividad registrada por doctores en este período</p>
                           </div>
-                        </AnimatedChart>
+                        ) : (
+                          <>
+                            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                              <div className={cn(REPORT_CARD, 'p-5')}>
+                                <h3 className="mb-4 text-sm font-medium text-slate-900 dark:text-slate-100">Actividad Clínica por Doctor</h3>
+                                <ResponsiveContainer width="100%" height={300}>
+                                  <BarChart data={doctorChartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }} barGap={6} barCategoryGap="10%" maxBarSize={36}>
+                                    <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} vertical={false} />
+                                    <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} />
+                                    <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} width={36} />
+                                    <Tooltip content={<CustomTooltip />} cursor={{ fill: resolvedTheme === 'dark' ? 'rgba(148,163,184,0.08)' : 'rgba(148,163,184,0.12)' }} />
+                                    <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
+                                    <Bar dataKey="tratamientos" name="Tratamientos" fill={COLORS.blue} radius={[6, 6, 0, 0]} />
+                                    <Bar dataKey="pacientes" name="Pacientes" fill={COLORS.green} radius={[6, 6, 0, 0]} />
+                                    <Bar dataKey="citasCompletadas" name="Citas Completadas" fill={COLORS.cyan} radius={[6, 6, 0, 0]} />
+                                  </BarChart>
+                                </ResponsiveContainer>
+                              </div>
 
-                        <AnimatedChart>
-                          <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white/80 dark:bg-slate-900/50 backdrop-blur-sm overflow-hidden">
-                            <div className="overflow-x-auto">
-                              <table className="min-w-full">
-                                <thead className="bg-slate-50 dark:bg-white/[0.03]">
-                                  <tr>
-                                    {['Doctor', 'Especialidad', 'Pacientes', 'Tratamientos', 'Ingresos', 'Pagado', 'Pendiente'].map((header) => (
-                                      <th key={header} className="px-4 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400">
-                                        {header}
-                                      </th>
-                                    ))}
-                                  </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
-                                  {doctorPerformance.map((doctor, index) => (
-                                    <tr
-                                      key={index}
-                                      className="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors"
-                                    >
-                                      <td className="px-4 py-3 whitespace-nowrap">
-                                        <div className="flex items-center gap-3">
-                                          <div className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-slate-100 text-xs font-medium text-slate-600 dark:border-white/[0.08] dark:bg-white/[0.06] dark:text-slate-300">
-                                            {doctor.name?.charAt(0) || 'D'}
-                                          </div>
-                                          <span className="font-medium text-slate-900 dark:text-slate-100">{doctor.name}</span>
-                                        </div>
-                                      </td>
-                                      <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-600 dark:text-slate-400">{doctor.specialty || 'General'}</td>
-                                      <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-slate-900 dark:text-slate-100">{doctor.patients}</td>
-                                      <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-slate-900 dark:text-slate-100">{doctor.treatments}</td>
-                                      <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold text-teal-600 dark:text-teal-400">{formatCurrency(doctor.revenue)}</td>
-                                      <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-600 dark:text-slate-400">{formatCurrency(doctor.paidAmount || 0)}</td>
-                                      <td className="px-4 py-3 whitespace-nowrap text-sm text-amber-600 dark:text-amber-400">{formatCurrency(doctor.pendingAmount || 0)}</td>
-                                    </tr>
-                                  ))}
-                                </tbody>
-                              </table>
+                              <div className={cn(REPORT_CARD, 'p-5')}>
+                                <h3 className="mb-4 text-sm font-medium text-slate-900 dark:text-slate-100">Facturado vs Cobrado por Doctor</h3>
+                                <ResponsiveContainer width="100%" height={300}>
+                                  <BarChart data={doctorChartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }} barGap={6} barCategoryGap="10%" maxBarSize={36}>
+                                    <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} vertical={false} />
+                                    <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} />
+                                    <YAxis stroke={chartAxisStroke} fontSize={12} tickFormatter={formatCompactHnl} />
+                                    <Tooltip content={<CustomTooltip />} formatter={(value) => formatCurrency(Number(value))} cursor={{ fill: resolvedTheme === 'dark' ? 'rgba(148,163,184,0.08)' : 'rgba(148,163,184,0.12)' }} />
+                                    <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
+                                    <Bar dataKey="facturado" name="Facturado (HNL)" fill={COLORS.amber} radius={[6, 6, 0, 0]} />
+                                    <Bar dataKey="cobrado" name="Cobrado (HNL)" fill={COLORS.teal} radius={[6, 6, 0, 0]} />
+                                  </BarChart>
+                                </ResponsiveContainer>
+                              </div>
                             </div>
-                          </div>
-                        </AnimatedChart>
 
-                        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-                          <MetricCard
-                            title="Doctores Activos"
-                            value={String(doctorPerformance.length)}
-                            subtitle="En el período seleccionado"
-                            icon={FiUsers}
-                          />
-                          <MetricCard
-                            title="Ingresos Totales"
-                            value={formatCurrency(doctorPerformance.reduce((sum, d) => sum + d.revenue, 0))}
-                            subtitle="Suma de todos los doctores"
-                            icon={FiDollarSign}
-                          />
-                          <MetricCard
-                            title="Promedio por Doctor"
-                            value={formatCurrency(doctorPerformance.length > 0 ? Math.floor(doctorPerformance.reduce((sum, d) => sum + d.revenue, 0) / doctorPerformance.length) : 0)}
-                            subtitle="Ingreso promedio"
-                            icon={FiTrendingUp}
-                          />
-                        </div>
+                            <div className={cn(REPORT_CARD, 'overflow-hidden')}>
+                              <div className="overflow-x-auto">
+                                <table className="min-w-full" aria-label="Desempeño por doctor">
+                                  <thead className="bg-slate-50 dark:bg-white/[0.03]">
+                                    <tr>
+                                      {['Doctor', 'Citas (Comp./Asig.)', 'Pacientes', 'Tratamientos', 'Ticket Prom.', 'Facturado', 'Cobrado', 'Pendiente', 'Participación'].map((header) => (
+                                        <th key={header} className="px-4 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400">
+                                          {header}
+                                        </th>
+                                      ))}
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
+                                    {doctorPerformance.map((doctor, index) => (
+                                      <tr key={index} className="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors">
+                                        <td className="px-4 py-3 whitespace-nowrap">
+                                          <div className="flex items-center gap-3">
+                                            <div className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-slate-100 text-xs font-medium text-slate-600 dark:border-white/[0.08] dark:bg-white/[0.06] dark:text-slate-300">
+                                              {getDoctorInitials(doctor.name)}
+                                            </div>
+                                            <div>
+                                              <span className="font-medium text-slate-900 dark:text-slate-100">{doctor.name}</span>
+                                              <br />
+                                              <span className="text-xs text-slate-500 dark:text-slate-400">{doctor.specialty || 'General'}</span>
+                                            </div>
+                                          </div>
+                                        </td>
+                                        <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-900 dark:text-slate-100">
+                                          <div className="flex items-center gap-2">
+                                            <span className="font-medium tabular-nums">{doctor.citasCompletadas} / {doctor.citasAsignadas}</span>
+                                            {doctor.tasaCumplimiento !== null ? (
+                                              <span className="inline-flex items-center rounded-full border border-teal-500/20 bg-teal-500/10 px-1.5 py-0.5 text-[11px] font-medium text-teal-700 dark:text-teal-300">
+                                                {doctor.tasaCumplimiento}%
+                                              </span>
+                                            ) : (
+                                              <span className="text-xs text-slate-400">—</span>
+                                            )}
+                                          </div>
+                                        </td>
+                                        <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">{doctor.pacientes}</td>
+                                        <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">{doctor.tratamientos}</td>
+                                        <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">{formatCurrency(doctor.ticketPromedio)}</td>
+                                        <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold text-slate-900 dark:text-slate-100 tabular-nums">{formatCurrency(doctor.facturado)}</td>
+                                        <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold text-teal-600 dark:text-teal-400 tabular-nums">{formatCurrency(doctor.cobrado)}</td>
+                                        <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold text-amber-600 dark:text-amber-400 tabular-nums">{formatCurrency(doctor.pendiente)}</td>
+                                        <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-600 dark:text-slate-400">
+                                          <div className="flex items-center gap-2">
+                                            <div className="flex-1 h-1.5 rounded-full bg-slate-100 dark:bg-white/[0.08]" aria-hidden="true">
+                                              <div className="h-full rounded-full bg-teal-500" style={{ width: `${Math.min(100, Math.max(0, Number(doctor.participacionPct ?? 0)))}%` }} />
+                                            </div>
+                                            <span className="w-10 text-right font-medium tabular-nums">{Number(doctor.participacionPct ?? 0).toFixed(1)}%</span>
+                                          </div>
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            </div>
+                          </>
+                        )}
                       </div>
                     )}
 

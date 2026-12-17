@@ -26,8 +26,9 @@
 | 4 | Verification, TypeScript, ESLint & roadmap update | `npx tsc --noEmit`, targeted `eslint` | Complete | `[██████████] 100%` |
 | 5 | Date initialization fix, full Reports unslop & regression coverage | `src/lib/reports/dateRange.ts`, `tests/reportsDateRange.test.ts`, `app/(auth)/reports/page.tsx`, `app/api/reports/data/route.ts`, `src/services/reportsService.ts`, `components/ui/CashFlowChart.tsx` | Complete | `[██████████] 100%` |
 | 6 | Header/filter layout polish & live overview data fix | `app/(auth)/reports/page.tsx`, `app/api/reports/data/route.ts`, `src/services/reportsService.ts` | Complete | `[██████████] 100%` |
+| 7 | Doctores tab unslop | `src/services/reportsService.ts`, `src/lib/reports/doctorPerformance.ts`, `tests/doctorPerformance.test.ts`, `app/(auth)/reports/page.tsx` | Complete | `[██████████] 100%` |
 
-**Total Overall Completion:** `[██████████] 100%` (6/6 phases complete)
+**Total Overall Completion:** `[██████████] 100%` (7/7 phases complete)
 
 ---
 
@@ -109,6 +110,16 @@ Progress: `[██████████] 100%`
 | P6-T6 | Stop swallowing overview balance errors | `src/services/reportsService.ts` | `getOutstandingBalancesSummary()` propagates errors into `overviewSummary` instead of returning synthetic zero balances. | [x] Complete |
 | P6-T7 | Date-only treatment bucketing | `src/services/reportsService.ts` | `tratamientos_completados.fecha_cita` timestamp prefixes are grouped as clinic dates without UTC-to-local previous-day shift; verified `59` treatments for `2026-12-01`–`2026-12-16`. | [x] Complete |
 | P6-T8 | Final verification & roadmap update | tests, TypeScript, targeted ESLint, this document | `npx tsc --noEmit`, `npm test`, targeted ESLint, `git diff --check`, and live service diagnostic pass; roadmap records evidence and remaining browser-auth limitation. | [x] Complete |
+
+## Phase 7 — Doctores Tab Unslop
+Progress: `[██████████] 100%`
+
+| Task ID | Deliverable | Exact File(s) | Acceptance Criteria | Status |
+|---|---|---|---|---|
+| P7-T1 | Clinic-bounded doctor metrics with real payments & appointments | `src/services/reportsService.ts`, `src/lib/reports/doctorPerformance.ts` | `getDoctorPerformance` respects `startDate`/`endDate` using clinic-local boundaries; aggregates `tratamientos` (completed treatment count), `pacientes` (distinct patients), `facturado` (sum `total_final` HNL), `cobrado` (cash received HNL via `isCashLedgerEntry` + `paymentToHNL`), `pendiente` (`max(0, facturado - cobrado)`), `citasAsignadas`/`citasCompletadas`/`citasCanceladas` from `events` matched by `dentist`, `tasaCumplimiento`, `ticketPromedio`, `topProcedimiento` (most frequent procedure by quantity), `participacionPct` (share of clinic `facturado`). | [x] Complete |
+| P7-T2 | Pure aggregation helper with regression tests | `src/lib/reports/doctorPerformance.ts`, `tests/doctorPerformance.test.ts` | `aggregateDoctorPerformance` pure function handling multi-doctor treatment splits, out-of-period payment attribution, appointment statuses, procedure frequency, and activity filtering; unit tests cover unique patient/treatment counts, shared treatment payment allocation, unassigned fallback, and payment-linked out-of-period treatments. | [x] Complete |
+| P7-T3 | Fix chart truncation, tooltip collision & table UI | `app/(auth)/reports/page.tsx` | X-axis uses `shortName` (e.g., "Dra. S. Calix") with `interval={0}`; tooltip shows `fullName`; two-column bento row: left chart (Tratamientos, Pacientes, Citas Completadas) and right chart (Facturado vs Cobrado) with `maxBarSize={36}`, `barGap={6}`, `radius={[6,6,0,0]}`; table columns: Doctor (avatar + initials + name + specialty), Procedimiento Top, Citas (Comp./Asig.) with % badge, Pacientes, Tratamientos, Ticket Prom., Facturado, Cobrado, Pendiente, Participación (progress bar + %); empty state "No hay actividad registrada por doctores en este período". | [x] Complete |
+| P7-T4 | Verification & roadmap update | `npx tsc --noEmit`, `npm test`, targeted `eslint`, `git diff --check` | TypeScript clean, 335 tests pass, ESLint 0 errors (only pre-existing `any` warnings), no whitespace errors; live service diagnostic shows sane per-doctor metrics for Dec 2026 and full year 2026. | [x] Complete |
 
 ## Verification Evidence
 

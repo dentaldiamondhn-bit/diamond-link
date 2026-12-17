@@ -1,5 +1,13 @@
 import { supabase as browserSupabase, createServiceClient } from '../lib/supabase';
 import {
+  aggregateDoctorPerformance,
+  type DoctorPerformanceAppointment,
+  type DoctorPerformancePayment,
+  type DoctorPerformanceSeed,
+  type DoctorPerformanceSummary,
+  type DoctorPerformanceTreatment,
+} from '../lib/reports/doctorPerformance';
+import {
   isAdvanceConceptEntry,
   isCashLedgerEntry
 } from './paymentAdvance';
@@ -74,27 +82,6 @@ interface TreatmentDetailRow {
   creado_en: string;
 }
 
-interface TratamientoRealizadoRow {
-  paciente_id: string;
-  precio_final: number;
-  created_en?: string;
-  creado_en?: string;
-  doctor_id: string;
-  doctor_name: string;
-  nombre_tratamiento: string;
-  cantidad: number;
-  notas: string;
-  moneda?: string;
-}
-
-interface DoctorRow {
-  name: string;
-  specialty: string;
-  user_email?: string;
-  user_id?: string;
-  is_active?: boolean;
-}
-
 interface PatientRow {
   paciente_id: string;
   nombre_completo: string;
@@ -138,18 +125,6 @@ interface ReportGroup {
   doctors: Set<string>;
 }
 
-interface DoctorGroup {
-  name: string;
-  specialty: string;
-  patients: number;
-  uniquePatients: Set<string>;
-  treatments: number;
-  revenue: number;
-  paidAmount: number;
-  pendingAmount: number;
-  treatmentTypes: Set<string>;
-}
-
 // --- Exported interface types ---
 
 export interface ReportData {
@@ -160,17 +135,7 @@ export interface ReportData {
   doctors: number;
 }
 
-export interface DoctorPerformance {
-  name: string;
-  specialty?: string;
-  patients: number;
-  treatments: number;
-  revenue: number;
-  paidAmount?: number;
-  pendingAmount?: number;
-  treatmentTypes?: string[];
-  satisfaction: number;
-}
+export type DoctorPerformance = DoctorPerformanceSummary;
 
 export interface TreatmentType {
   name: string;
@@ -889,121 +854,136 @@ export class ReportsService {
 
   static async getDoctorPerformance(startDate?: string, endDate?: string, doctorEmail?: string, doctorUserId?: string): Promise<DoctorPerformance[]> {
     try {
-      let query = supabase
-        .from('tratamientos_realizados')
-        .select(`
-          paciente_id, 
-          precio_final, 
-          creado_en,
-          doctor_id,
-          doctor_name,
-          nombre_tratamiento,
-          cantidad,
-          notas
-        `);
+      const todayKey = new Date().toLocaleDateString('en-CA', { timeZone: CLINIC_TIME_ZONE });
+      const providedStart = String(startDate || '').slice(0, 10);
+      const providedEnd = String(endDate || '').slice(0, 10);
+      const startKey = /^\d{4}-\d{2}-\d{2}$/.test(providedStart)
+        ? providedStart
+        : `${todayKey.slice(0, 7)}-01`;
+      const endKey = /^\d{4}-\d{2}-\d{2}$/.test(providedEnd) ? providedEnd : todayKey;
+      const start = new Date(`${startKey}T00:00:00.000Z`);
+      const end = new Date(`${endKey}T00:00:00.000Z`);
+      if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || startKey > endKey) {
+        throw new Error('Invalid date range');
+      }
+      const nextAfterEndKey = addDateKeyDays(endKey, 1);
 
+      let doctorScopeName: string | null = null;
       if (doctorEmail || doctorUserId) {
-        const doctorName = await this.resolveDoctorName(doctorEmail, doctorUserId);
-        if (doctorName) {
-          query = query.eq('doctor_name', doctorName);
-        }
+        doctorScopeName = await this.resolveDoctorName(doctorEmail, doctorUserId);
+        if (!doctorScopeName) return [];
       }
 
-      const { data: treatments, error } = await query;
+      const pageSize = 1000;
+      const treatmentSelect = `
+        id,
+        paciente_id,
+        fecha_cita,
+        total_final,
+        moneda,
+        vista_tratamientos_realizados_detalles (
+          doctor_name,
+          precio_final,
+          cantidad,
+          nombre_tratamiento
+        )
+      `;
 
-      if (error) throw error;
+      const treatmentRows: DoctorPerformanceTreatment[] = [];
+      for (let from = 0; ; from += pageSize) {
+        const { data, error } = await supabase
+          .from('tratamientos_completados')
+          .select(treatmentSelect)
+          .gte('fecha_cita', startKey)
+          .lt('fecha_cita', nextAfterEndKey)
+          .order('fecha_cita', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, from + pageSize - 1);
 
-      // Get all active doctors
+        if (error) throw error;
+
+        const page = (data || []) as unknown as DoctorPerformanceTreatment[];
+        treatmentRows.push(...page);
+        if (page.length < pageSize) break;
+      }
+
+      const treatments = treatmentRows.filter((row) => {
+        const key = toDateOnlyKey(row.fecha_cita);
+        return key >= startKey && key <= endKey;
+      });
+
+      const rawPayments = await this.getCashPaymentsInRange(startKey, endKey);
+      const payments: DoctorPerformancePayment[] = rawPayments
+        .filter((payment) => Boolean(payment.tratamiento_completado_id))
+        .map((payment) => ({
+          tratamiento_completado_id: payment.tratamiento_completado_id,
+          amountHNL: this.paymentToHNL(
+            payment.monto_pago,
+            payment.moneda,
+            payment.monto_convertido,
+            payment.moneda_conversion,
+            payment.tasa_conversion
+          ),
+        }));
+
+      const periodTreatmentIds = new Set(treatments.map((treatment) => treatment.id));
+      const missingPaymentTreatmentIds = [
+        ...new Set(
+          rawPayments
+            .map((payment) => payment.tratamiento_completado_id)
+            .filter((id): id is string => Boolean(id) && !periodTreatmentIds.has(id))
+        ),
+      ];
+      const paymentTreatments = missingPaymentTreatmentIds.length > 0
+        ? await this.batchInQuery<DoctorPerformanceTreatment>(
+            'tratamientos_completados',
+            treatmentSelect,
+            'id',
+            missingPaymentTreatmentIds
+          )
+        : [];
+
+      const eventRows: DoctorPerformanceAppointment[] = [];
+      for (let from = 0; ; from += pageSize) {
+        const { data, error } = await supabase
+          .from('events')
+          .select('date, status, dentist')
+          .gte('date', startKey)
+          .lt('date', nextAfterEndKey)
+          .order('date', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, from + pageSize - 1);
+
+        if (error) throw error;
+
+        const page = (data || []) as unknown as DoctorPerformanceAppointment[];
+        eventRows.push(...page);
+        if (page.length < pageSize) break;
+      }
+
+      const appointments = eventRows.filter((event) => {
+        const key = toClinicDateKey(event.date);
+        return key >= startKey && key <= endKey;
+      });
+
       const { data: doctors, error: doctorsError } = await supabase
         .from('doctors')
         .select('name, specialty')
-        .eq('is_active', true);
+        .order('name');
 
       if (doctorsError) throw doctorsError;
 
-      // Initialize doctor groups with all active doctors
-      const doctorGroups: Record<string, DoctorGroup> = {};
-      
-      doctors?.forEach((doctor: DoctorRow) => {
-        doctorGroups[doctor.name] = {
-          name: doctor.name,
-          specialty: doctor.specialty,
-          patients: 0,
-          uniquePatients: new Set(),
-          treatments: 0,
-          revenue: 0,
-          paidAmount: 0,
-          pendingAmount: 0,
-          treatmentTypes: new Set()
-        };
-      });
-
-      // Group treatments by actual doctor from tratamientos_realizados
-      treatments?.forEach((treatment: TratamientoRealizadoRow) => {
-        let doctorName = treatment.doctor_name || 'Sin Doctor Asignado';
-        
-        // Check if the notes mention a different doctor performing the treatment
-        if (treatment.notas) {
-          const notes = treatment.notas.toLowerCase();
-          if (notes.includes('dra. karen pacheco')) {
-            doctorName = 'Dra. Karen Pacheco';
-          } else if (notes.includes('dra. amelia yanes')) {
-            doctorName = 'Dra. Amelia Yanes';
-          } else if (notes.includes('dra. sully calix')) {
-            doctorName = 'Dra. Sully Calix';
-          }
+      return aggregateDoctorPerformance(
+        treatments,
+        payments,
+        appointments,
+        (doctors || []) as DoctorPerformanceSeed[],
+        (amount, currency) => this.toHNL(amount, currency),
+        {
+          doctorScopeName,
+          paymentTreatments,
         }
-        
-        // Create doctor group if it doesn't exist (for doctors not in doctors table)
-        if (!doctorGroups[doctorName]) {
-          doctorGroups[doctorName] = {
-            name: doctorName,
-            specialty: 'No especificada',
-            patients: 0,
-            uniquePatients: new Set(),
-            treatments: 0,
-            revenue: 0,
-            paidAmount: 0,
-            pendingAmount: 0,
-            treatmentTypes: new Set()
-          };
-        }
-        
-        // Add treatment data to doctor's group
-        const treatmentCount = treatment.cantidad || 1;
-        const treatmentRevenue = treatment.precio_final || 0;
-        
-        doctorGroups[doctorName].patients += treatmentCount;
-        if (treatment.paciente_id) {
-          doctorGroups[doctorName].uniquePatients.add(treatment.paciente_id);
-        }
-        doctorGroups[doctorName].treatments += treatmentCount;
-        doctorGroups[doctorName].revenue += treatmentRevenue;
-        doctorGroups[doctorName].paidAmount += treatmentRevenue; // Assuming full payment for now
-        doctorGroups[doctorName].pendingAmount += 0; // No pending amount data in this table
-        doctorGroups[doctorName].treatmentTypes.add(treatment.nombre_tratamiento || 'Tratamiento General');
-      });
-
-      // Convert to performance array
-      const performance: DoctorPerformance[] = Object.values(doctorGroups).map((group: DoctorGroup) => ({
-        name: group.name,
-        specialty: group.specialty,
-        patients: group.patients, // Use treatment count since paciente_id is often null
-        treatments: group.treatments,
-        revenue: group.revenue,
-        paidAmount: group.paidAmount,
-        pendingAmount: group.pendingAmount,
-        treatmentTypes: Array.from(group.treatmentTypes),
-        satisfaction: 4.5 // Mock satisfaction score - can be enhanced later
-      }));
-
-      // Sort by treatments count (highest first), then by revenue
-      return performance.sort((a, b) => {
-        if (b.treatments !== a.treatments) {
-          return b.treatments - a.treatments;
-        }
-        return b.revenue - a.revenue;
-      });
+      );
     } catch (error) {
       console.error('Error fetching doctor performance:', error);
       throw error;
@@ -2260,6 +2240,122 @@ export class ReportsService {
     } catch (error) {
       console.error('Error fetching Cobrado vs Facturado series:', error);
       return [];
+    }
+  }
+
+  /**
+   * Honorarios Egresos (Specialist Fee Splits) for a date range.
+   * Queries doctor_fee_splits joined with payments, filtering by cash-ledger rules.
+   * Returns total egresos, pendiente, pagado, and breakdown by doctor.
+   * Gracefully handles missing table (42P01) by returning empty results.
+   */
+  static async getHonorariosEgresosInRange(
+    startDate: string,
+    endDate: string,
+    doctorEmail?: string,
+    doctorUserId?: string
+  ): Promise<{
+    totalEgresosHNL: number;
+    pendienteHNL: number;
+    pagadoHNL: number;
+    byDoctor: Array<{
+      doctorId: string;
+      doctorName: string;
+      specialty: string | null;
+      egresosHNL: number;
+      pendienteHNL: number;
+      pagadoHNL: number;
+      payoutCount: number;
+    }>;
+  }> {
+    try {
+      const hasDoctorScope = Boolean(doctorEmail || doctorUserId);
+      let doctorName: string | null = null;
+      if (hasDoctorScope) {
+        doctorName = await this.resolveDoctorName(doctorEmail, doctorUserId);
+        if (!doctorName) return { totalEgresosHNL: 0, pendienteHNL: 0, pagadoHNL: 0, byDoctor: [] };
+      }
+
+      // Get cash payments in range (same rules as other reports)
+      const payments = await this.getCashPaymentsInRange(startDate, endDate, doctorEmail, doctorUserId);
+      if (payments.length === 0) {
+        return { totalEgresosHNL: 0, pendienteHNL: 0, pagadoHNL: 0, byDoctor: [] };
+      }
+
+      const paymentIds = payments.map(p => p.id);
+
+      // Get fee splits for these payments
+      let splitsQuery = supabase
+        .from('doctor_fee_splits')
+        .select('*')
+        .in('payment_id', paymentIds);
+
+      if (doctorName) {
+        splitsQuery = splitsQuery.eq('doctor_name', doctorName);
+      }
+
+      const { data: splits, error } = await splitsQuery;
+      if (error) {
+        // Handle missing table gracefully (42P01 = undefined_table)
+        if (error.code === '42P01') {
+          console.warn('doctor_fee_splits table not found; returning empty honorarios egresos');
+          return { totalEgresosHNL: 0, pendienteHNL: 0, pagadoHNL: 0, byDoctor: [] };
+        }
+        console.error('Error fetching fee splits:', error);
+        throw error;
+      }
+
+      if (!splits || splits.length === 0) {
+        return { totalEgresosHNL: 0, pendienteHNL: 0, pagadoHNL: 0, byDoctor: [] };
+      }
+
+      // Aggregate by doctor
+      const byDoctorMap = new Map<string, {
+        doctorId: string;
+        doctorName: string;
+        specialty: string | null;
+        egresosHNL: number;
+        pendienteHNL: number;
+        pagadoHNL: number;
+        payoutCount: number;
+      }>();
+
+      for (const split of splits) {
+        const key = split.doctor_id;
+        const existing = byDoctorMap.get(key) || {
+          doctorId: split.doctor_id,
+          doctorName: split.doctor_name,
+          specialty: null,
+          egresosHNL: 0,
+          pendienteHNL: 0,
+          pagadoHNL: 0,
+          payoutCount: 0,
+        };
+        existing.egresosHNL += Number(split.specialist_amount_hnl) || 0;
+        if (split.payout_status === 'pagado') {
+          existing.pagadoHNL += Number(split.specialist_amount_hnl) || 0;
+          existing.payoutCount += 1;
+        } else {
+          existing.pendienteHNL += Number(split.specialist_amount_hnl) || 0;
+        }
+        byDoctorMap.set(key, existing);
+      }
+
+      const byDoctor = Array.from(byDoctorMap.values()).sort((a, b) => b.egresosHNL - a.egresosHNL);
+
+      const totalEgresosHNL = byDoctor.reduce((sum, d) => sum + d.egresosHNL, 0);
+      const pendienteHNL = byDoctor.reduce((sum, d) => sum + d.pendienteHNL, 0);
+      const pagadoHNL = byDoctor.reduce((sum, d) => sum + d.pagadoHNL, 0);
+
+      return {
+        totalEgresosHNL: Number(totalEgresosHNL.toFixed(2)),
+        pendienteHNL: Number(pendienteHNL.toFixed(2)),
+        pagadoHNL: Number(pagadoHNL.toFixed(2)),
+        byDoctor,
+      };
+    } catch (error) {
+      console.error('Error fetching honorarios egresos:', error);
+      return { totalEgresosHNL: 0, pendienteHNL: 0, pagadoHNL: 0, byDoctor: [] };
     }
   }
 
