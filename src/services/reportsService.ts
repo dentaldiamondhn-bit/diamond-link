@@ -115,6 +115,20 @@ interface PresupuestoRow {
   quote_date: string;
 }
 
+interface DoctorFeeSplitRow {
+  doctor_name: string;
+  specialist_amount_hnl: number;
+  clinic_amount_hnl: number;
+  payout_status: string;
+}
+
+interface DoctorFeeSplitTotals {
+  total: number;
+  paid: number;
+  pending: number;
+  clinic: number;
+}
+
 // --- Internal accumulator types ---
 
 interface ReportGroup {
@@ -249,6 +263,7 @@ export interface OverviewSummaryPoint {
   facturado: number;
   pacientesAtendidos: number;
   tratamientosCompletados: number;
+  tratamientosIndividuales: number;
 }
 
 export interface OverviewSummary {
@@ -852,6 +867,66 @@ export class ReportsService {
     }
   }
 
+  /**
+   * Sums doctor_fee_splits (specialist fee payouts) whose parent payment is a
+   * cash-ledger payment inside [startDate, endDate]. Passing the cash payments
+   * already fetched for the window (getCashPaymentsInRange applies both the
+   * date range and isCashLedgerEntry) is what keeps the splits in-window.
+   * Grouped by trimmed doctor_name. Returns an empty map when the table does
+   * not exist yet (42P01) so doctor performance never fails on a fresh database.
+   */
+  private static async getFeeSplitsByDoctor(
+    cashPayments: PaymentRow[],
+    doctorName?: string | null
+  ): Promise<Map<string, DoctorFeeSplitTotals>> {
+    const byDoctor = new Map<string, DoctorFeeSplitTotals>();
+    const paymentIds = cashPayments
+      .map((payment) => payment.id)
+      .filter((id): id is string => Boolean(id));
+    if (paymentIds.length === 0) return byDoctor;
+
+    let splits: DoctorFeeSplitRow[];
+    try {
+      splits = await this.batchInQuery<DoctorFeeSplitRow>(
+        'doctor_fee_splits',
+        'doctor_name, specialist_amount_hnl, clinic_amount_hnl, payout_status',
+        'payment_id',
+        paymentIds,
+        doctorName ? (q) => q.eq('doctor_name', doctorName) : undefined
+      );
+    } catch (error) {
+      if ((error as { code?: string })?.code === '42P01') {
+        console.warn('doctor_fee_splits table not found; returning doctor performance without fee splits');
+        return byDoctor;
+      }
+      throw error;
+    }
+
+    for (const split of splits) {
+      const key = String(split.doctor_name || '').trim();
+      if (!key) continue;
+      const totals = byDoctor.get(key) || { total: 0, paid: 0, pending: 0, clinic: 0 };
+      const specialistAmount = Number(split.specialist_amount_hnl) || 0;
+      totals.total += specialistAmount;
+      if (split.payout_status === 'pagado') {
+        totals.paid += specialistAmount;
+      } else {
+        totals.pending += specialistAmount;
+      }
+      totals.clinic += Number(split.clinic_amount_hnl) || 0;
+      byDoctor.set(key, totals);
+    }
+
+    const roundMoney = (value: number) => Number(value.toFixed(2));
+    for (const totals of byDoctor.values()) {
+      totals.total = roundMoney(totals.total);
+      totals.paid = roundMoney(totals.paid);
+      totals.pending = roundMoney(totals.pending);
+      totals.clinic = roundMoney(totals.clinic);
+    }
+    return byDoctor;
+  }
+
   static async getDoctorPerformance(startDate?: string, endDate?: string, doctorEmail?: string, doctorUserId?: string): Promise<DoctorPerformance[]> {
     try {
       const todayKey = new Date().toLocaleDateString('en-CA', { timeZone: CLINIC_TIME_ZONE });
@@ -968,22 +1043,48 @@ export class ReportsService {
 
       const { data: doctors, error: doctorsError } = await supabase
         .from('doctors')
-        .select('name, specialty')
+        .select('name, specialty, is_owner')
         .order('name');
 
       if (doctorsError) throw doctorsError;
 
-      return aggregateDoctorPerformance(
+      const doctorRows = (doctors || []) as Array<{
+        name: string;
+        specialty: string | null;
+        is_owner?: boolean | null;
+      }>;
+      const ownerDoctorNames = new Set(
+        doctorRows
+          .filter((doctor) => doctor.is_owner === true)
+          .map((doctor) => String(doctor.name || '').trim())
+      );
+      const feeSplitsByDoctor = await this.getFeeSplitsByDoctor(rawPayments, doctorScopeName);
+
+      const summaries = aggregateDoctorPerformance(
         treatments,
         payments,
         appointments,
-        (doctors || []) as DoctorPerformanceSeed[],
+        doctorRows as DoctorPerformanceSeed[],
         (amount, currency) => this.toHNL(amount, currency),
         {
           doctorScopeName,
           paymentTreatments,
         }
       );
+
+      return summaries.map((summary) => {
+        const key = String(summary.name || '').trim();
+        const splits = feeSplitsByDoctor.get(key);
+        return {
+          ...summary,
+          honorariosTotalHnl: splits?.total ?? 0,
+          honorariosPagadoHnl: splits?.paid ?? 0,
+          honorariosPendienteHnl: splits?.pending ?? 0,
+          retencionClinicaHnl: ownerDoctorNames.has(key)
+            ? summary.cobrado
+            : splits?.clinic ?? 0,
+        };
+      });
     } catch (error) {
       console.error('Error fetching doctor performance:', error);
       throw error;
@@ -1893,6 +1994,7 @@ export class ReportsService {
           facturado: 0,
           pacientesAtendidos: 0,
           tratamientosCompletados: 0,
+          tratamientosIndividuales: 0,
         })),
         insights: [],
       };
@@ -1976,11 +2078,13 @@ export class ReportsService {
     }
 
     const facturadoByDay = new Map<string, number>();
+    const individualTreatmentsByDay = new Map<string, number>();
     for (const item of (facturadoResult.data || []) as Array<{ precio_final?: number; cantidad?: number; creado_en?: string }>) {
       const date = toClinicDateKey(item.creado_en);
       if (!date) continue;
       const amount = this.toHNL(item.precio_final || 0) * (item.cantidad || 1);
       facturadoByDay.set(date, (facturadoByDay.get(date) || 0) + amount);
+      individualTreatmentsByDay.set(date, (individualTreatmentsByDay.get(date) || 0) + 1);
     }
 
     const treatmentRows = (treatmentsResult.data || []) as Array<{
@@ -2074,6 +2178,7 @@ export class ReportsService {
       facturado: Number((facturadoByDay.get(date) || 0).toFixed(2)),
       pacientesAtendidos: currentPatientsByDay.get(date)?.size || 0,
       tratamientosCompletados: currentTreatmentCounts.get(date) || 0,
+      tratamientosIndividuales: individualTreatmentsByDay.get(date) || 0,
     }));
 
     const totalFacturado = series.reduce((sum, point) => sum + point.facturado, 0);

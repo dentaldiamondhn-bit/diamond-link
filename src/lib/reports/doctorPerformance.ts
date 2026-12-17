@@ -46,6 +46,10 @@ export interface DoctorPerformanceSummary {
   ticketPromedio: number;
   topProcedimiento: string;
   participacionPct: number;
+  honorariosTotalHnl?: number;
+  honorariosPagadoHnl?: number;
+  honorariosPendienteHnl?: number;
+  retencionClinicaHnl?: number;
 }
 
 export interface DoctorPerformanceAggregationOptions {
