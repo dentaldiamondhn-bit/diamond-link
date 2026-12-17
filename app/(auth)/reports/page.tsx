@@ -18,6 +18,7 @@ import { ReportsService, type OverviewSummary, type OverviewSummaryInsight, type
 import { PaymentService } from '@/services/paymentService';
 import { FinancialExportButton } from '@/components/FinancialExportButton';
 import { CashFlowChart } from '@/components/ui/CashFlowChart';
+import { ChartTypeToggle } from '@/components/ui/ChartTypeToggle';
 import { MicroSparkline } from '@/components/ui/MicroSparkline';
 import type {
   DailyFinancialData,
@@ -41,7 +42,8 @@ import {
   Tooltip, 
   Legend, 
   ResponsiveContainer,
-  Cell
+  Cell,
+  ComposedChart
 } from 'recharts';
 import AccessDenied from '@/components/AccessDenied';
 import { 
@@ -76,6 +78,7 @@ const COLORS = {
   amber: '#f59e0b',
   red: '#ef4444',
   pink: '#ec4899',
+  rose: '#f43f5e',
   orange: '#f97316',
   indigo: '#6366f1'
 };
@@ -85,14 +88,6 @@ type ReportChartType = 'area' | 'bar' | 'stacked' | 'line' | 'mixed';
 function formatEsHnNumber(value: unknown): string {
   const numeric = Number(value) || 0;
   return new Intl.NumberFormat('es-HN', { maximumFractionDigits: 2 }).format(numeric);
-}
-
-function getKpiTrend(kpi?: { deltaPercent: number | null }): { value: number; positive: boolean } | undefined {
-  if (!kpi || kpi.deltaPercent === null) return undefined;
-  return {
-    value: Math.round(Math.abs(kpi.deltaPercent) * 10) / 10,
-    positive: kpi.deltaPercent >= 0,
-  };
 }
 
 function getDoctorShortName(name?: string): string {
@@ -121,6 +116,16 @@ function getDoctorInitials(name?: string): string {
   const parts = withoutTitle.split(/\s+/).filter(Boolean);
   if (!parts.length) return full.charAt(0).toUpperCase();
   return parts.slice(0, 2).map((p) => p.charAt(0).toUpperCase()).join('');
+}
+
+function getUniqueDoctorShortNames(doctors: DoctorPerformance[]): string[] {
+  const counts = new Map<string, number>();
+  return doctors.map((doctor) => {
+    const base = getDoctorShortName(doctor.name);
+    const occurrence = (counts.get(base) || 0) + 1;
+    counts.set(base, occurrence);
+    return occurrence > 1 ? `${base} ${occurrence}` : base;
+  });
 }
 
 function formatCompactHnl(value: unknown): string {
@@ -222,6 +227,50 @@ function MetricCard({
   );
 }
 
+// Exact clone of the dashboard StatTile (app/(auth)/dashboard/page.tsx): plain
+// icon (no badge), text-xl/xl:text-2xl value, change text, and right-aligned
+// sparkline. Used for the top KPI row so /reports matches /dashboard.
+function StatTile({
+  icon,
+  title,
+  value,
+  change,
+  sparklineData,
+  sparklineColor = '#14b8a6',
+}: {
+  icon: React.ReactNode;
+  title: string;
+  value: React.ReactNode;
+  change?: React.ReactNode;
+  sparklineData?: number[];
+  sparklineColor?: string;
+}) {
+  return (
+    <div className="group relative overflow-hidden rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-slate-900/50 backdrop-blur-sm p-4">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1 text-sm font-medium leading-snug text-slate-600 dark:text-slate-300">{title}</div>
+        <div className="flex shrink-0 items-center gap-1.5 text-slate-400">
+          <span className="[&_svg]:h-4 [&_svg]:w-4">{icon}</span>
+        </div>
+      </div>
+
+      <div className="mt-2 flex items-end justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <div className="whitespace-nowrap text-xl xl:text-2xl font-medium leading-tight text-slate-900 dark:text-slate-100 tabular-nums">
+            {value}
+          </div>
+          {change && <div className="mt-1 text-xs leading-snug text-slate-500 dark:text-slate-400 tabular-nums">{change}</div>}
+        </div>
+        <div className="shrink-0 pb-0.5">
+          {sparklineData && sparklineData.length > 1 ? (
+            <MicroSparkline data={sparklineData} color={sparklineColor} width={56} height={22} />
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function AnimatedChart({ children }: { children: React.ReactNode }) {
   return <div>{children}</div>;
 }
@@ -288,6 +337,10 @@ export default function ReportsPage() {
   const [appliedEndDate, setAppliedEndDate] = useState(initialRange.endDate);
   const [reloadTrigger, setReloadTrigger] = useState(0);
   const [cashFlowChartType, setCashFlowChartType] = useState<ReportChartType>('area');
+  const [patientChartType, setPatientChartType] = useState<ReportChartType>('area');
+  const [treatmentChartType, setTreatmentChartType] = useState<ReportChartType>('bar');
+  const [doctorVolumeChartType, setDoctorVolumeChartType] = useState<ReportChartType>('bar');
+  const [doctorFinanceChartType, setDoctorFinanceChartType] = useState<ReportChartType>('bar');
   const currentDatesRef = useRef<{ start: string; end: string }>({
     start: initialRange.startDate,
     end: initialRange.endDate,
@@ -650,14 +703,16 @@ export default function ReportsPage() {
     citasProgramadas: point.tratamientosCompletados,
   }));
 
-  const doctorChartData = doctorPerformance.map((doctor) => ({
+  const doctorShortNames = getUniqueDoctorShortNames(doctorPerformance);
+  const doctorChartData = doctorPerformance.map((doctor, index) => ({
     fullName: doctor.name || 'Sin Doctor Asignado',
-    shortName: getDoctorShortName(doctor.name),
+    shortName: doctorShortNames[index],
     tratamientos: Number(doctor.tratamientos) || 0,
     pacientes: Number(doctor.pacientes) || 0,
     citasCompletadas: Number(doctor.citasCompletadas) || 0,
     facturado: Number(doctor.facturado) || 0,
     cobrado: Number(doctor.cobrado) || 0,
+    honorarios: Number(doctor.honorariosTotalHnl) || 0,
   }));
 
   const chartGridStroke = resolvedTheme === 'dark' ? 'rgba(148,163,184,0.16)' : '#e2e8f0';
@@ -772,50 +827,49 @@ export default function ReportsPage() {
 
           <div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              <MetricCard
+              <StatTile
+                icon={<FiDollarSign />}
                 title="Ingresos Totales"
                 value={formatCurrency(overviewSummary?.kpis.ingresos.value ?? 0)}
-                subtitle="Basado en datos reales"
-                icon={FiDollarSign}
-                trend={getKpiTrend(overviewSummary?.kpis.ingresos)}
+                change="Basado en datos reales"
                 sparklineData={overviewSeries.map((point) => point.ingresos)}
                 sparklineColor="#14b8a6"
               />
-              <MetricCard
+              <StatTile
+                icon={<FiUsers />}
                 title="Pacientes Totales"
                 value={formatNumber(Math.floor(overviewSummary?.kpis.pacientes.value ?? 0), 0)}
-                subtitle="Con transacciones en el período"
-                icon={FiUsers}
-                trend={getKpiTrend(overviewSummary?.kpis.pacientes)}
+                change="Con transacciones en el período"
                 sparklineData={overviewSeries.map((point) => point.pacientesAtendidos)}
                 sparklineColor="#38bdf8"
               />
-              <MetricCard
+              <StatTile
+                icon={<FiActivity />}
                 title="Tratamientos"
                 value={formatNumber(Math.floor(overviewSummary?.kpis.tratamientos.value ?? 0), 0)}
-                subtitle={`Promedio: ${formatCurrency(overviewSummary?.kpis.tratamientos.promedio ?? 0)}`}
-                icon={FiActivity}
-                trend={getKpiTrend(overviewSummary?.kpis.tratamientos)}
+                change={`Promedio: ${formatCurrency(overviewSummary?.kpis.tratamientos.promedio ?? 0)}`}
                 sparklineData={overviewSeries.map((point) => point.tratamientosCompletados)}
                 sparklineColor="#f59e0b"
               />
               {isAdminRole ? (
-                <MetricCard
+                <StatTile
+                  icon={<FiDollarSign />}
                   title="Cuentas por Cobrar"
                   value={formatCurrency(overviewSummary?.kpis.outstandingBalances?.value ?? 0)}
-                  subtitle={
+                  change={
                     overviewSummary?.kpis.outstandingBalances
                       ? `${overviewSummary.kpis.outstandingBalances.patientsWithBalance} pacientes con saldo pendiente`
                       : 'Sin datos'
                   }
-                  icon={FiDollarSign}
+                  sparklineData={overviewSeries.map((point) => Math.max(0, point.facturado - point.ingresos))}
+                  sparklineColor="#f59e0b"
                 />
               ) : (
-                <MetricCard
+                <StatTile
+                  icon={<FiDollarSign />}
                   title="Flujo Neto"
                   value={formatCurrency(overviewSummary?.kpis.ingresos.value ?? 0)}
-                  subtitle="Sin fuente de egresos configurada"
-                  icon={FiDollarSign}
+                  change="Sin fuente de egresos configurada"
                 />
               )}
             </div>
@@ -928,78 +982,299 @@ export default function ReportsPage() {
                 <div key={activeTab}>
                     {activeTab === 'overview' && (
                       <div className="space-y-5">
-                        <h2 className="text-base font-medium text-slate-900 dark:text-slate-100">Resumen General</h2>
-
-                        <div className="rounded-2xl border border-slate-200/80 bg-white/80 p-5 backdrop-blur-sm dark:border-white/[0.08] dark:bg-slate-900/50">
-                          <div className="h-[380px]">
-                            {isAdminRole ? (
-                              <CashFlowChart
-                                mode="admin-production"
-                                data={clinicalCashFlowData}
-                                adminData={adminCashFlowData}
-                                chartType={cashFlowChartType}
-                                onChartTypeChange={setCashFlowChartType}
-                                hideTimeframeSelect
-                              />
-                            ) : (
-                              <CashFlowChart
-                                mode="clinical"
-                                data={clinicalCashFlowData}
-                                chartType={cashFlowChartType}
-                                onChartTypeChange={setCashFlowChartType}
-                                hideTimeframeSelect
-                              />
-                            )}
-                          </div>
-                        </div>
+                        {isAdminRole ? (
+                          <CashFlowChart
+                            standalone
+                            mode="admin-production"
+                            data={clinicalCashFlowData}
+                            adminData={adminCashFlowData}
+                            chartType={cashFlowChartType}
+                            onChartTypeChange={setCashFlowChartType}
+                            hideTimeframeSelect
+                          />
+                        ) : (
+                          <CashFlowChart
+                            standalone
+                            mode="clinical"
+                            data={clinicalCashFlowData}
+                            chartType={cashFlowChartType}
+                            onChartTypeChange={setCashFlowChartType}
+                            hideTimeframeSelect
+                          />
+                        )}
 
                         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                           <AnimatedChart>
                             <div className={cn(REPORT_CARD, 'p-5')}>
-                              <h3 className="mb-4 text-sm font-medium text-slate-900 dark:text-slate-100">
-                                Tendencia de Pacientes
-                              </h3>
+                              <div className="mb-4 flex items-center justify-between gap-3">
+                                <h3 className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                                  Tendencia de Pacientes
+                                </h3>
+                                <ChartTypeToggle
+                                  value={patientChartType}
+                                  onChange={setPatientChartType}
+                                />
+                              </div>
                               <ResponsiveContainer width="100%" height={280}>
-                                <LineChart data={overviewSeries}>
-                                  <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} />
-                                  <XAxis dataKey="label" stroke={chartAxisStroke} fontSize={12} />
-                                  <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} />
-                                  <Tooltip content={<CustomTooltip />} />
-                                  <Line 
-                                    type="monotone" 
-                                    name="Pacientes atendidos"
-                                    dataKey="pacientesAtendidos"
-                                    stroke={COLORS.blue}
-                                    strokeWidth={2}
-                                    dot={false}
-                                    activeDot={{ r: 4, strokeWidth: 0 }}
-                                  />
-                                </LineChart>
+                                {patientChartType === 'bar' ? (
+                                  <BarChart data={overviewSeries}>
+                                    <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} />
+                                    <XAxis dataKey="label" stroke={chartAxisStroke} fontSize={12} />
+                                    <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} />
+                                    <Tooltip content={<CustomTooltip />} />
+                                    <Bar
+                                      name="Pacientes atendidos"
+                                      dataKey="pacientesAtendidos"
+                                      fill={COLORS.blue}
+                                      radius={[6, 6, 0, 0]}
+                                      maxBarSize={28}
+                                    />
+                                  </BarChart>
+                                ) : patientChartType === 'line' ? (
+                                  <LineChart data={overviewSeries}>
+                                    <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} />
+                                    <XAxis dataKey="label" stroke={chartAxisStroke} fontSize={12} />
+                                    <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} />
+                                    <Tooltip content={<CustomTooltip />} />
+                                    <Line
+                                      type="monotone"
+                                      name="Pacientes atendidos"
+                                      dataKey="pacientesAtendidos"
+                                      stroke={COLORS.blue}
+                                      strokeWidth={2}
+                                      dot={false}
+                                      activeDot={{ r: 4, strokeWidth: 0 }}
+                                    />
+                                  </LineChart>
+                                ) : patientChartType === 'stacked' ? (
+                                  <BarChart data={overviewSeries}>
+                                    <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} />
+                                    <XAxis dataKey="label" stroke={chartAxisStroke} fontSize={12} />
+                                    <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} />
+                                    <Tooltip content={<CustomTooltip />} />
+                                    <Bar
+                                      name="Pacientes atendidos"
+                                      dataKey="pacientesAtendidos"
+                                      fill={COLORS.blue}
+                                      radius={[6, 6, 0, 0]}
+                                      maxBarSize={28}
+                                      stackId="patients"
+                                    />
+                                  </BarChart>
+                                ) : patientChartType === 'mixed' ? (
+                                  <ComposedChart data={overviewSeries}>
+                                    <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} />
+                                    <XAxis dataKey="label" stroke={chartAxisStroke} fontSize={12} />
+                                    <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} />
+                                    <Tooltip content={<CustomTooltip />} />
+                                    <Bar
+                                      name="Pacientes atendidos"
+                                      dataKey="pacientesAtendidos"
+                                      fill={COLORS.blue}
+                                      radius={[6, 6, 0, 0]}
+                                      maxBarSize={28}
+                                      fillOpacity={0.6}
+                                    />
+                                    <Line
+                                      type="monotone"
+                                      name="Tendencia"
+                                      dataKey="pacientesAtendidos"
+                                      stroke={COLORS.blue}
+                                      strokeWidth={2}
+                                      dot={{ r: 3, strokeWidth: 2 }}
+                                      activeDot={{ r: 5, strokeWidth: 2 }}
+                                    />
+                                  </ComposedChart>
+                                ) : (
+                                  <AreaChart data={overviewSeries}>
+                                    <defs>
+                                      <linearGradient id="patientsAreaGradient" x1="0" y1="0" x2="0" y2="1">
+                                        <stop offset="5%" stopColor={COLORS.blue} stopOpacity={0.4} />
+                                        <stop offset="95%" stopColor={COLORS.blue} stopOpacity={0} />
+                                      </linearGradient>
+                                    </defs>
+                                    <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} />
+                                    <XAxis dataKey="label" stroke={chartAxisStroke} fontSize={12} />
+                                    <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} />
+                                    <Tooltip content={<CustomTooltip />} />
+                                    <Area
+                                      type="monotone"
+                                      name="Pacientes atendidos"
+                                      dataKey="pacientesAtendidos"
+                                      stroke={COLORS.blue}
+                                      strokeWidth={2}
+                                      fill="url(#patientsAreaGradient)"
+                                    />
+                                  </AreaChart>
+                                )}
                               </ResponsiveContainer>
                             </div>
                           </AnimatedChart>
 
-                          <AnimatedChart>
-                            <div className={cn(REPORT_CARD, 'p-5')}>
-                              <h3 className="mb-4 text-sm font-medium text-slate-900 dark:text-slate-100">
-                                Tratamientos Realizados
-                              </h3>
-                              <ResponsiveContainer width="100%" height={280}>
-                                <BarChart data={overviewSeries}>
-                                  <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} />
-                                  <XAxis dataKey="label" stroke={chartAxisStroke} fontSize={12} />
-                                  <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} />
-                                  <Tooltip content={<CustomTooltip />} />
-                                  <Bar 
-                                    name="Tratamientos completados"
-                                    dataKey="tratamientosCompletados"
-                                    fill={COLORS.purple}
-                                    radius={[6, 6, 0, 0]}
+                            <AnimatedChart>
+                              <div className={cn(REPORT_CARD, 'p-5')}>
+                                <div className="mb-4 flex items-center justify-between gap-3">
+                                  <h3 className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                                    Tratamientos Realizados
+                                  </h3>
+                                  <ChartTypeToggle
+                                    value={treatmentChartType}
+                                    onChange={setTreatmentChartType}
                                   />
-                                </BarChart>
-                              </ResponsiveContainer>
-                            </div>
-                          </AnimatedChart>
+                                </div>
+                                <ResponsiveContainer width="100%" height={280}>
+                                  {treatmentChartType === 'bar' ? (
+                                    <BarChart data={overviewSeries}>
+                                      <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} />
+                                      <XAxis dataKey="label" stroke={chartAxisStroke} fontSize={12} />
+                                      <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} />
+                                      <Tooltip content={<CustomTooltip />} />
+                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
+                                      <Bar
+                                        name="Completados"
+                                        dataKey="tratamientosCompletados"
+                                        fill={COLORS.teal}
+                                        radius={[6, 6, 0, 0]}
+                                        maxBarSize={28}
+                                      />
+                                      <Bar
+                                        name="Individuales"
+                                        dataKey="tratamientosIndividuales"
+                                        fill={COLORS.purple}
+                                        radius={[6, 6, 0, 0]}
+                                        maxBarSize={28}
+                                      />
+                                    </BarChart>
+                                  ) : treatmentChartType === 'line' ? (
+                                    <LineChart data={overviewSeries}>
+                                      <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} />
+                                      <XAxis dataKey="label" stroke={chartAxisStroke} fontSize={12} />
+                                      <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} />
+                                      <Tooltip content={<CustomTooltip />} />
+                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
+                                      <Line
+                                        type="monotone"
+                                        name="Completados"
+                                        dataKey="tratamientosCompletados"
+                                        stroke={COLORS.teal}
+                                        strokeWidth={2}
+                                        dot={false}
+                                        activeDot={{ r: 4, strokeWidth: 0 }}
+                                      />
+                                      <Line
+                                        type="monotone"
+                                        name="Individuales"
+                                        dataKey="tratamientosIndividuales"
+                                        stroke={COLORS.purple}
+                                        strokeWidth={2}
+                                        dot={false}
+                                        activeDot={{ r: 4, strokeWidth: 0 }}
+                                      />
+                                    </LineChart>
+                                  ) : treatmentChartType === 'stacked' ? (
+                                    <BarChart data={overviewSeries}>
+                                      <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} />
+                                      <XAxis dataKey="label" stroke={chartAxisStroke} fontSize={12} />
+                                      <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} />
+                                      <Tooltip content={<CustomTooltip />} />
+                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
+                                      <Bar
+                                        name="Completados"
+                                        dataKey="tratamientosCompletados"
+                                        fill={COLORS.teal}
+                                        radius={[6, 6, 0, 0]}
+                                        maxBarSize={28}
+                                        stackId="treatments"
+                                      />
+                                      <Bar
+                                        name="Individuales"
+                                        dataKey="tratamientosIndividuales"
+                                        fill={COLORS.purple}
+                                        radius={[6, 6, 0, 0]}
+                                        maxBarSize={28}
+                                        stackId="treatments"
+                                      />
+                                    </BarChart>
+                                  ) : treatmentChartType === 'mixed' ? (
+                                    <ComposedChart data={overviewSeries}>
+                                      <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} />
+                                      <XAxis dataKey="label" stroke={chartAxisStroke} fontSize={12} />
+                                      <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} />
+                                      <Tooltip content={<CustomTooltip />} />
+                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
+                                      <Bar
+                                        name="Completados"
+                                        dataKey="tratamientosCompletados"
+                                        fill={COLORS.teal}
+                                        radius={[6, 6, 0, 0]}
+                                        maxBarSize={28}
+                                        fillOpacity={0.6}
+                                      />
+                                      <Bar
+                                        name="Individuales"
+                                        dataKey="tratamientosIndividuales"
+                                        fill={COLORS.purple}
+                                        radius={[6, 6, 0, 0]}
+                                        maxBarSize={28}
+                                        fillOpacity={0.6}
+                                      />
+                                      <Line
+                                        type="monotone"
+                                        name="Completados (tendencia)"
+                                        dataKey="tratamientosCompletados"
+                                        stroke={COLORS.teal}
+                                        strokeWidth={2}
+                                        dot={{ r: 3, strokeWidth: 2 }}
+                                        activeDot={{ r: 5, strokeWidth: 2 }}
+                                      />
+                                      <Line
+                                        type="monotone"
+                                        name="Individuales (tendencia)"
+                                        dataKey="tratamientosIndividuales"
+                                        stroke={COLORS.purple}
+                                        strokeWidth={2}
+                                        dot={{ r: 3, strokeWidth: 2 }}
+                                        activeDot={{ r: 5, strokeWidth: 2 }}
+                                      />
+                                    </ComposedChart>
+                                  ) : (
+                                    <AreaChart data={overviewSeries}>
+                                      <defs>
+                                        <linearGradient id="treatmentsCompletedGradient" x1="0" y1="0" x2="0" y2="1">
+                                          <stop offset="5%" stopColor={COLORS.teal} stopOpacity={0.4} />
+                                          <stop offset="95%" stopColor={COLORS.teal} stopOpacity={0} />
+                                        </linearGradient>
+                                        <linearGradient id="treatmentsIndividualGradient" x1="0" y1="0" x2="0" y2="1">
+                                          <stop offset="5%" stopColor={COLORS.purple} stopOpacity={0.4} />
+                                          <stop offset="95%" stopColor={COLORS.purple} stopOpacity={0} />
+                                        </linearGradient>
+                                      </defs>
+                                      <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} />
+                                      <XAxis dataKey="label" stroke={chartAxisStroke} fontSize={12} />
+                                      <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} />
+                                      <Tooltip content={<CustomTooltip />} />
+                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
+                                      <Area
+                                        type="monotone"
+                                        name="Completados"
+                                        dataKey="tratamientosCompletados"
+                                        stroke={COLORS.teal}
+                                        strokeWidth={2}
+                                        fill="url(#treatmentsCompletedGradient)"
+                                      />
+                                      <Area
+                                        type="monotone"
+                                        name="Individuales"
+                                        dataKey="tratamientosIndividuales"
+                                        stroke={COLORS.purple}
+                                        strokeWidth={2}
+                                        fill="url(#treatmentsIndividualGradient)"
+                                      />
+                                    </AreaChart>
+                                  )}
+                                </ResponsiveContainer>
+                              </div>
+                            </AnimatedChart>
                         </div>
 
                         <AnimatedChart>
@@ -1040,7 +1315,6 @@ export default function ReportsPage() {
 
                     {activeTab === 'doctors' && isAdminRole && (
                       <div className="space-y-5">
-                        <h2 className="text-base font-medium text-slate-900 dark:text-slate-100">Desempeño de Doctores</h2>
                         {doctorPerformance.length === 0 ? (
                           <div role="status" className={cn(REPORT_CARD, 'px-5 py-12 text-center')}>
                             <FiUserCheck className="mx-auto h-9 w-9 text-slate-300 dark:text-slate-600" />
@@ -1049,35 +1323,160 @@ export default function ReportsPage() {
                           </div>
                         ) : (
                           <>
-                            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                               <div className={cn(REPORT_CARD, 'p-5')}>
-                                <h3 className="mb-4 text-sm font-medium text-slate-900 dark:text-slate-100">Actividad Clínica por Doctor</h3>
+                                <div className="mb-4 flex items-center justify-between gap-3">
+                                  <h3 className="text-sm font-medium text-slate-900 dark:text-slate-100">Actividad Clínica por Doctor</h3>
+                                  <ChartTypeToggle
+                                    value={doctorVolumeChartType}
+                                    onChange={setDoctorVolumeChartType}
+                                  />
+                                </div>
                                 <ResponsiveContainer width="100%" height={300}>
-                                  <BarChart data={doctorChartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }} barGap={6} barCategoryGap="10%" maxBarSize={36}>
-                                    <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} vertical={false} />
-                                    <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} />
-                                    <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} width={36} />
-                                    <Tooltip content={<CustomTooltip />} cursor={{ fill: resolvedTheme === 'dark' ? 'rgba(148,163,184,0.08)' : 'rgba(148,163,184,0.12)' }} />
-                                    <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
-                                    <Bar dataKey="tratamientos" name="Tratamientos" fill={COLORS.blue} radius={[6, 6, 0, 0]} />
-                                    <Bar dataKey="pacientes" name="Pacientes" fill={COLORS.green} radius={[6, 6, 0, 0]} />
-                                    <Bar dataKey="citasCompletadas" name="Citas Completadas" fill={COLORS.cyan} radius={[6, 6, 0, 0]} />
-                                  </BarChart>
+                                  {doctorVolumeChartType === 'line' ? (
+                                    <LineChart data={doctorChartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                                      <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} vertical={false} />
+                                      <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} />
+                                      <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} width={36} />
+                                      <Tooltip content={<CustomTooltip />} />
+                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
+                                      <Line type="monotone" dataKey="tratamientos" name="Tratamientos" stroke={COLORS.blue} strokeWidth={2} dot={{ r: 3, strokeWidth: 2 }} activeDot={{ r: 5, strokeWidth: 2 }} />
+                                      <Line type="monotone" dataKey="pacientes" name="Pacientes" stroke={COLORS.green} strokeWidth={2} dot={{ r: 3, strokeWidth: 2 }} activeDot={{ r: 5, strokeWidth: 2 }} />
+                                      <Line type="monotone" dataKey="citasCompletadas" name="Citas Completadas" stroke={COLORS.cyan} strokeWidth={2} dot={{ r: 3, strokeWidth: 2 }} activeDot={{ r: 5, strokeWidth: 2 }} />
+                                    </LineChart>
+                                  ) : doctorVolumeChartType === 'stacked' ? (
+                                    <BarChart data={doctorChartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }} barGap={4} barCategoryGap="10%" maxBarSize={32}>
+                                      <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} vertical={false} />
+                                      <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} />
+                                      <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} width={36} />
+                                      <Tooltip content={<CustomTooltip />} cursor={{ fill: resolvedTheme === 'dark' ? 'rgba(148,163,184,0.08)' : 'rgba(148,163,184,0.12)' }} />
+                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
+                                      <Bar dataKey="tratamientos" name="Tratamientos" fill={COLORS.blue} radius={[6, 6, 0, 0]} stackId="volumen" />
+                                      <Bar dataKey="pacientes" name="Pacientes" fill={COLORS.green} radius={[6, 6, 0, 0]} stackId="volumen" />
+                                      <Bar dataKey="citasCompletadas" name="Citas Completadas" fill={COLORS.cyan} radius={[6, 6, 0, 0]} stackId="volumen" />
+                                    </BarChart>
+                                  ) : doctorVolumeChartType === 'mixed' ? (
+                                    <ComposedChart data={doctorChartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                                      <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} vertical={false} />
+                                      <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} />
+                                      <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} width={36} />
+                                      <Tooltip content={<CustomTooltip />} cursor={{ fill: resolvedTheme === 'dark' ? 'rgba(148,163,184,0.08)' : 'rgba(148,163,184,0.12)' }} />
+                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
+                                      <Bar dataKey="tratamientos" name="Tratamientos" fill={COLORS.blue} radius={[6, 6, 0, 0]} maxBarSize={32} fillOpacity={0.6} />
+                                      <Bar dataKey="pacientes" name="Pacientes" fill={COLORS.green} radius={[6, 6, 0, 0]} maxBarSize={32} fillOpacity={0.6} />
+                                      <Bar dataKey="citasCompletadas" name="Citas Completadas" fill={COLORS.cyan} radius={[6, 6, 0, 0]} maxBarSize={32} fillOpacity={0.6} />
+                                      <Line type="monotone" dataKey="tratamientos" name="Tratamientos (tendencia)" stroke={COLORS.blue} strokeWidth={2} dot={{ r: 3, strokeWidth: 2 }} activeDot={{ r: 5, strokeWidth: 2 }} />
+                                      <Line type="monotone" dataKey="pacientes" name="Pacientes (tendencia)" stroke={COLORS.green} strokeWidth={2} dot={{ r: 3, strokeWidth: 2 }} activeDot={{ r: 5, strokeWidth: 2 }} />
+                                      <Line type="monotone" dataKey="citasCompletadas" name="Citas Completadas (tendencia)" stroke={COLORS.cyan} strokeWidth={2} dot={{ r: 3, strokeWidth: 2 }} activeDot={{ r: 5, strokeWidth: 2 }} />
+                                    </ComposedChart>
+                                  ) : doctorVolumeChartType === 'area' ? (
+                                    <AreaChart data={doctorChartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                                      <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} vertical={false} />
+                                      <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} />
+                                      <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} width={36} />
+                                      <Tooltip content={<CustomTooltip />} />
+                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
+                                      <Area type="monotone" dataKey="tratamientos" name="Tratamientos" stroke={COLORS.blue} strokeWidth={2} fill={COLORS.blue} fillOpacity={0.2} />
+                                      <Area type="monotone" dataKey="pacientes" name="Pacientes" stroke={COLORS.green} strokeWidth={2} fill={COLORS.green} fillOpacity={0.2} />
+                                      <Area type="monotone" dataKey="citasCompletadas" name="Citas Completadas" stroke={COLORS.cyan} strokeWidth={2} fill={COLORS.cyan} fillOpacity={0.2} />
+                                    </AreaChart>
+                                  ) : (
+                                    <BarChart data={doctorChartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }} barGap={4} barCategoryGap="10%" maxBarSize={32}>
+                                      <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} vertical={false} />
+                                      <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} />
+                                      <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} width={36} />
+                                      <Tooltip content={<CustomTooltip />} cursor={{ fill: resolvedTheme === 'dark' ? 'rgba(148,163,184,0.08)' : 'rgba(148,163,184,0.12)' }} />
+                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
+                                      <Bar dataKey="tratamientos" name="Tratamientos" fill={COLORS.blue} radius={[6, 6, 0, 0]} />
+                                      <Bar dataKey="pacientes" name="Pacientes" fill={COLORS.green} radius={[6, 6, 0, 0]} />
+                                      <Bar dataKey="citasCompletadas" name="Citas Completadas" fill={COLORS.cyan} radius={[6, 6, 0, 0]} />
+                                    </BarChart>
+                                  )}
                                 </ResponsiveContainer>
                               </div>
 
                               <div className={cn(REPORT_CARD, 'p-5')}>
-                                <h3 className="mb-4 text-sm font-medium text-slate-900 dark:text-slate-100">Facturado vs Cobrado por Doctor</h3>
+                                <div className="mb-4 flex items-center justify-between gap-3">
+                                  <h3 className="text-sm font-medium text-slate-900 dark:text-slate-100">Finanzas y Honorarios por Doctor</h3>
+                                  <ChartTypeToggle
+                                    value={doctorFinanceChartType}
+                                    onChange={setDoctorFinanceChartType}
+                                  />
+                                </div>
                                 <ResponsiveContainer width="100%" height={300}>
-                                  <BarChart data={doctorChartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }} barGap={6} barCategoryGap="10%" maxBarSize={36}>
-                                    <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} vertical={false} />
-                                    <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} />
-                                    <YAxis stroke={chartAxisStroke} fontSize={12} tickFormatter={formatCompactHnl} />
-                                    <Tooltip content={<CustomTooltip />} formatter={(value) => formatCurrency(Number(value))} cursor={{ fill: resolvedTheme === 'dark' ? 'rgba(148,163,184,0.08)' : 'rgba(148,163,184,0.12)' }} />
-                                    <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
-                                    <Bar dataKey="facturado" name="Facturado (HNL)" fill={COLORS.amber} radius={[6, 6, 0, 0]} />
-                                    <Bar dataKey="cobrado" name="Cobrado (HNL)" fill={COLORS.teal} radius={[6, 6, 0, 0]} />
-                                  </BarChart>
+                                  {doctorFinanceChartType === 'line' ? (
+                                    <LineChart data={doctorChartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                                      <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} vertical={false} />
+                                      <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} />
+                                      <YAxis stroke={chartAxisStroke} fontSize={12} tickFormatter={formatCompactHnl} />
+                                      <Tooltip content={<CustomTooltip />} formatter={(value) => formatCurrency(Number(value))} />
+                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
+                                      <Line type="monotone" dataKey="facturado" name="Facturado (HNL)" stroke={COLORS.amber} strokeWidth={2} dot={{ r: 3, strokeWidth: 2 }} activeDot={{ r: 5, strokeWidth: 2 }} />
+                                      <Line type="monotone" dataKey="cobrado" name="Cobrado (HNL)" stroke={COLORS.teal} strokeWidth={2} dot={{ r: 3, strokeWidth: 2 }} activeDot={{ r: 5, strokeWidth: 2 }} />
+                                      <Line type="monotone" dataKey="honorarios" name="Honorarios (HNL)" stroke={COLORS.rose} strokeWidth={2} dot={{ r: 3, strokeWidth: 2 }} activeDot={{ r: 5, strokeWidth: 2 }} />
+                                    </LineChart>
+                                  ) : doctorFinanceChartType === 'area' ? (
+                                    <AreaChart data={doctorChartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                                      <defs>
+                                        <linearGradient id="doctorFacturadoGradient" x1="0" y1="0" x2="0" y2="1">
+                                          <stop offset="5%" stopColor={COLORS.amber} stopOpacity={0.35} />
+                                          <stop offset="95%" stopColor={COLORS.amber} stopOpacity={0} />
+                                        </linearGradient>
+                                        <linearGradient id="doctorCobradoGradient" x1="0" y1="0" x2="0" y2="1">
+                                          <stop offset="5%" stopColor={COLORS.teal} stopOpacity={0.35} />
+                                          <stop offset="95%" stopColor={COLORS.teal} stopOpacity={0} />
+                                        </linearGradient>
+                                        <linearGradient id="doctorHonorariosGradient" x1="0" y1="0" x2="0" y2="1">
+                                          <stop offset="5%" stopColor={COLORS.rose} stopOpacity={0.35} />
+                                          <stop offset="95%" stopColor={COLORS.rose} stopOpacity={0} />
+                                        </linearGradient>
+                                      </defs>
+                                      <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} vertical={false} />
+                                      <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} />
+                                      <YAxis stroke={chartAxisStroke} fontSize={12} tickFormatter={formatCompactHnl} />
+                                      <Tooltip content={<CustomTooltip />} formatter={(value) => formatCurrency(Number(value))} />
+                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
+                                      <Area type="monotone" dataKey="facturado" name="Facturado (HNL)" stroke={COLORS.amber} strokeWidth={2} fill="url(#doctorFacturadoGradient)" />
+                                      <Area type="monotone" dataKey="cobrado" name="Cobrado (HNL)" stroke={COLORS.teal} strokeWidth={2} fill="url(#doctorCobradoGradient)" />
+                                      <Area type="monotone" dataKey="honorarios" name="Honorarios (HNL)" stroke={COLORS.rose} strokeWidth={2} fill="url(#doctorHonorariosGradient)" />
+                                    </AreaChart>
+                                  ) : doctorFinanceChartType === 'stacked' ? (
+                                    <BarChart data={doctorChartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }} barGap={4} barCategoryGap="10%" maxBarSize={32}>
+                                      <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} vertical={false} />
+                                      <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} />
+                                      <YAxis stroke={chartAxisStroke} fontSize={12} tickFormatter={formatCompactHnl} />
+                                      <Tooltip content={<CustomTooltip />} formatter={(value) => formatCurrency(Number(value))} cursor={{ fill: resolvedTheme === 'dark' ? 'rgba(148,163,184,0.08)' : 'rgba(148,163,184,0.12)' }} />
+                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
+                                      <Bar dataKey="facturado" name="Facturado (HNL)" fill={COLORS.amber} radius={[6, 6, 0, 0]} maxBarSize={32} stackId="finance" />
+                                      <Bar dataKey="cobrado" name="Cobrado (HNL)" fill={COLORS.teal} radius={[6, 6, 0, 0]} maxBarSize={32} stackId="finance" />
+                                      <Bar dataKey="honorarios" name="Honorarios (HNL)" fill={COLORS.rose} radius={[6, 6, 0, 0]} maxBarSize={32} stackId="finance" />
+                                    </BarChart>
+                                  ) : doctorFinanceChartType === 'mixed' ? (
+                                    <ComposedChart data={doctorChartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                                      <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} vertical={false} />
+                                      <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} />
+                                      <YAxis stroke={chartAxisStroke} fontSize={12} tickFormatter={formatCompactHnl} />
+                                      <Tooltip content={<CustomTooltip />} formatter={(value) => formatCurrency(Number(value))} cursor={{ fill: resolvedTheme === 'dark' ? 'rgba(148,163,184,0.08)' : 'rgba(148,163,184,0.12)' }} />
+                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
+                                      <Bar dataKey="facturado" name="Facturado (HNL)" fill={COLORS.amber} radius={[6, 6, 0, 0]} maxBarSize={32} fillOpacity={0.6} />
+                                      <Bar dataKey="cobrado" name="Cobrado (HNL)" fill={COLORS.teal} radius={[6, 6, 0, 0]} maxBarSize={32} fillOpacity={0.6} />
+                                      <Bar dataKey="honorarios" name="Honorarios (HNL)" fill={COLORS.rose} radius={[6, 6, 0, 0]} maxBarSize={32} fillOpacity={0.6} />
+                                      <Line type="monotone" dataKey="facturado" name="Facturado (tendencia)" stroke={COLORS.amber} strokeWidth={2} dot={{ r: 3, strokeWidth: 2 }} activeDot={{ r: 5, strokeWidth: 2 }} />
+                                      <Line type="monotone" dataKey="cobrado" name="Cobrado (tendencia)" stroke={COLORS.teal} strokeWidth={2} dot={{ r: 3, strokeWidth: 2 }} activeDot={{ r: 5, strokeWidth: 2 }} />
+                                      <Line type="monotone" dataKey="honorarios" name="Honorarios (tendencia)" stroke={COLORS.rose} strokeWidth={2} dot={{ r: 3, strokeWidth: 2 }} activeDot={{ r: 5, strokeWidth: 2 }} />
+                                    </ComposedChart>
+                                  ) : (
+                                    <BarChart data={doctorChartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }} barGap={4} barCategoryGap="10%" maxBarSize={32}>
+                                      <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} vertical={false} />
+                                      <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} />
+                                      <YAxis stroke={chartAxisStroke} fontSize={12} tickFormatter={formatCompactHnl} />
+                                      <Tooltip content={<CustomTooltip />} formatter={(value) => formatCurrency(Number(value))} cursor={{ fill: resolvedTheme === 'dark' ? 'rgba(148,163,184,0.08)' : 'rgba(148,163,184,0.12)' }} />
+                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
+                                      <Bar dataKey="facturado" name="Facturado (HNL)" fill={COLORS.amber} radius={[6, 6, 0, 0]} maxBarSize={32} />
+                                      <Bar dataKey="cobrado" name="Cobrado (HNL)" fill={COLORS.teal} radius={[6, 6, 0, 0]} maxBarSize={32} />
+                                      <Bar dataKey="honorarios" name="Honorarios (HNL)" fill={COLORS.rose} radius={[6, 6, 0, 0]} maxBarSize={32} />
+                                    </BarChart>
+                                  )}
                                 </ResponsiveContainer>
                               </div>
                             </div>
@@ -1087,7 +1486,7 @@ export default function ReportsPage() {
                                 <table className="min-w-full" aria-label="Desempeño por doctor">
                                   <thead className="bg-slate-50 dark:bg-white/[0.03]">
                                     <tr>
-                                      {['Doctor', 'Citas (Comp./Asig.)', 'Pacientes', 'Tratamientos', 'Ticket Prom.', 'Facturado', 'Cobrado', 'Pendiente', 'Participación'].map((header) => (
+                                      {['Doctor', 'Citas (Comp./Asig.)', 'Pacientes', 'Tratamientos', 'Facturado', 'Cobrado', 'Honorarios', 'Clínica', 'Pendiente', 'Participación'].map((header) => (
                                         <th key={header} className="px-4 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400">
                                           {header}
                                         </th>
@@ -1123,9 +1522,21 @@ export default function ReportsPage() {
                                         </td>
                                         <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">{doctor.pacientes}</td>
                                         <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">{doctor.tratamientos}</td>
-                                        <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">{formatCurrency(doctor.ticketPromedio)}</td>
                                         <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold text-slate-900 dark:text-slate-100 tabular-nums">{formatCurrency(doctor.facturado)}</td>
                                         <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold text-teal-600 dark:text-teal-400 tabular-nums">{formatCurrency(doctor.cobrado)}</td>
+                                        <td className="px-4 py-3 whitespace-nowrap text-sm tabular-nums">
+                                          {(Number(doctor.honorariosTotalHnl) || 0) > 0 ? (
+                                            <div>
+                                              <span className="font-semibold text-rose-600 dark:text-rose-400">{formatCurrency(doctor.honorariosTotalHnl ?? 0)}</span>
+                                              <div className="mt-0.5 text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+                                                Pagado {formatCurrency(doctor.honorariosPagadoHnl ?? 0)} · Pendiente {formatCurrency(doctor.honorariosPendienteHnl ?? 0)}
+                                              </div>
+                                            </div>
+                                          ) : (
+                                            <span className="text-xs text-slate-400">—</span>
+                                          )}
+                                        </td>
+                                        <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">{formatNumber(doctor.retencionClinicaHnl ?? 0)}</td>
                                         <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold text-amber-600 dark:text-amber-400 tabular-nums">{formatCurrency(doctor.pendiente)}</td>
                                         <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-600 dark:text-slate-400">
                                           <div className="flex items-center gap-2">

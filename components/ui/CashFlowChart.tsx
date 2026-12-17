@@ -13,6 +13,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { ChartTypeToggle } from '@/components/ui/ChartTypeToggle';
 
 export type DashboardChartPoint = {
   date: string;
@@ -31,7 +32,7 @@ export type AdminProductionChartPoint = {
   citasProgramadas: number;
 };
 
-type ChartType = 'area' | 'bar' | 'stacked' | 'line' | 'mixed';
+export type ChartType = 'area' | 'bar' | 'stacked' | 'line' | 'mixed';
 type RangeKey = 'current_month' | '30d' | '6m' | '1y';
 type SeriesKey = 'ingresos' | 'citasProgramadas' | 'tratamientosCompletados' | 'pacientesAtendidos';
 type AdminSeriesKey = 'cobrado' | 'facturado' | 'citasProgramadas';
@@ -50,6 +51,8 @@ interface CashFlowChartProps {
   onDoctorBreakdownToggle?: (enabled: boolean) => void;
   showDoctorBreakdown?: boolean;
   doctorBreakdownData?: Record<string, AdminProductionChartPoint[]>;
+  /** Renders the component itself as a single flat card (no parent card wrapper needed). */
+  standalone?: boolean;
 }
 
 const COLORS = {
@@ -103,14 +106,6 @@ const RANGE_LABELS: Record<RangeKey, string> = {
   '1y': '1A',
 };
 
-const CHART_TYPE_LABELS: Record<ChartType, string> = {
-  area: 'Área',
-  bar: 'Barras',
-  stacked: 'Apiladas',
-  line: 'Líneas',
-  mixed: 'Mixto',
-};
-
 const formatHnl = (value: number) =>
   new Intl.NumberFormat('es-HN', { style: 'currency', currency: 'HNL', maximumFractionDigits: 0 }).format(value || 0);
 
@@ -129,6 +124,7 @@ export function CashFlowChart({
   onDoctorBreakdownToggle,
   showDoctorBreakdown = false,
   doctorBreakdownData = {},
+  standalone = false,
 }: CashFlowChartProps) {
   const isAdminMode = mode === 'admin-production';
   const currentData = isAdminMode ? adminData : data;
@@ -185,31 +181,24 @@ export function CashFlowChart({
     ? 'Cobrado vs Facturado, citas programadas. Toggle "Por Doctor" para desglose.'
     : 'Ingresos, citas y actividad clínica diaria.';
 
+  const rootClasses = standalone
+    ? 'rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white/80 dark:bg-slate-900/50 backdrop-blur-sm p-5'
+    : 'w-full h-full';
+  const headerClasses = standalone
+    ? 'flex flex-col gap-3 mb-4'
+    : 'flex flex-col gap-3 mb-4 p-4 bg-slate-50 dark:bg-slate-900/30 rounded-xl border border-slate-200 dark:border-white/10';
+  const chartAreaClasses = standalone ? 'h-[300px]' : 'h-[calc(100%-132px)] min-h-[260px]';
+
   return (
-    <div className="w-full h-full">
-      <div className="flex flex-col gap-3 mb-4 p-4 bg-slate-50 dark:bg-slate-900/30 rounded-xl border border-slate-200 dark:border-white/10">
+    <div className={rootClasses}>
+      <div className={headerClasses}>
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">{title}</h3>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{subtitle}</p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-full border border-slate-200/80 bg-white/70 p-0.5 backdrop-blur-md dark:border-white/10 dark:bg-white/[0.04]">
-              {(['area', 'bar', 'stacked', 'line', 'mixed'] as ChartType[]).map((type) => (
-                <button
-                  key={type}
-                  type="button"
-                  onClick={() => onChartTypeChange?.(type)}
-                  className={`px-2.5 py-1 text-[11px] font-medium rounded-full transition-colors ${
-                    chartType === type
-                      ? 'bg-teal-500/15 text-teal-700 dark:text-teal-300'
-                      : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
-                  }`}
-                >
-                  {CHART_TYPE_LABELS[type]}
-                </button>
-              ))}
-            </div>
+            <div className="flex flex-wrap items-center gap-2">
+            <ChartTypeToggle value={chartType} onChange={onChartTypeChange ?? (() => {})} />
             {!hideTimeframeSelect && (
               <select
                 value={selectedTimeframe}
@@ -263,7 +252,7 @@ export function CashFlowChart({
         </div>
       </div>
 
-      <div className="h-[calc(100%-132px)] min-h-[260px]">
+      <div className={chartAreaClasses}>
         {loading ? (
           <div className="h-full w-full animate-pulse rounded-xl bg-slate-100 dark:bg-slate-800/40" />
         ) : currentData.length === 0 ? (
