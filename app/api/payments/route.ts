@@ -1,11 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { PaymentService } from '@/services/paymentService';
 
-
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const tratamientoCompletadoId = searchParams.get('tratamiento_completado_id');
+    const action = searchParams.get('action');
+
+    if (action === 'treating_doctors') {
+      if (!tratamientoCompletadoId) {
+        return NextResponse.json(
+          { error: 'tratamiento_completado_id is required' },
+          { status: 400 }
+        );
+      }
+      const doctors = await PaymentService.getTreatingDoctorsForTreatment(tratamientoCompletadoId);
+      return NextResponse.json(doctors);
+    }
 
     if (!tratamientoCompletadoId) {
       return NextResponse.json(
@@ -48,12 +59,56 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const result = await PaymentService.addPayment(body);
+    // Validate fee splits if provided; keep them out of the payments row
+    const { fee_splits: feeSplits, ...paymentData } = body;
+    if (feeSplits && feeSplits.length > 0) {
+      // Validate each split
+      for (const split of feeSplits) {
+        if (!split.doctor_id || !split.doctor_name) {
+          return NextResponse.json(
+            { error: 'Each fee split must have doctor_id and doctor_name' },
+            { status: 400 }
+          );
+        }
+        if (split.specialist_amount_hnl < 0 || split.clinic_amount_hnl < 0) {
+          return NextResponse.json(
+            { error: 'Split amounts cannot be negative' },
+            { status: 400 }
+          );
+        }
+        if (split.percentage < 0 || split.percentage > 100) {
+          return NextResponse.json(
+            { error: 'Percentage must be between 0 and 100' },
+            { status: 400 }
+          );
+        }
+        if (!['percentage', 'fixed_amount'].includes(split.split_mode)) {
+          return NextResponse.json(
+            { error: 'Split mode must be "percentage" or "fixed_amount"' },
+            { status: 400 }
+          );
+        }
+        if (!['pendiente', 'pagado'].includes(split.payout_status)) {
+          return NextResponse.json(
+            { error: 'Payout status must be "pendiente" or "pagado"' },
+            { status: 400 }
+          );
+        }
+        if (!['efectivo', 'transferencia', 'cheque', 'pendiente'].includes(split.payout_method)) {
+          return NextResponse.json(
+            { error: 'Payout method must be "efectivo", "transferencia", "cheque", or "pendiente"' },
+            { status: 400 }
+          );
+        }
+      }
+    }
+
+    const result = await PaymentService.addPayment(paymentData, feeSplits);
     return NextResponse.json(result);
   } catch (error) {
     console.error('Error in POST /api/payments:', error);
     return NextResponse.json(
-      { error: 'Failed to add payment' },
+      { error: error instanceof Error ? error.message : 'Failed to add payment' },
       { status: 500 }
     );
   }

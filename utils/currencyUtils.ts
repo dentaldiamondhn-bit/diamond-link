@@ -117,6 +117,19 @@ export function formatNumber(amount: number | string, decimals: number = 2): str
 }
 
 /**
+ * Parse a user-entered amount string (commas allowed) into a number.
+ * Returns null when the input is blank or not a valid number.
+ */
+export function parseAmountInput(value: string): number | null {
+  const cleaned = value.replace(/,/g, '').trim();
+  if (cleaned === '' || cleaned === '-' || cleaned === '.' || cleaned === '-.') {
+    return null;
+  }
+  const num = Number(cleaned);
+  return Number.isFinite(num) ? num : null;
+}
+
+/**
  * Parse a formatted currency string back to number
  * @param formatted - The formatted currency string (e.g., "L. 1,234.56" or "$1,234.56")
  * @returns Parsed number

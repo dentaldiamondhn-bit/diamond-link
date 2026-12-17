@@ -2,6 +2,7 @@ import { supabase } from '../lib/supabase';
 import { Currency } from '../utils/currencyUtils';
 import { currencyConversionService, ConversionResult } from './currencyConversionService';
 import { PatientCreditService, PatientCreditSummary, PatientCredit } from './patientCreditService';
+import { ReportsService } from './reportsService';
 import {
   PaymentProcessingMode,
   processPaymentWithAdvance
@@ -47,6 +48,41 @@ export interface AddPaymentResult {
   advance: AdvancePaymentInfo | null;
   cashEntryCreated: boolean;
   mode: PaymentProcessingMode;
+}
+
+// Doctor Fee Split types
+export type SplitMode = 'percentage' | 'fixed_amount';
+export type PayoutStatus = 'pendiente' | 'pagado';
+export type PayoutMethod = 'efectivo' | 'transferencia' | 'cheque' | 'pendiente';
+
+export interface DoctorFeeSplitInput {
+  doctor_id: string;
+  doctor_name: string;
+  split_mode: SplitMode;
+  percentage: number;
+  specialist_amount_hnl: number;
+  clinic_amount_hnl: number;
+  payout_status: PayoutStatus;
+  payout_method: PayoutMethod;
+  notes?: string;
+}
+
+export interface DoctorFeeSplit {
+  id: string;
+  payment_id: string;
+  tratamiento_completado_id: string | null;
+  doctor_id: string;
+  doctor_name: string;
+  split_mode: SplitMode;
+  percentage: number;
+  specialist_amount_hnl: number;
+  clinic_amount_hnl: number;
+  payout_status: PayoutStatus;
+  payout_method: PayoutMethod;
+  paid_at: string | null;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 export class PaymentService {
@@ -115,7 +151,18 @@ export class PaymentService {
   // trigger `handle_overpayment_credit` and surfaced in the result for the UI.
   static async addPayment(
     payment: Omit<Payment, 'id' | 'creado_en' | 'actualizado_en' | 'monto_original' | 'moneda_original' | 'monto_convertido' | 'moneda_conversion' | 'tasa_conversion'>,
-    treatmentCurrency?: Currency
+    treatmentCurrency?: Currency,
+    feeSplits?: Array<{
+      doctor_id: string;
+      doctor_name: string;
+      split_mode: 'percentage' | 'fixed_amount';
+      percentage: number;
+      specialist_amount_hnl: number;
+      clinic_amount_hnl: number;
+      payout_status: 'pendiente' | 'pagado';
+      payout_method: 'efectivo' | 'transferencia' | 'cheque' | 'pendiente';
+      notes?: string;
+    }>
   ): Promise<AddPaymentResult> {
     try {
       const processed = await processPaymentWithAdvance<Payment, PatientCredit>(
@@ -153,9 +200,11 @@ export class PaymentService {
             return data || [];
           },
           insertPayment: async (row: Record<string, any>) => {
+            const paymentRow = { ...row };
+            delete paymentRow.fee_splits;
             const { data, error } = await supabase
               .from('payments')
-              .insert([row])
+              .insert([paymentRow])
               .select()
               .single();
 
@@ -183,6 +232,35 @@ export class PaymentService {
         payment as any,
         treatmentCurrency
       );
+
+      // After payment is created, insert fee splits if provided
+      if (processed.payment && feeSplits && feeSplits.length > 0) {
+        // Calculate payment amount in HNL using same logic as ReportsService,
+        // reading conversion fields off the persisted payment row.
+        const paymentHnl = this.paymentToHNL(
+          processed.payment.monto_pago,
+          processed.payment.moneda,
+          processed.payment.monto_convertido,
+          processed.payment.moneda_conversion,
+          processed.payment.tasa_conversion
+        );
+
+        // Prepare fee splits for insertion
+        const splitsToInsert = feeSplits.map(split => ({
+          doctor_id: split.doctor_id,
+          doctor_name: split.doctor_name,
+          split_mode: split.split_mode,
+          percentage: split.percentage,
+          specialist_amount_hnl: split.specialist_amount_hnl,
+          clinic_amount_hnl: split.clinic_amount_hnl,
+          payout_status: split.payout_status,
+          payout_method: split.payout_method,
+          notes: split.notes,
+          tratamiento_completado_id: payment.tratamiento_completado_id
+        }));
+
+        await this.insertFeeSplits(processed.payment.id, paymentHnl, splitsToInsert);
+      }
 
       return {
         payment: processed.payment,
@@ -358,6 +436,9 @@ export class PaymentService {
         throw deleteCreditsError;
       }
 
+      // Delete fee splits for this payment
+      await this.deleteFeeSplitsForPayment(id);
+
 
       // Now delete it
       const { error } = await supabase
@@ -509,5 +590,328 @@ export class PaymentService {
       'pagado': 'Pagado'
     };
     return statusMap[status] || status;
+  }
+
+  // ===== Doctor Fee Splits (Honorarios / Egresos) =====
+
+  /**
+   * Convert payment amount to HNL using the same logic as ReportsService
+   */
+  static paymentToHNL(
+    montoPago: number,
+    moneda?: string,
+    montoConvertido?: number,
+    monedaConversion?: string,
+    tasaConversion?: number
+  ): number {
+    return ReportsService['paymentToHNL'](montoPago, moneda, montoConvertido, monedaConversion, tasaConversion);
+  }
+
+  /**
+   * Get treating doctors for a completed treatment with their fee configuration
+   * Returns doctors from vista_tratamientos_realizados_detalles joined with doctors table
+   */
+  static async getTreatingDoctorsForTreatment(
+    tratamientoCompletadoId: string
+  ): Promise<Array<{
+    doctor_id: string;
+    doctor_name: string;
+    specialty: string | null;
+    is_owner: boolean;
+    default_fee_percentage: number;
+  }>> {
+    try {
+      const { data: detailRows, error: detailError } = await supabase
+        .from('vista_tratamientos_realizados_detalles')
+        .select('doctor_id')
+        .eq('tratamiento_completado_id', tratamientoCompletadoId);
+
+      if (detailError) {
+        console.error('Error fetching treating doctors:', detailError);
+        throw detailError;
+      }
+
+      const doctorIds = Array.from(
+        new Set(
+          (detailRows || [])
+            .map((row) => (row as { doctor_id?: string | null }).doctor_id)
+            .filter((id): id is string => Boolean(id)),
+        ),
+      );
+
+      if (doctorIds.length === 0) return [];
+
+      const { data: doctors, error: doctorsError } = await supabase
+        .from('doctors')
+        .select('id, name, specialty, is_owner, default_fee_percentage')
+        .in('id', doctorIds);
+
+      if (doctorsError) {
+        console.error('Error fetching treating doctors:', doctorsError);
+        throw doctorsError;
+      }
+
+      return (doctors || []).map((row) => {
+        const doctor = row as {
+          id: string;
+          name: string;
+          specialty: string | null;
+          is_owner: boolean | null;
+          default_fee_percentage: number | string | null;
+        };
+        return {
+          doctor_id: doctor.id,
+          doctor_name: doctor.name,
+          specialty: doctor.specialty,
+          is_owner: doctor.is_owner || false,
+          default_fee_percentage: Number(doctor.default_fee_percentage) || 0,
+        };
+      });
+    } catch (error) {
+      console.error('Error fetching treating doctors:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get the optional default specialist fee split configured on the catalog
+   * treatment(s) linked to a completed treatment. Returns null when no
+   * treatment-level default is configured or the columns are unavailable.
+   */
+  static async getTreatmentDefaultFeeSplit(
+    tratamientoCompletadoId: string
+  ): Promise<{ mode: 'percentage' | 'fixed_amount'; value: number } | null> {
+    try {
+      const { data: detailRows, error: detailError } = await supabase
+        .from('vista_tratamientos_realizados_detalles')
+        .select('tratamiento_id')
+        .eq('tratamiento_completado_id', tratamientoCompletadoId);
+
+      if (detailError) {
+        console.error('Error fetching treatment items for default fee split:', detailError);
+        return null;
+      }
+
+      const tratamientoIds = Array.from(
+        new Set(
+          (detailRows || [])
+            .map((row) => Number((row as { tratamiento_id?: number | string | null }).tratamiento_id))
+            .filter((id) => Number.isFinite(id)),
+        ),
+      );
+
+      if (tratamientoIds.length === 0) return null;
+
+      const { data: catalogRows, error: catalogError } = await supabase
+        .from('tratamientos')
+        .select('id, default_specialist_split_mode, default_specialist_split_value')
+        .in('id', tratamientoIds);
+
+      if (catalogError) {
+        console.error('Error fetching treatment default fee split:', catalogError);
+        return null;
+      }
+
+      const configured = (catalogRows || []).find((row) => {
+        const mode = (row as { default_specialist_split_mode?: string | null }).default_specialist_split_mode;
+        const value = Number((row as { default_specialist_split_value?: number | string | null }).default_specialist_split_value);
+        return (mode === 'percentage' || mode === 'fixed_amount') && Number.isFinite(value) && value > 0;
+      }) as
+        | { default_specialist_split_mode: 'percentage' | 'fixed_amount'; default_specialist_split_value: number | string }
+        | undefined;
+
+      if (!configured) return null;
+
+      return {
+        mode: configured.default_specialist_split_mode,
+        value: Number(configured.default_specialist_split_value),
+      };
+    } catch (error) {
+      console.error('Error fetching treatment default fee split:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Insert doctor fee splits for a payment
+   * Validates amounts match the HNL-normalized payment amount
+   */
+  static async insertFeeSplits(
+    paymentId: string,
+    paymentHnl: number,
+    feeSplits: Array<{
+      doctor_id: string;
+      doctor_name: string;
+      split_mode: 'percentage' | 'fixed_amount';
+      percentage: number;
+      specialist_amount_hnl: number;
+      clinic_amount_hnl: number;
+      payout_status: 'pendiente' | 'pagado';
+      payout_method: 'efectivo' | 'transferencia' | 'cheque' | 'pendiente';
+      notes?: string;
+      tratamiento_completado_id?: string;
+    }>,
+  ): Promise<void> {
+    if (!feeSplits || feeSplits.length === 0) return;
+
+    // Validate total amounts match payment HNL (allow small rounding tolerance)
+    const totalSpecialist = feeSplits.reduce((sum, s) => sum + s.specialist_amount_hnl, 0);
+    const totalClinic = feeSplits.reduce((sum, s) => sum + s.clinic_amount_hnl, 0);
+    const expectedTotal = paymentHnl;
+    const actualTotal = totalSpecialist + totalClinic;
+    const tolerance = 0.05; // Allow 5 centavos rounding difference
+
+    if (Math.abs(actualTotal - expectedTotal) > tolerance) {
+      throw new Error(
+        `Fee split amounts don't match payment: specialist (${totalSpecialist}) + clinic (${totalClinic}) = ${actualTotal}, expected ${expectedTotal}`
+      );
+    }
+
+    // Validate each split
+    for (const split of feeSplits) {
+      if (split.specialist_amount_hnl < 0 || split.clinic_amount_hnl < 0) {
+        throw new Error('Split amounts cannot be negative');
+      }
+      if (split.percentage < 0 || split.percentage > 100) {
+        throw new Error('Percentage must be between 0 and 100');
+      }
+    }
+
+    // Insert all splits
+    const now = new Date().toISOString();
+    const splitsToInsert = feeSplits.map(split => ({
+      payment_id: paymentId,
+      tratamiento_completado_id: split.tratamiento_completado_id || null,
+      doctor_id: split.doctor_id,
+      doctor_name: split.doctor_name,
+      split_mode: split.split_mode,
+      percentage: split.percentage,
+      specialist_amount_hnl: split.specialist_amount_hnl,
+      clinic_amount_hnl: split.clinic_amount_hnl,
+      payout_status: split.payout_status,
+      payout_method: split.payout_method,
+      paid_at: split.payout_status === 'pagado' ? now : null,
+      notes: split.notes || null,
+      created_at: now,
+      updated_at: now
+    }));
+
+    const { error } = await supabase
+      .from('doctor_fee_splits')
+      .upsert(splitsToInsert, { onConflict: 'payment_id,doctor_id' });
+
+    if (error) {
+      console.error('Error inserting fee splits:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get fee splits for a payment
+   */
+  static async getFeeSplitsForPayment(paymentId: string): Promise<DoctorFeeSplit[]> {
+    try {
+      const { data, error } = await supabase
+        .from('doctor_fee_splits')
+        .select('*')
+        .eq('payment_id', paymentId)
+        .order('created_at', { ascending: true });
+
+      if (error) {
+        console.error('Error fetching fee splits:', error);
+        throw error;
+      }
+
+      return data || [];
+    } catch (error) {
+      console.error('Error fetching fee splits:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Update fee split payout status and method
+   */
+  static async updateFeeSplitPayout(
+    splitId: string,
+    updates: {
+      payout_status?: 'pendiente' | 'pagado';
+      payout_method?: 'efectivo' | 'transferencia' | 'cheque' | 'pendiente';
+      notes?: string;
+    }
+  ): Promise<DoctorFeeSplit> {
+    try {
+      const now = new Date().toISOString();
+      const updateData: Record<string, any> = {
+        ...updates,
+        updated_at: now
+      };
+
+      if (updates.payout_status === 'pagado') {
+        updateData.paid_at = now;
+      }
+
+      const { data, error } = await supabase
+        .from('doctor_fee_splits')
+        .update(updateData)
+        .eq('id', splitId)
+        .select()
+        .single();
+
+      if (error) {
+        console.error('Error updating fee split:', error);
+        throw error;
+      }
+
+      return data;
+    } catch (error) {
+      console.error('Error updating fee split:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get fee splits for a treatment (all payments for that treatment)
+   */
+  static async getFeeSplitsForTreatment(
+    tratamientoCompletadoId: string
+  ): Promise<DoctorFeeSplit[]> {
+    try {
+      const { data, error } = await supabase
+        .from('doctor_fee_splits')
+        .select('*')
+        .eq('tratamiento_completado_id', tratamientoCompletadoId)
+        .order('created_at', { ascending: true });
+
+      if (error) {
+        console.error('Error fetching fee splits for treatment:', error);
+        throw error;
+      }
+
+      return data || [];
+    } catch (error) {
+      console.error('Error fetching fee splits for treatment:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Delete fee splits for a payment (used when deleting payment)
+   */
+  static async deleteFeeSplitsForPayment(paymentId: string): Promise<void> {
+    try {
+      const { error } = await supabase
+        .from('doctor_fee_splits')
+        .delete()
+        .eq('payment_id', paymentId);
+
+      if (error) {
+        console.error('Error deleting fee splits:', error);
+        throw error;
+      }
+    } catch (error) {
+      console.error('Error deleting fee splits:', error);
+      throw error;
+    }
   }
 }

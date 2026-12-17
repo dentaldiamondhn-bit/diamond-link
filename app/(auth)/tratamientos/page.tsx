@@ -21,6 +21,18 @@ import { supabase } from '@/lib/supabase';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useRoleBasedAccess } from '@/hooks/useRoleBasedAccess';
 import AccessDenied from '@/components/AccessDenied';
+import { resolveTreatmentDefaultSplit } from '../../../src/lib/feeSplitDefaults';
+import CurrencyAmountInput from '../../../components/ui/CurrencyAmountInput';
+
+function formatDefaultSplitBadge(treatment: Treatment): string | null {
+  const value = Number(treatment.default_specialist_split_value ?? 0);
+  if (!treatment.default_specialist_split_mode || !Number.isFinite(value) || value <= 0) {
+    return null;
+  }
+  return treatment.default_specialist_split_mode === 'percentage'
+    ? `Especialista: ${value}%`
+    : `Especialista: ${formatCurrency(value, treatment.moneda)}`;
+}
 
 export default function TratamientosPage() {
   const { userRole, isLoaded } = useRoleBasedAccess();
@@ -49,7 +61,9 @@ export default function TratamientosPage() {
     moneda: 'HNL',
     notas: '',
     veces_realizado: 0,
-    activo: true
+    activo: true,
+    default_specialist_split_mode: null,
+    default_specialist_split_value: null
   });
   const [promotionFormData, setPromotionFormData] = useState<Promotion>({
     codigo: '',
@@ -443,7 +457,9 @@ export default function TratamientosPage() {
       moneda: 'HNL',
       notas: '',
       veces_realizado: 0,
-      activo: true
+      activo: true,
+      default_specialist_split_mode: null,
+      default_specialist_split_value: null
     });
     setShowAddModal(true);
   };
@@ -486,7 +502,9 @@ export default function TratamientosPage() {
       moneda: treatment.moneda || 'HNL',
       notas: treatment.notas || '',
       veces_realizado: treatment.veces_realizado || 0,
-      activo: treatment.activo !== false
+      activo: treatment.activo !== false,
+      default_specialist_split_mode: treatment.default_specialist_split_mode || null,
+      default_specialist_split_value: treatment.default_specialist_split_value ?? null
     });
     // Clear autocomplete suggestions when editing
     setShowCodigoSuggestions(false);
@@ -687,7 +705,9 @@ export default function TratamientosPage() {
         moneda: treatment.moneda,
         notas: treatment.notas || '',
         veces_realizado: treatment.veces_realizado,
-        activo: treatment.activo !== false
+        activo: treatment.activo !== false,
+        default_specialist_split_mode: treatment.default_specialist_split_mode || null,
+        default_specialist_split_value: treatment.default_specialist_split_value ?? null
       });
     }
     setShowCodigoSuggestions(false);
@@ -754,6 +774,15 @@ export default function TratamientosPage() {
 
     try {
       if (activeTab === 'tratamientos') {
+        const splitMode = treatmentFormData.default_specialist_split_mode || null;
+        const splitValue = Number(treatmentFormData.default_specialist_split_value);
+        const hasDefaultSplit = Boolean(splitMode) && Number.isFinite(splitValue) && splitValue > 0;
+        const normalizedSplitValue = hasDefaultSplit
+          ? splitMode === 'percentage'
+            ? Math.min(100, Math.max(0, splitValue))
+            : Math.min(treatmentFormData.precio || 0, Math.max(0, splitValue))
+          : null;
+
         const treatmentData = {
           codigo: treatmentFormData.codigo || '',
           nombre: treatmentFormData.nombre || '',
@@ -762,7 +791,9 @@ export default function TratamientosPage() {
           moneda: treatmentFormData.moneda || 'HNL',
           notas: treatmentFormData.notas || '',
           veces_realizado: treatmentFormData.veces_realizado || 0,
-          activo: treatmentFormData.activo !== false
+          activo: treatmentFormData.activo !== false,
+          default_specialist_split_mode: hasDefaultSplit ? splitMode : null,
+          default_specialist_split_value: normalizedSplitValue
         };
 
         if (selectedTreatment) {
@@ -978,7 +1009,9 @@ export default function TratamientosPage() {
           moneda: 'HNL', // Default currency
           notas: '',
           veces_realizado: 0, // Reset counter to 0 for new treatments
-          activo: true
+          activo: true,
+          default_specialist_split_mode: null,
+          default_specialist_split_value: null
         });
       } else if (activeTab === 'promociones') {
         setPromotionFormData({
@@ -1100,6 +1133,18 @@ export default function TratamientosPage() {
       />
     );
   }
+
+  const splitMode = treatmentFormData.default_specialist_split_mode || 'percentage';
+  const splitValue = treatmentFormData.default_specialist_split_value;
+  const hasDefaultSplit = Boolean(
+    treatmentFormData.default_specialist_split_mode &&
+    splitValue !== null &&
+    Number.isFinite(Number(splitValue)) &&
+    Number(splitValue) > 0
+  );
+  const splitPreview = hasDefaultSplit
+    ? resolveTreatmentDefaultSplit(splitMode, Number(splitValue), treatmentFormData.precio || 0)
+    : { percentage: 0, specialistAmount: 0, clinicAmount: 0 };
 
   return (
     <div data-rr-block className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -1269,9 +1314,16 @@ export default function TratamientosPage() {
                                 {treatment.activo ? 'Activo' : 'Inactivo'}
                               </span>
                             </div>
-                            <span className="self-start px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">
-                              {treatment.especialidad}
-                            </span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">
+                                {treatment.especialidad}
+                              </span>
+                              {formatDefaultSplitBadge(treatment) ? (
+                                <span className="px-2 py-1 inline-flex text-xs leading-5 font-medium rounded-full bg-teal-50 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300">
+                                  {formatDefaultSplitBadge(treatment)}
+                                </span>
+                              ) : null}
+                            </div>
                             <div className="text-2xl font-bold text-teal-600 dark:text-teal-400">
                               {formatCurrency(treatment.precio, treatment.moneda)}
                             </div>
@@ -1379,9 +1431,16 @@ export default function TratamientosPage() {
                             </div>
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
-                            <span className="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">
-                              {treatment.especialidad}
-                            </span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">
+                                {treatment.especialidad}
+                              </span>
+                              {formatDefaultSplitBadge(treatment) ? (
+                                <span className="px-2 py-1 inline-flex text-xs leading-5 font-medium rounded-full bg-teal-50 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300">
+                                  {formatDefaultSplitBadge(treatment)}
+                                </span>
+                              ) : null}
+                            </div>
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
                             {formatCurrency(treatment.precio, treatment.moneda)}
@@ -2220,16 +2279,13 @@ export default function TratamientosPage() {
                               <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                                 <span className="text-gray-500 sm:text-sm">{getCurrencySymbol(treatmentFormData.moneda || 'HNL')}</span>
                               </div>
-                              <input
-                                type="number"
+                              <CurrencyAmountInput
                                 id="precio"
                                 required
-                                min="0"
-                                step="0.01"
+                                min={0}
                                 className="pl-8 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
-                                value={treatmentFormData.precio || 0}
-                                onChange={(e) => setTreatmentFormData({ ...treatmentFormData, precio: parseFloat(e.target.value) || 0 })}
-                                style={{ MozAppearance: "textfield", appearance: "textfield" }}
+                                value={treatmentFormData.precio ?? 0}
+                                onValueChange={(value) => setTreatmentFormData({ ...treatmentFormData, precio: value ?? 0 })}
                               />
                               <style jsx>{`
                                 input[type="number"]::-webkit-outer-spin-button,
@@ -2261,6 +2317,99 @@ export default function TratamientosPage() {
                               ))}
                             </select>
                           </div>
+                        </div>
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <label htmlFor="default-specialist-split-value" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                              Honorarios de Especialista <span className="text-xs font-normal text-gray-400">(Opcional)</span>
+                            </label>
+                            {hasDefaultSplit ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setTreatmentFormData({
+                                    ...treatmentFormData,
+                                    default_specialist_split_mode: null,
+                                    default_specialist_split_value: null
+                                  })
+                                }
+                                className="text-xs font-medium text-gray-500 hover:text-red-600 dark:text-gray-400 dark:hover:text-red-400"
+                              >
+                                Limpiar
+                              </button>
+                            ) : null}
+                          </div>
+                          <div className="mt-1 flex items-center gap-2">
+                            <div
+                              role="group"
+                              aria-label="Tipo de honorarios de especialista"
+                              className="inline-flex shrink-0 rounded-md border border-gray-300 dark:border-gray-600 bg-gray-100 dark:bg-gray-700 p-0.5"
+                            >
+                              <button
+                                type="button"
+                                aria-pressed={splitMode === 'percentage'}
+                                onClick={() =>
+                                  setTreatmentFormData({
+                                    ...treatmentFormData,
+                                    default_specialist_split_mode: 'percentage',
+                                    default_specialist_split_value: null
+                                  })
+                                }
+                                className={`rounded px-3 py-1.5 text-sm font-medium transition-colors ${
+                                  splitMode === 'percentage'
+                                    ? 'bg-teal-600 text-white'
+                                    : 'text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white'
+                                }`}
+                              >
+                                %
+                              </button>
+                              <button
+                                type="button"
+                                aria-pressed={splitMode === 'fixed_amount'}
+                                onClick={() =>
+                                  setTreatmentFormData({
+                                    ...treatmentFormData,
+                                    default_specialist_split_mode: 'fixed_amount',
+                                    default_specialist_split_value: null
+                                  })
+                                }
+                                className={`rounded px-3 py-1.5 text-sm font-medium transition-colors ${
+                                  splitMode === 'fixed_amount'
+                                    ? 'bg-teal-600 text-white'
+                                    : 'text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white'
+                                }`}
+                              >
+                                L
+                              </button>
+                            </div>
+                            <div className="relative flex-1 rounded-md shadow-sm">
+                              {splitMode === 'fixed_amount' ? (
+                                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                  <span className="text-gray-500 sm:text-sm">{getCurrencySymbol(treatmentFormData.moneda || 'HNL')}</span>
+                                </div>
+                              ) : null}
+                              <CurrencyAmountInput
+                                id="default-specialist-split-value"
+                                min={0}
+                                max={splitMode === 'percentage' ? 100 : (treatmentFormData.precio || 0)}
+                                value={splitValue}
+                                onValueChange={(value) =>
+                                  setTreatmentFormData({ ...treatmentFormData, default_specialist_split_value: value })
+                                }
+                                placeholder="Opcional"
+                                className={`block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white ${splitMode === 'fixed_amount' ? 'pl-8' : ''}`}
+                              />
+                            </div>
+                          </div>
+                          {hasDefaultSplit ? (
+                            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                              Especialista: {formatCurrency(splitPreview.specialistAmount, treatmentFormData.moneda || 'HNL')} · Clínica: {formatCurrency(splitPreview.clinicAmount, treatmentFormData.moneda || 'HNL')}
+                            </p>
+                          ) : (
+                            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                              Si se define, el modal de pago la usará como regla fija del tratamiento.
+                            </p>
+                          )}
                         </div>
                         <div>
                           <label htmlFor="notas" className="block text-sm font-medium text-gray-700 dark:text-gray-300">

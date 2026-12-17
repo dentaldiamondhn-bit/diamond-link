@@ -10,6 +10,8 @@ export interface Treatment {
   notas?: string; // Notes field for additional treatment information
   veces_realizado: number; // Counter for how many times this treatment has been performed
   activo: boolean;
+  default_specialist_split_mode?: 'percentage' | 'fixed_amount' | null;
+  default_specialist_split_value?: number | null;
   creado_en?: string;
   actualizado_en?: string;
 }

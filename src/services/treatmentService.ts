@@ -114,6 +114,8 @@ export class TreatmentService {
           notas: treatmentData.notas || null,
           veces_realizado: treatmentData.veces_realizado,
           activo: treatmentData.activo,
+          default_specialist_split_mode: treatmentData.default_specialist_split_mode || null,
+          default_specialist_split_value: treatmentData.default_specialist_split_value ?? null,
           creado_en: new Date().toISOString(),
           actualizado_en: new Date().toISOString()
         }])

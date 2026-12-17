@@ -15,14 +15,14 @@ import { formatCurrency, Currency } from '../../../utils/currencyUtils';
 import { SimpleTimezoneFix } from '@/services/simpleTimezoneFix';
 import { getRecordCategoryInfoSync } from '../../../utils/recordCategoryUtils';
 import { CompletedTreatmentService } from '../../../services/completedTreatmentService';
-import { PaymentService } from '../../../services/paymentService';
+import { PaymentService, type DoctorFeeSplitInput } from '../../../services/paymentService';
 import { PatientCreditService } from '../../../services/patientCreditService';
 import { currencyConversionService } from '../../../services/currencyConversionService';
 import type { CompletedTreatment } from '../../../services/completedTreatmentService';
 import type { Payment, PaymentSummary } from '../../../services/paymentService';
 import type { PatientCredit } from '../../../services/patientCreditService';
 import LoadingAnimation from '../../../components/LoadingAnimation';
-import { useHistoricalMode } from '../../../contexts/HistoricalModeContext';
+import { useHistoricalMode } from '@/contexts/HistoricalModeContext';
 import HistoricalBadge from '../../../components/HistoricalBadge';
 import HistoricalBanner from '../../../components/HistoricalBanner';
 import { usePagePreferences } from '@/hooks/useUserPreferences';
@@ -64,6 +64,7 @@ function TratamientosCompletadosPageContent() {
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [patientBypassStatus, setPatientBypassStatus] = useState<Record<string, boolean>>({});
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [currentPatient, setCurrentPatient] = useState<string | null>(null);
   const [recordCategoryInfo, setRecordCategoryInfo] = useState<any>(null);
   
@@ -223,6 +224,7 @@ function TratamientosCompletadosPageContent() {
   useEffect(() => {
     loadCompletedTreatments();
     loadAdvancePayments();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pacienteId]);
 
   // Load patient-specific historical mode settings when pacienteId is available
@@ -346,6 +348,7 @@ function TratamientosCompletadosPageContent() {
     router.push(newTreatmentUrl);
   };
 
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const loadPatientSettingsForTreatments = async (treatments: any[]) => {
     // Get unique patient IDs from treatments
     const uniquePatientIds = [...new Set(treatments.map(t => t.paciente_id).filter(Boolean))];
@@ -434,6 +437,7 @@ function TratamientosCompletadosPageContent() {
         // This ensures consistency with the record category utils
         const launchDate = new Date(Date.UTC(2026, 1, 2)); // UTC 2026-02-02
         const treatmentDateTime = new Date(treatmentDate);
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         const isHistorical = treatmentDateTime < launchDate;
         
         // TEMPORARILY DISABLE HISTORICAL FILTERING
@@ -606,7 +610,7 @@ function TratamientosCompletadosPageContent() {
     setCreditAmount('');
   };
 
-  const addPayment = async () => {
+  const addPayment = async (feeSplits?: any[]) => {
     if (!selectedTreatment || !newPayment.monto_pago) {
       alert('Por favor ingrese el monto del pago');
       return;
@@ -622,7 +626,7 @@ function TratamientosCompletadosPageContent() {
         fecha_pago: new Date().toISOString()
       };
       
-      const result = await PaymentService.addPayment(paymentData, selectedTreatment.moneda || 'HNL');
+      const result = await PaymentService.addPayment(paymentData, selectedTreatment.moneda || 'HNL', feeSplits);
 
       const summary = await PaymentService.getPaymentSummary(selectedTreatment.id);
       setPaymentSummary(summary);
