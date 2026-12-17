@@ -16,6 +16,7 @@ import {
 import { cn } from '@/lib/utils';
 import { ReportsService, type OverviewSummary, type OverviewSummaryInsight, type DoctorPerformance } from '@/services/reportsService';
 import { PaymentService } from '@/services/paymentService';
+import { realtimeSupabase } from '@/lib/supabase';
 import { FinancialExportButton } from '@/components/FinancialExportButton';
 import { CashFlowChart } from '@/components/ui/CashFlowChart';
 import { ChartTypeToggle } from '@/components/ui/ChartTypeToggle';
@@ -640,6 +641,37 @@ export default function ReportsPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, userRole, timeRange, reloadTrigger, appliedStartDate, appliedEndDate, selectedYear]);
+
+  // Realtime subscription to invalidate cache when doctor_fee_splits changes
+  useEffect(() => {
+    if (!user || !(userRole === 'admin' || (userRole as string) === 'master_admin' || userRole === 'doctor' || userRole === 'tech_support')) {
+      return;
+    }
+
+    const channel = realtimeSupabase
+      .channel('reports:doctor_fee_splits_changes')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'doctor_fee_splits' },
+        () => {
+          // Invalidate cache for current date range when fee splits change
+          const fallbackRange = getPresetDateRange('monthly');
+          const start = appliedStartDate || currentStartDate || fallbackRange.startDate;
+          const end = appliedEndDate || currentEndDate || fallbackRange.endDate;
+          const cacheKey = `${timeRange}_${start}_${end}`;
+          if (dataCache.current[cacheKey]) {
+            delete dataCache.current[cacheKey];
+          }
+          // Trigger reload to fetch fresh data
+          setReloadTrigger((t) => t + 1);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      realtimeSupabase.removeChannel(channel);
+    };
+  }, [user, userRole, timeRange, appliedStartDate, appliedEndDate, currentStartDate, currentEndDate]);
 
   const handleRefresh = () => {
     const fallbackRange = getPresetDateRange('monthly');
