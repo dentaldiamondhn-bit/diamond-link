@@ -254,7 +254,7 @@ export default function FeeSplitSection({
                           <CurrencyAmountInput
                             value={displayFixedAmount}
                             onValueChange={() => undefined}
-                            disabled
+                            disabled={isLocked}
                             ariaLabel={`Monto del especialista (HNL) para ${split.doctor_name}`}
                             className={`${FIELD_CLASS} w-28 disabled:cursor-not-allowed disabled:opacity-60`}
                           />
@@ -267,10 +267,13 @@ export default function FeeSplitSection({
                             step="0.01"
                             disabled={isLocked}
                             onChange={(event) => {
-                              const amount = Math.max(0, Math.min(paymentHnl, Number(event.target.value) || 0));
+                              const rawAmount = Math.max(0, Number(event.target.value) || 0);
+                              const amount = paymentHnl > 0 ? Math.min(paymentHnl, rawAmount) : rawAmount;
                               updateSplit(index, {
                                 specialist_amount_hnl: amount,
-                                clinic_amount_hnl: Math.max(0, Math.round((paymentHnl - amount) * 100) / 100),
+                                clinic_amount_hnl: paymentHnl > 0
+                                  ? Math.max(0, Math.round((paymentHnl - amount) * 100) / 100)
+                                  : 0,
                                 percentage: paymentHnl > 0 ? Math.round((amount / paymentHnl) * 10000) / 100 : 0,
                               });
                             }}

@@ -57,6 +57,51 @@ const applyTreatmentDefaultToSplit = (
   };
 };
 
+const seedTreatmentDefaultForEditableSplit = (
+  split: FeeSplitRow,
+  defaultSplit: TreatmentDefaultSplit,
+): FeeSplitRow => ({
+  ...split,
+  split_mode: defaultSplit.mode,
+  percentage: defaultSplit.mode === 'percentage'
+    ? Math.min(100, Math.max(0, Number(defaultSplit.value) || 0))
+    : 0,
+  specialist_amount_hnl: defaultSplit.mode === 'fixed_amount'
+    ? Math.max(0, Number(defaultSplit.value) || 0)
+    : 0,
+  clinic_amount_hnl: 0,
+});
+
+const normalizeFlexibleSplitForPayment = (
+  split: FeeSplitRow,
+  paymentHnl: number,
+): FeeSplitRow => {
+  if (!(paymentHnl > 0)) {
+    return split;
+  }
+
+  if (split.split_mode === 'percentage') {
+    const percentage = Math.min(100, Math.max(0, Number(split.percentage) || 0));
+    const specialistAmount = Math.round(((paymentHnl * percentage) / 100) * 100) / 100;
+    return {
+      ...split,
+      percentage,
+      specialist_amount_hnl: specialistAmount,
+      clinic_amount_hnl: Math.max(0, Math.round((paymentHnl - specialistAmount) * 100) / 100),
+    };
+  }
+
+  const rawSpecialistAmount = Number(split.specialist_amount_hnl);
+  const requestedAmount = Number.isFinite(rawSpecialistAmount) ? Math.max(0, rawSpecialistAmount) : 0;
+  const specialistAmount = Math.min(paymentHnl, requestedAmount);
+  return {
+    ...split,
+    percentage: Math.round((specialistAmount / paymentHnl) * 10000) / 100,
+    specialist_amount_hnl: specialistAmount,
+    clinic_amount_hnl: Math.max(0, Math.round((paymentHnl - specialistAmount) * 100) / 100),
+  };
+};
+
 export default function PaymentManagementModal({
   open,
   onClose,
@@ -174,12 +219,12 @@ export default function PaymentManagementModal({
       : 0;
 
   const effectiveFeeSplits = useMemo(() => {
-    if (!treatmentDefaultSplit) return feeSplits;
-    return feeSplits.map((row) =>
-      flexibleDoctorIds[row.doctor_id]
-        ? row
-        : applyTreatmentDefaultToSplit(row, treatmentDefaultSplit, paymentHnl),
-    );
+    return feeSplits.map((row) => {
+      if (!flexibleDoctorIds[row.doctor_id] && treatmentDefaultSplit) {
+        return applyTreatmentDefaultToSplit(row, treatmentDefaultSplit, paymentHnl);
+      }
+      return normalizeFlexibleSplitForPayment(row, paymentHnl);
+    });
   }, [feeSplits, treatmentDefaultSplit, flexibleDoctorIds, paymentHnl]);
 
   const handleSetSplitFlexible = (doctorId: string, flexible: boolean) => {
@@ -187,7 +232,9 @@ export default function PaymentManagementModal({
       setFeeSplits((prev) =>
         prev.map((row) =>
           row.doctor_id === doctorId
-            ? applyTreatmentDefaultToSplit(row, treatmentDefaultSplit, paymentHnl)
+            ? paymentHnl > 0
+              ? applyTreatmentDefaultToSplit(row, treatmentDefaultSplit, paymentHnl)
+              : seedTreatmentDefaultForEditableSplit(row, treatmentDefaultSplit)
             : row,
         ),
       );
