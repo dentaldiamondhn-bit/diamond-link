@@ -7,6 +7,13 @@ import {
   PaymentProcessingMode,
   processPaymentWithAdvance
 } from './paymentAdvance';
+import {
+  resolvePayoutMethodForDisplay,
+  type PayoutMethod,
+  type PayoutStatus,
+} from '../lib/feeSplitPayout';
+
+export type { PayoutMethod, PayoutStatus } from '../lib/feeSplitPayout';
 
 export interface Payment {
   id: string;
@@ -25,6 +32,7 @@ export interface Payment {
   creado_por?: string;
   creado_en: string;
   actualizado_en: string;
+  fee_splits?: DoctorFeeSplit[];
 }
 
 export interface PaymentSummary {
@@ -52,8 +60,6 @@ export interface AddPaymentResult {
 
 // Doctor Fee Split types
 export type SplitMode = 'percentage' | 'fixed_amount';
-export type PayoutStatus = 'pendiente' | 'pagado';
-export type PayoutMethod = 'efectivo' | 'transferencia' | 'cheque' | 'pendiente';
 
 export interface DoctorFeeSplitInput {
   doctor_id: string;
@@ -116,7 +122,37 @@ export class PaymentService {
         throw error;
       }
 
-      return data || [];
+      const payments = (data || []) as Payment[];
+      if (payments.length === 0) return payments;
+
+      const paymentIds = payments.map((payment) => payment.id);
+      const { data: splitRows, error: splitError } = await supabase
+        .from('doctor_fee_splits')
+        .select('*')
+        .in('payment_id', paymentIds)
+        .order('created_at', { ascending: true });
+
+      if (splitError) {
+        if (splitError.code === '42P01') {
+          console.warn('doctor_fee_splits table not found; returning payments without fee splits');
+          return payments.map((payment) => ({ ...payment, fee_splits: [] }));
+        }
+        console.error('Error fetching fee splits for payments:', splitError);
+        throw splitError;
+      }
+
+      const splitsByPayment = new Map<string, DoctorFeeSplit[]>();
+      for (const row of splitRows || []) {
+        const split = this.normalizeFeeSplitRow(row);
+        const list = splitsByPayment.get(split.payment_id) || [];
+        list.push(split);
+        splitsByPayment.set(split.payment_id, list);
+      }
+
+      return payments.map((payment) => ({
+        ...payment,
+        fee_splits: splitsByPayment.get(payment.id) || [],
+      }));
     } catch (error) {
       console.error('Unexpected error fetching payments:', error);
       throw error;
@@ -159,8 +195,8 @@ export class PaymentService {
       percentage: number;
       specialist_amount_hnl: number;
       clinic_amount_hnl: number;
-      payout_status: 'pendiente' | 'pagado';
-      payout_method: 'efectivo' | 'transferencia' | 'cheque' | 'pendiente';
+      payout_status: PayoutStatus;
+      payout_method: PayoutMethod;
       notes?: string;
     }>
   ): Promise<AddPaymentResult> {
@@ -543,7 +579,6 @@ export class PaymentService {
       'tarjeta_credito': 'Tarjeta de Crédito',
       'tarjeta_debito': 'Tarjeta de Débito',
       'transferencia': 'Transferencia Bancaria',
-      'cheque': 'Cheque',
       'paypal': 'PayPal',
       'saldo_positivo': 'Saldo Positivo',
       'otro': 'Otro',
@@ -746,8 +781,8 @@ export class PaymentService {
       percentage: number;
       specialist_amount_hnl: number;
       clinic_amount_hnl: number;
-      payout_status: 'pendiente' | 'pagado';
-      payout_method: 'efectivo' | 'transferencia' | 'cheque' | 'pendiente';
+      payout_status: PayoutStatus;
+      payout_method: PayoutMethod;
       notes?: string;
       tratamiento_completado_id?: string;
     }>,
@@ -775,26 +810,36 @@ export class PaymentService {
       if (split.percentage < 0 || split.percentage > 100) {
         throw new Error('Percentage must be between 0 and 100');
       }
+      if (split.payout_method !== 'efectivo' && split.payout_method !== 'transferencia' && split.payout_method !== 'pendiente') {
+        throw new Error('Payout method must be "efectivo", "transferencia", or "pendiente"');
+      }
+      if (split.payout_status === 'pagado' && !['efectivo', 'transferencia'].includes(split.payout_method)) {
+        throw new Error('Pagado fee split requires payout_method "efectivo" or "transferencia"');
+      }
     }
 
     // Insert all splits
     const now = new Date().toISOString();
-    const splitsToInsert = feeSplits.map(split => ({
-      payment_id: paymentId,
-      tratamiento_completado_id: split.tratamiento_completado_id || null,
-      doctor_id: split.doctor_id,
-      doctor_name: split.doctor_name,
-      split_mode: split.split_mode,
-      percentage: split.percentage,
-      specialist_amount_hnl: split.specialist_amount_hnl,
-      clinic_amount_hnl: split.clinic_amount_hnl,
-      payout_status: split.payout_status,
-      payout_method: split.payout_method,
-      paid_at: split.payout_status === 'pagado' ? now : null,
-      notes: split.notes || null,
-      created_at: now,
-      updated_at: now
-    }));
+    const splitsToInsert = feeSplits.map(split => {
+      const payoutStatus: PayoutStatus = split.payout_status === 'pagado' ? 'pagado' : 'pendiente';
+      const payoutMethod: PayoutMethod = payoutStatus === 'pendiente' ? 'pendiente' : split.payout_method;
+      return {
+        payment_id: paymentId,
+        tratamiento_completado_id: split.tratamiento_completado_id || null,
+        doctor_id: split.doctor_id,
+        doctor_name: split.doctor_name,
+        split_mode: split.split_mode,
+        percentage: split.percentage,
+        specialist_amount_hnl: split.specialist_amount_hnl,
+        clinic_amount_hnl: split.clinic_amount_hnl,
+        payout_status: payoutStatus,
+        payout_method: payoutMethod,
+        paid_at: payoutStatus === 'pagado' ? now : null,
+        notes: split.notes || null,
+        created_at: now,
+        updated_at: now
+      };
+    });
 
     const { error } = await supabase
       .from('doctor_fee_splits')
@@ -804,6 +849,16 @@ export class PaymentService {
       console.error('Error inserting fee splits:', error);
       throw error;
     }
+  }
+
+  static normalizeFeeSplitRow(row: unknown): DoctorFeeSplit {
+    const record = row as Record<string, unknown>;
+    const status: PayoutStatus = record.payout_status === 'pagado' ? 'pagado' : 'pendiente';
+    return {
+      ...(record as unknown as DoctorFeeSplit),
+      payout_status: status,
+      payout_method: resolvePayoutMethodForDisplay(status, record.payout_method),
+    };
   }
 
   /**
@@ -822,7 +877,7 @@ export class PaymentService {
         throw error;
       }
 
-      return data || [];
+      return (data || []).map((row) => this.normalizeFeeSplitRow(row));
     } catch (error) {
       console.error('Error fetching fee splits:', error);
       throw error;
@@ -835,21 +890,56 @@ export class PaymentService {
   static async updateFeeSplitPayout(
     splitId: string,
     updates: {
-      payout_status?: 'pendiente' | 'pagado';
-      payout_method?: 'efectivo' | 'transferencia' | 'cheque' | 'pendiente';
-      notes?: string;
+      payout_status?: PayoutStatus;
+      payout_method?: PayoutMethod;
+      notes?: string | null;
     }
   ): Promise<DoctorFeeSplit> {
     try {
-      const now = new Date().toISOString();
-      const updateData: Record<string, any> = {
-        ...updates,
-        updated_at: now
-      };
+      const { data: current, error: fetchError } = await supabase
+        .from('doctor_fee_splits')
+        .select('id, payout_status, payout_method, paid_at, notes')
+        .eq('id', splitId)
+        .maybeSingle();
 
-      if (updates.payout_status === 'pagado') {
-        updateData.paid_at = now;
+      if (fetchError) {
+        console.error('Error fetching fee split:', fetchError);
+        throw fetchError;
       }
+      if (!current) {
+        throw new Error('Fee split not found');
+      }
+
+      const currentStatus: PayoutStatus = current.payout_status === 'pagado' ? 'pagado' : 'pendiente';
+      const status = updates.payout_status ?? currentStatus;
+
+      if (status !== 'pendiente' && status !== 'pagado') {
+        throw new Error('Payout status must be "pendiente" or "pagado"');
+      }
+
+      let method: PayoutMethod;
+      if (status === 'pendiente') {
+        method = 'pendiente';
+      } else {
+        const candidate = updates.payout_method ?? current.payout_method;
+        if (candidate !== 'efectivo' && candidate !== 'transferencia') {
+          throw new Error('Pagado fee split requires payout_method "efectivo" or "transferencia"');
+        }
+        method = candidate;
+      }
+
+      const notes = updates.notes === undefined
+        ? (current.notes ?? null)
+        : (typeof updates.notes === 'string' && updates.notes.trim() ? updates.notes.trim() : null);
+
+      const now = new Date().toISOString();
+      const updateData = {
+        payout_status: status,
+        payout_method: method,
+        paid_at: status === 'pagado' ? (current.paid_at ?? now) : null,
+        notes,
+        updated_at: now,
+      };
 
       const { data, error } = await supabase
         .from('doctor_fee_splits')
@@ -863,7 +953,7 @@ export class PaymentService {
         throw error;
       }
 
-      return data;
+      return this.normalizeFeeSplitRow(data);
     } catch (error) {
       console.error('Error updating fee split:', error);
       throw error;
@@ -888,7 +978,7 @@ export class PaymentService {
         throw error;
       }
 
-      return data || [];
+      return (data || []).map((row) => this.normalizeFeeSplitRow(row));
     } catch (error) {
       console.error('Error fetching fee splits for treatment:', error);
       throw error;

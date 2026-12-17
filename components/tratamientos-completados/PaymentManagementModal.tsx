@@ -8,11 +8,17 @@ import { PaymentService, type PaymentSummary } from '../../services/paymentServi
 import { SimpleTimezoneFix } from '../../services/simpleTimezoneFix';
 import type { CompletedTreatment } from '../../services/completedTreatmentService';
 import FeeSplitSection, { type FeeSplitSectionProps } from './FeeSplitSection';
+import FeeSplitPayoutRow from './FeeSplitPayoutRow';
 import { cn } from '@/lib/utils';
 import {
   resolveTreatmentDefaultSplit,
   type TreatmentDefaultSplit,
 } from '../../src/lib/feeSplitDefaults';
+import type {
+  FeeSplitPayoutSavePayload,
+  PayoutMethod,
+  PayoutStatus,
+} from '../../src/lib/feeSplitPayout';
 
 export interface NewPaymentForm {
   monto_pago: string;
@@ -28,8 +34,8 @@ interface FeeSplitRow {
   percentage: number;
   specialist_amount_hnl: number;
   clinic_amount_hnl: number;
-  payout_status: 'pendiente' | 'pagado';
-  payout_method: 'efectivo' | 'transferencia' | 'cheque' | 'pendiente';
+  payout_status: PayoutStatus;
+  payout_method: PayoutMethod;
   notes?: string;
 }
 
@@ -68,6 +74,7 @@ export default function PaymentManagementModal({
   onCancelCredit,
   onAddPayment,
   onDeletePayment,
+  onUpdateFeeSplitPayout,
   onPaymentAmountChange,
   onPaymentCurrencyChange,
   onPaymentMethodChange,
@@ -89,6 +96,7 @@ export default function PaymentManagementModal({
   onCancelCredit: () => void;
   onAddPayment: (feeSplits?: any[]) => void;
   onDeletePayment: (paymentId: string) => void;
+  onUpdateFeeSplitPayout: (splitId: string, payload: FeeSplitPayoutSavePayload) => Promise<void>;
   onPaymentAmountChange: (value: string) => void;
   onPaymentCurrencyChange: (currency: Currency) => void;
   onPaymentMethodChange: (value: string) => void;
@@ -380,7 +388,8 @@ export default function PaymentManagementModal({
       onSetSplitFlexible: handleSetSplitFlexible,
     };
 
-    const addPaymentSection = !paymentSummary || (paymentSummary.saldo_pendiente || 0) > 0 ? (
+    const showDraftFeeSplit = !paymentSummary || (paymentSummary.saldo_pendiente || 0) > 0;
+    const addPaymentSection = showDraftFeeSplit ? (
       <div className="mt-4 rounded-xl border border-slate-700 bg-slate-900/50 p-4">
         <h4 className="mb-3 flex items-center gap-2 font-medium text-white">
           <CreditCard className="h-4 w-4 text-emerald-400" aria-hidden="true" />
@@ -497,39 +506,51 @@ export default function PaymentManagementModal({
 
     const paymentHistorySection =
       paymentSummary && paymentSummary.pagos.length > 0 ? (
-        <div className="mt-4 rounded-xl border border-slate-700 bg-slate-900/50 p-4">
+        <div className="mt-4 rounded-xl border border-slate-200/80 dark:border-white/10 bg-white/50 dark:bg-slate-900/40 p-3.5">
           <h4 className="mb-3 font-medium text-white">Historial de Pagos</h4>
-          <div className="max-h-56 space-y-2 overflow-y-auto custom-scrollbar">
+          <div className="max-h-56 divide-y divide-white/10 overflow-y-auto custom-scrollbar">
             {paymentSummary.pagos.map((payment) => (
               <div
                 key={payment.id}
-                className="flex items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-950/60 p-3"
+                className="py-2 first:pt-0 last:pb-0"
               >
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium text-white">
-                      {formatCurrency(payment.monto_pago, payment.moneda)}
-                    </span>
-                    <span className="rounded-full bg-slate-800 px-2 py-0.5 text-xs text-slate-300">
-                      {payment.moneda}
-                    </span>
-                    <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs text-emerald-300">
-                      {PaymentService.formatPaymentMethod(payment.metodo_pago)}
-                    </span>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium text-white">
+                        {formatCurrency(payment.monto_pago, payment.moneda)}
+                      </span>
+                      <span className="rounded-full bg-slate-800 px-2 py-0.5 text-xs text-slate-300">
+                        {payment.moneda}
+                      </span>
+                      <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs text-emerald-300">
+                        {PaymentService.formatPaymentMethod(payment.metodo_pago)}
+                      </span>
+                    </div>
+                    <div className="mt-1 text-sm text-slate-400">
+                      {SimpleTimezoneFix.formatDateForConsultationAge(payment.fecha_pago)}
+                      {payment.notas_pago ? ` - ${payment.notas_pago}` : ''}
+                    </div>
                   </div>
-                  <div className="mt-1 text-sm text-slate-400">
-                    {SimpleTimezoneFix.formatDateForConsultationAge(payment.fecha_pago)}
-                    {payment.notas_pago ? ` - ${payment.notas_pago}` : ''}
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onDeletePayment(payment.id)}
+                    aria-label="Eliminar pago"
+                    className="shrink-0 rounded-lg p-2 text-rose-400 transition-colors hover:bg-rose-500/10 hover:text-rose-300"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => onDeletePayment(payment.id)}
-                  aria-label="Eliminar pago"
-                  className="shrink-0 rounded-lg p-2 text-rose-400 transition-colors hover:bg-rose-500/10 hover:text-rose-300"
-                >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                </button>
+
+                {payment.fee_splits && payment.fee_splits.length > 0
+                  ? payment.fee_splits.map((split) => (
+                      <FeeSplitPayoutRow
+                        key={split.id}
+                        split={split}
+                        onSave={onUpdateFeeSplitPayout}
+                      />
+                    ))
+                  : null}
               </div>
             ))}
           </div>
@@ -590,7 +611,7 @@ export default function PaymentManagementModal({
 
               {creditSection}
 
-              <FeeSplitSection {...feeSplitProps} />
+              {showDraftFeeSplit ? <FeeSplitSection {...feeSplitProps} /> : null}
 
               {addPaymentSection}
 

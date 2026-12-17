@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { PaymentService } from '@/services/paymentService';
+import { isPayoutMethod, parseFeeSplitPayoutUpdate } from '@/lib/feeSplitPayout';
 
 export async function GET(request: NextRequest) {
   try {
@@ -88,17 +89,19 @@ export async function POST(request: NextRequest) {
             { status: 400 }
           );
         }
-        if (!['pendiente', 'pagado'].includes(split.payout_status)) {
+        if (!isPayoutMethod(split.payout_method)) {
           return NextResponse.json(
-            { error: 'Payout status must be "pendiente" or "pagado"' },
+            { error: 'Payout method must be "efectivo", "transferencia", or "pendiente"' },
             { status: 400 }
           );
         }
-        if (!['efectivo', 'transferencia', 'cheque', 'pendiente'].includes(split.payout_method)) {
-          return NextResponse.json(
-            { error: 'Payout method must be "efectivo", "transferencia", "cheque", or "pendiente"' },
-            { status: 400 }
-          );
+        const payoutUpdate = parseFeeSplitPayoutUpdate({
+          payout_status: split.payout_status,
+          payout_method: split.payout_method,
+          notes: split.notes,
+        });
+        if ('error' in payoutUpdate) {
+          return NextResponse.json({ error: payoutUpdate.error }, { status: 400 });
         }
       }
     }

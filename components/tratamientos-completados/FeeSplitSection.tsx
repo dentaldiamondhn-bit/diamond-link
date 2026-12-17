@@ -4,6 +4,7 @@ import React from 'react';
 import { Lock } from 'lucide-react';
 import { formatCurrency } from '../../utils/currencyUtils';
 import type { TreatmentDefaultSplit } from '../../src/lib/feeSplitDefaults';
+import type { PayoutMethod, PayoutStatus } from '../../src/lib/feeSplitPayout';
 import CurrencyAmountInput from '../ui/CurrencyAmountInput';
 
 interface FeeSplitRow {
@@ -13,8 +14,8 @@ interface FeeSplitRow {
   percentage: number;
   specialist_amount_hnl: number;
   clinic_amount_hnl: number;
-  payout_status: 'pendiente' | 'pagado';
-  payout_method: 'efectivo' | 'transferencia' | 'cheque' | 'pendiente';
+  payout_status: PayoutStatus;
+  payout_method: PayoutMethod;
   notes?: string;
 }
 
@@ -325,9 +326,17 @@ export default function FeeSplitSection({
                         <select
                           id={statusId}
                           value={split.payout_status}
-                          onChange={(event) =>
-                            updateSplit(index, { payout_status: event.target.value as 'pendiente' | 'pagado' })
-                          }
+                          onChange={(event) => {
+                            const payoutStatus = event.target.value as PayoutStatus;
+                            updateSplit(index, {
+                              payout_status: payoutStatus,
+                              payout_method: payoutStatus === 'pendiente'
+                                ? 'pendiente'
+                                : split.payout_method === 'pendiente'
+                                  ? 'efectivo'
+                                  : split.payout_method,
+                            });
+                          }}
                           className={FIELD_CLASS}
                         >
                           <option value="pendiente">Pendiente de liquidar</option>
@@ -341,17 +350,17 @@ export default function FeeSplitSection({
                         <select
                           id={methodId}
                           value={split.payout_method}
+                          disabled={split.payout_status === 'pendiente'}
                           onChange={(event) =>
                             updateSplit(index, {
-                              payout_method: event.target.value as 'efectivo' | 'transferencia' | 'cheque' | 'pendiente',
+                              payout_method: event.target.value as PayoutMethod,
                             })
                           }
-                          className={FIELD_CLASS}
+                          className={`${FIELD_CLASS} disabled:cursor-not-allowed disabled:opacity-50`}
                         >
-                          <option value="pendiente">Pendiente</option>
+                          <option value="pendiente" disabled={split.payout_status === 'pagado'}>Pendiente</option>
                           <option value="efectivo">Efectivo</option>
                           <option value="transferencia">Transferencia</option>
-                          <option value="cheque">Cheque</option>
                         </select>
                       </div>
                       <div>

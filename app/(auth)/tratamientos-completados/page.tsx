@@ -47,6 +47,7 @@ import {
   matchesDoctorFilter,
 } from '../../../src/lib/treatments/completedTreatmentFilters';
 import { buildNewTreatmentUrl } from '../../../src/lib/treatments/completedTreatmentNavigation';
+import type { FeeSplitPayoutSavePayload } from '../../../src/lib/feeSplitPayout';
 
 function TratamientosCompletadosPageContent() {
   const router = useRouter();
@@ -647,6 +648,25 @@ function TratamientosCompletadosPageContent() {
     }
   };
 
+  const updateFeeSplitPayout = async (splitId: string, payload: FeeSplitPayoutSavePayload) => {
+    if (!selectedTreatment) {
+      throw new Error('No hay tratamiento seleccionado');
+    }
+
+    const response = await fetch(`/api/doctor-fee-splits/${encodeURIComponent(splitId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = (await response.json().catch(() => null)) as { error?: string } | null;
+    if (!response.ok) {
+      throw new Error(data?.error || 'No se pudo guardar la liquidación');
+    }
+
+    const summary = await PaymentService.getPaymentSummary(selectedTreatment.id);
+    setPaymentSummary(summary);
+  };
+
   const applyCreditPayment = async () => {
     if (!selectedTreatment || !creditAmount) {
       alert('Por favor ingrese el monto del crédito a aplicar');
@@ -1139,6 +1159,7 @@ function TratamientosCompletadosPageContent() {
         }}
         onAddPayment={addPayment}
         onDeletePayment={deletePayment}
+        onUpdateFeeSplitPayout={updateFeeSplitPayout}
         onPaymentAmountChange={handlePaymentAmountChange}
         onPaymentCurrencyChange={handlePaymentCurrencyChange}
         onPaymentMethodChange={(value) =>
