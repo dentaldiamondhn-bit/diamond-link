@@ -280,3 +280,71 @@ export function aggregateDoctorPerformance(
       return a.name.localeCompare(b.name, 'es');
     });
 }
+
+export interface FeeSplitAggregationRow {
+  payment_id?: string | null;
+  doctor_name?: string | null;
+  specialist_amount_hnl?: number | string | null;
+  clinic_amount_hnl?: number | string | null;
+  payout_status?: string | null;
+}
+
+export interface FeeSplitDoctorTotals {
+  total: number;
+  paid: number;
+  pending: number;
+  clinic: number;
+}
+
+/**
+ * Payment ids eligible for fee-split (honorarios) aggregation.
+ *
+ * Every payment inside the reporting window is eligible — including
+ * `saldo_positivo` credit applications. The cash-ledger filter
+ * (isCashLedgerEntry) applies to Cobrado only: a specialist payout recorded
+ * against a credit-backed payment is still a real clinic egreso and an
+ * honorario earned, so its doctor_fee_splits row must be summed here.
+ */
+export function selectFeeSplitPaymentIds(
+  payments: ReadonlyArray<{ id?: string | null }>,
+): string[] {
+  return payments
+    .map((payment) => payment.id)
+    .filter((id): id is string => Boolean(id));
+}
+
+/**
+ * Sums doctor_fee_splits rows per trimmed doctor_name into
+ * total/paid/pending/clinic HNL amounts. Rows with a blank doctor name are
+ * skipped. Numeric strings (Supabase NUMERIC columns) are coerced and the
+ * final amounts are rounded to cents.
+ */
+export function aggregateFeeSplitsByDoctor(
+  splits: ReadonlyArray<FeeSplitAggregationRow>,
+): Map<string, FeeSplitDoctorTotals> {
+  const byDoctor = new Map<string, FeeSplitDoctorTotals>();
+
+  for (const split of splits) {
+    const key = String(split.doctor_name || '').trim();
+    if (!key) continue;
+    const totals = byDoctor.get(key) || { total: 0, paid: 0, pending: 0, clinic: 0 };
+    const specialistAmount = Number(split.specialist_amount_hnl) || 0;
+    totals.total += specialistAmount;
+    if (split.payout_status === 'pagado') {
+      totals.paid += specialistAmount;
+    } else {
+      totals.pending += specialistAmount;
+    }
+    totals.clinic += Number(split.clinic_amount_hnl) || 0;
+    byDoctor.set(key, totals);
+  }
+
+  const roundMoney = (value: number) => Number(value.toFixed(2));
+  for (const totals of byDoctor.values()) {
+    totals.total = roundMoney(totals.total);
+    totals.paid = roundMoney(totals.paid);
+    totals.pending = roundMoney(totals.pending);
+    totals.clinic = roundMoney(totals.clinic);
+  }
+  return byDoctor;
+}

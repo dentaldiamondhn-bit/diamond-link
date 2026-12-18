@@ -1,11 +1,14 @@
 import { supabase as browserSupabase, createServiceClient } from '../lib/supabase';
 import {
   aggregateDoctorPerformance,
+  aggregateFeeSplitsByDoctor,
+  selectFeeSplitPaymentIds,
   type DoctorPerformanceAppointment,
   type DoctorPerformancePayment,
   type DoctorPerformanceSeed,
   type DoctorPerformanceSummary,
   type DoctorPerformanceTreatment,
+  type FeeSplitDoctorTotals,
 } from '../lib/reports/doctorPerformance';
 import {
   isAdvanceConceptEntry,
@@ -120,13 +123,6 @@ interface DoctorFeeSplitRow {
   specialist_amount_hnl: number;
   clinic_amount_hnl: number;
   payout_status: string;
-}
-
-interface DoctorFeeSplitTotals {
-  total: number;
-  paid: number;
-  pending: number;
-  clinic: number;
 }
 
 // --- Internal accumulator types ---
@@ -337,12 +333,17 @@ export class ReportsService {
   }
 
   /**
-   * Fetch cash payments (excludes saldo_positivo / advance-concept entries)
-   * within a date range, optionally restricted to one doctor's treatments.
+   * Fetch payments within a date range, optionally restricted to one doctor's
+   * treatments. cashOnly=true applies isCashLedgerEntry (Cobrado/income
+   * figures exclude saldo_positivo / advance-concept entries); cashOnly=false
+   * returns every in-range payment including saldo_positivo credit
+   * applications — used to scope doctor_fee_splits (honorarios), which must
+   * count credit-backed specialist payouts.
    */
-  private static async getCashPaymentsInRange(
+  private static async fetchPaymentsInRange(
     startDate: string,
     endDate: string,
+    cashOnly: boolean,
     doctorEmail?: string,
     doctorUserId?: string
   ): Promise<PaymentRow[]> {
@@ -380,7 +381,8 @@ export class ReportsService {
         : query.lte('fecha_pago', endFilter);
       const { data, error } = await query.order('fecha_pago', { ascending: false });
       if (error) throw error;
-      return ((data || []) as PaymentRow[]).filter(isCashLedgerEntry);
+      const rows = (data || []) as PaymentRow[];
+      return cashOnly ? rows.filter(isCashLedgerEntry) : rows;
     }
 
     const payments = await this.batchInQuery<PaymentRow>(
@@ -397,7 +399,20 @@ export class ReportsService {
     );
     payments.sort((a, b) => new Date(b.fecha_pago).getTime() - new Date(a.fecha_pago).getTime());
 
-    return payments.filter(isCashLedgerEntry);
+    return cashOnly ? payments.filter(isCashLedgerEntry) : payments;
+  }
+
+  /**
+   * Cash payments only (excludes saldo_positivo / advance-concept entries)
+   * within a date range, optionally restricted to one doctor's treatments.
+   */
+  private static async getCashPaymentsInRange(
+    startDate: string,
+    endDate: string,
+    doctorEmail?: string,
+    doctorUserId?: string
+  ): Promise<PaymentRow[]> {
+    return this.fetchPaymentsInRange(startDate, endDate, true, doctorEmail, doctorUserId);
   }
 
   /** Cash actually received (HNL) within a date range — used by income figures. */
@@ -868,22 +883,20 @@ export class ReportsService {
   }
 
   /**
-   * Sums doctor_fee_splits (specialist fee payouts) whose parent payment is a
-   * cash-ledger payment inside [startDate, endDate]. Passing the cash payments
-   * already fetched for the window (getCashPaymentsInRange applies both the
-   * date range and isCashLedgerEntry) is what keeps the splits in-window.
+   * Sums doctor_fee_splits (specialist fee payouts) whose parent payment falls
+   * inside the reporting window. Splits are scoped by payment id only — every
+   * in-range payment is eligible, including saldo_positivo credit applications:
+   * a specialist payout is a real honorario/egreso even when the patient paid
+   * with credit (the cash-ledger filter applies to Cobrado, not honorarios).
    * Grouped by trimmed doctor_name. Returns an empty map when the table does
    * not exist yet (42P01) so doctor performance never fails on a fresh database.
    */
   private static async getFeeSplitsByDoctor(
-    cashPayments: PaymentRow[],
+    paymentsInRange: PaymentRow[],
     doctorName?: string | null
-  ): Promise<Map<string, DoctorFeeSplitTotals>> {
-    const byDoctor = new Map<string, DoctorFeeSplitTotals>();
-    const paymentIds = cashPayments
-      .map((payment) => payment.id)
-      .filter((id): id is string => Boolean(id));
-    if (paymentIds.length === 0) return byDoctor;
+  ): Promise<Map<string, FeeSplitDoctorTotals>> {
+    const paymentIds = selectFeeSplitPaymentIds(paymentsInRange);
+    if (paymentIds.length === 0) return new Map();
 
     let splits: DoctorFeeSplitRow[];
     try {
@@ -897,34 +910,12 @@ export class ReportsService {
     } catch (error) {
       if ((error as { code?: string })?.code === '42P01') {
         console.warn('doctor_fee_splits table not found; returning doctor performance without fee splits');
-        return byDoctor;
+        return new Map();
       }
       throw error;
     }
 
-    for (const split of splits) {
-      const key = String(split.doctor_name || '').trim();
-      if (!key) continue;
-      const totals = byDoctor.get(key) || { total: 0, paid: 0, pending: 0, clinic: 0 };
-      const specialistAmount = Number(split.specialist_amount_hnl) || 0;
-      totals.total += specialistAmount;
-      if (split.payout_status === 'pagado') {
-        totals.paid += specialistAmount;
-      } else {
-        totals.pending += specialistAmount;
-      }
-      totals.clinic += Number(split.clinic_amount_hnl) || 0;
-      byDoctor.set(key, totals);
-    }
-
-    const roundMoney = (value: number) => Number(value.toFixed(2));
-    for (const totals of byDoctor.values()) {
-      totals.total = roundMoney(totals.total);
-      totals.paid = roundMoney(totals.paid);
-      totals.pending = roundMoney(totals.pending);
-      totals.clinic = roundMoney(totals.clinic);
-    }
-    return byDoctor;
+    return aggregateFeeSplitsByDoctor(splits);
   }
 
   static async getDoctorPerformance(startDate?: string, endDate?: string, doctorEmail?: string, doctorUserId?: string): Promise<DoctorPerformance[]> {
@@ -987,7 +978,11 @@ export class ReportsService {
         return key >= startKey && key <= endKey;
       });
 
-      const rawPayments = await this.getCashPaymentsInRange(startKey, endKey);
+      // Fee splits (honorarios) must include credit-backed (saldo_positivo)
+      // payments, so fetch every in-range payment (cashOnly=false) and keep
+      // the cash subset (isCashLedgerEntry) for Cobrado figures only.
+      const paymentsInRange = await this.fetchPaymentsInRange(startKey, endKey, false);
+      const rawPayments = paymentsInRange.filter(isCashLedgerEntry);
       const payments: DoctorPerformancePayment[] = rawPayments
         .filter((payment) => Boolean(payment.tratamiento_completado_id))
         .map((payment) => ({
@@ -1058,7 +1053,7 @@ export class ReportsService {
           .filter((doctor) => doctor.is_owner === true)
           .map((doctor) => String(doctor.name || '').trim())
       );
-      const feeSplitsByDoctor = await this.getFeeSplitsByDoctor(rawPayments, doctorScopeName);
+      const feeSplitsByDoctor = await this.getFeeSplitsByDoctor(paymentsInRange, doctorScopeName);
 
       const summaries = aggregateDoctorPerformance(
         treatments,
@@ -2350,7 +2345,10 @@ export class ReportsService {
 
   /**
    * Honorarios Egresos (Specialist Fee Splits) for a date range.
-   * Queries doctor_fee_splits joined with payments, filtering by cash-ledger rules.
+   * Splits are scoped by the parent payment's fecha_pago (clinic-local date
+   * boundaries) across every payment method — a specialist payout against a
+   * saldo_positivo credit application is still a real clinic egreso. The
+   * cash-ledger filter stays on income figures only.
    * Returns total egresos, pendiente, pagado, and breakdown by doctor.
    * Gracefully handles missing table (42P01) by returning empty results.
    */
@@ -2381,8 +2379,9 @@ export class ReportsService {
         if (!doctorName) return { totalEgresosHNL: 0, pendienteHNL: 0, pagadoHNL: 0, byDoctor: [] };
       }
 
-      // Get cash payments in range (same rules as other reports)
-      const payments = await this.getCashPaymentsInRange(startDate, endDate, doctorEmail, doctorUserId);
+      // Every in-range payment method is eligible for honorarios egresos;
+      // isCashLedgerEntry() exclusion of saldo_positivo applies to Cobrado only.
+      const payments = await this.fetchPaymentsInRange(startDate, endDate, false, doctorEmail, doctorUserId);
       if (payments.length === 0) {
         return { totalEgresosHNL: 0, pendienteHNL: 0, pagadoHNL: 0, byDoctor: [] };
       }
