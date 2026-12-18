@@ -17,7 +17,14 @@ import { cn } from '@/lib/utils';
 import { ReportsService, type OverviewSummary, type OverviewSummaryInsight, type DoctorPerformance } from '@/services/reportsService';
 import { PaymentService } from '@/services/paymentService';
 import { realtimeSupabase } from '@/lib/supabase';
-import { FinancialExportButton } from '@/components/FinancialExportButton';
+import { exportFinancialsToExcel } from '@/lib/utils/exportFinancialsToExcel';
+import { exportReportToExcel } from '@/lib/utils/exportReportToExcel';
+import {
+  buildReportExport,
+  filterPatientAnalytics,
+  EXPORT_TAB_LABELS,
+  PROMOTION_ROWS,
+} from '@/lib/reports/reportExports';
 import { CashFlowChart } from '@/components/ui/CashFlowChart';
 import { ChartTypeToggle, type ExtendedChartType } from '@/components/ui/ChartTypeToggle';
 import { MicroSparkline } from '@/components/ui/MicroSparkline';
@@ -45,7 +52,8 @@ import {
   Legend, 
   ResponsiveContainer,
   Cell,
-  ComposedChart
+  ComposedChart,
+  Label
 } from 'recharts';
 import AccessDenied from '@/components/AccessDenied';
 import { 
@@ -279,12 +287,37 @@ function AnimatedChart({ children }: { children: React.ReactNode }) {
   return <div>{children}</div>;
 }
 
+/** Rich hover tooltip for the distribution pie/donut: `{name}: {value} ({percent}%)`. */
+function PieSliceTooltip({ active, payload }: any) {
+  if (!active || !payload?.length) return null;
+  const entry = payload[0];
+  const datum = entry?.payload ?? {};
+  const percent = typeof datum.percent === 'number' ? ` (${(datum.percent * 100).toFixed(0)}%)` : '';
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white/95 p-3 shadow-sm backdrop-blur-sm dark:border-white/[0.08] dark:bg-slate-900/95">
+      <div className="flex items-center gap-2">
+        <div
+          className="w-3 h-3 rounded-full"
+          style={{ backgroundColor: datum.fill || entry.color }}
+        />
+        <span className="text-sm font-medium text-slate-600 dark:text-slate-300">
+          {datum.name}:
+        </span>
+        <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+          {formatNumber(datum.value, 0)}{percent}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 interface PatientDistributionChartProps {
   chartType: ExtendedChartType;
   patientStats: any;
   patientDemographics: any;
   chartGridStroke: string;
   chartAxisStroke: string;
+  centerLabelColor: string;
   COLORS: Record<string, string>;
 }
 
@@ -294,6 +327,7 @@ function PatientDistributionChart({
   patientDemographics,
   chartGridStroke,
   chartAxisStroke,
+  centerLabelColor,
   COLORS,
 }: PatientDistributionChartProps) {
   const chartData = [
@@ -312,6 +346,7 @@ function PatientDistributionChart({
   
   const isCircular = chartType === 'donut' || chartType === 'pie';
   const innerRadius = chartType === 'donut' ? 60 : 0;
+  const totalPatients = Number(patientStats?.totalPatients) || 0;
   
   const chartContent = isCircular ? (
     <PieChart>
@@ -323,13 +358,26 @@ function PatientDistributionChart({
         outerRadius={100}
         paddingAngle={3}
         dataKey="value"
-        label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
-        labelLine={true}
+        label={false}
+        labelLine={false}
       >
         {chartData.map((d, i) => <Cell key={`cell-${i}`} fill={d.fill} />)}
+        {chartType === 'donut' ? (
+          <Label
+            content={({ viewBox }: any) => {
+              if (!viewBox) return null;
+              const { cx, cy } = viewBox;
+              return (
+                <text x={cx} y={cy} textAnchor="middle" fill={centerLabelColor} style={{ pointerEvents: 'none' }}>
+                  <tspan x={cx} dy="-0.1em" fontSize={22} fontWeight={700}>{totalPatients}</tspan>
+                  <tspan x={cx} dy="1.5em" fontSize={10} opacity={0.65}>Pacientes</tspan>
+                </text>
+              );
+            }}
+          />
+        ) : null}
       </Pie>
-      <Tooltip content={<CustomTooltip />} />
-      <Legend verticalAlign="bottom" height={36} formatter={(value) => <span className="text-slate-600 dark:text-slate-400">{value}</span>} />
+      <Tooltip content={<PieSliceTooltip />} />
     </PieChart>
   ) : chartType === 'bar' ? (
     <BarChart data={chartData} layout="vertical">
@@ -366,10 +414,22 @@ function PatientDistributionChart({
   );
   
   return (
-    <div className="h-[260px] w-full min-w-0">
-      <ResponsiveContainer width="100%" height="100%">
-        {chartContent}
-      </ResponsiveContainer>
+    <div className="flex h-[260px] w-full min-w-0 flex-col">
+      <div className="min-h-0 flex-1">
+        <ResponsiveContainer width="100%" height="100%">
+          {chartContent}
+        </ResponsiveContainer>
+      </div>
+      {isCircular ? (
+        <div className="mt-2 flex flex-wrap justify-center gap-x-3 gap-y-1 text-[11px]">
+          {chartData.map((d) => (
+            <span key={d.name} className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-400">
+              <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: d.fill }} />
+              {d.name}
+            </span>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -431,6 +491,7 @@ export default function ReportsPage() {
   const [activePreset, setActivePreset] = useState<ReportPreset>('monthly');
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
   const { preferences: pagePrefs, loading: prefsLoading, updatePreferences: updatePagePrefs } = usePagePreferences('reports');
   const [appliedStartDate, setAppliedStartDate] = useState(initialRange.startDate);
   const [appliedEndDate, setAppliedEndDate] = useState(initialRange.endDate);
@@ -822,6 +883,34 @@ export default function ReportsPage() {
     };
   };
 
+  const handleExportActiveTab = async () => {
+    try {
+      setIsExporting(true);
+      // Financiero keeps its dedicated multi-sheet exporter (same as before).
+      if (activeTab === 'financial') {
+        await exportFinancialsToExcel(getExportData());
+        return;
+      }
+      const result = buildReportExport(activeTab, {
+        overviewSummary,
+        doctorPerformance,
+        // Export exactly the rows the table shows: same filters, same order of
+        // application as the directory (letter → search → status).
+        patientAnalytics: filterPatientAnalytics(patientAnalytics, { selectedLetter, searchQuery, filterStatus }),
+        reportData,
+        treatmentTypes,
+        dateRange: { startDate: appliedStartDate, endDate: appliedEndDate },
+      });
+      if (!result) return;
+      await exportReportToExcel(result.fileName, result.sheets);
+    } catch (error) {
+      console.error('Failed to export report:', error);
+      alert('Ocurrió un error al generar el reporte. Inténtalo de nuevo.');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   const overviewSeries = overviewSummary?.series || [];
   const clinicalCashFlowData = overviewSeries.map((point) => ({
     date: point.date,
@@ -1093,8 +1182,8 @@ export default function ReportsPage() {
 
           <div>
             <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-slate-900/50 backdrop-blur-sm overflow-hidden">
-              <div className="border-b border-slate-200 dark:border-white/[0.08]">
-                <nav className="flex overflow-x-auto px-2" aria-label="Secciones de reportes">
+              <div className="flex items-center justify-between gap-3 border-b border-slate-200 dark:border-white/[0.08] pr-2">
+                <nav className="flex min-w-0 flex-1 overflow-x-auto px-2" aria-label="Secciones de reportes">
                   {tabs.map((tab) => (
                     <button
                       key={tab.id}
@@ -1111,6 +1200,16 @@ export default function ReportsPage() {
                     </button>
                   ))}
                 </nav>
+                <button
+                  type="button"
+                  onClick={handleExportActiveTab}
+                  disabled={isExporting}
+                  title={EXPORT_TAB_LABELS[activeTab] ?? 'Exportar'}
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white/80 px-3 text-xs font-medium text-slate-600 transition-colors hover:border-teal-400/30 hover:bg-teal-500/10 hover:text-teal-400 disabled:opacity-50 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300"
+                >
+                  <FiDownload className="h-3.5 w-3.5" />
+                  {isExporting ? 'Exportando...' : (EXPORT_TAB_LABELS[activeTab] ?? 'Exportar')}
+                </button>
               </div>
 
               <div className="p-4 sm:p-5">
@@ -1713,6 +1812,7 @@ export default function ReportsPage() {
                                 patientDemographics={patientDemographics}
                                 chartGridStroke={chartGridStroke}
                                 chartAxisStroke={chartAxisStroke}
+                                centerLabelColor={resolvedTheme === 'dark' ? '#f1f5f9' : '#0f172a'}
                                 COLORS={COLORS}
                               />
                             </div>
@@ -1825,25 +1925,6 @@ export default function ReportsPage() {
                                     <option value="Sin Tratamientos">Sin tratamientos</option>
                                   </select>
                                 </div>
-                                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 w-full lg:w-auto justify-end">
-                                  {/* Export CSV */}
-                                  <button
-                                    type="button"
-                                    onClick={async () => {
-                                      const csv = await ReportsService.exportPatientAnalyticsToCSV(patientAnalytics);
-                                      const blob = new Blob([csv], { type: 'text/csv' });
-                                      const url = window.URL.createObjectURL(blob);
-                                      const a = document.createElement('a');
-                                      a.href = url;
-                                      a.download = `patient-analytics-${new Date().toISOString().split('T')[0]}.csv`;
-                                      a.click();
-                                    }}
-                                    className="inline-flex h-9 items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-medium text-white transition-colors hover:bg-slate-700 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
-                                  >
-                                    <FiDownload className="h-4 w-4" />
-                                    Exportar CSV
-                                  </button>
-                                </div>
                               </div>
                             </div>
                             
@@ -1892,48 +1973,8 @@ export default function ReportsPage() {
                                 </thead>
                                 <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
                                   {(() => {
-                                    let filtered = patientAnalytics;
-                                    
-                                    // Apply selected letter filter (alphabetical index)
-                                    if (selectedLetter) {
-                                      filtered = filtered.filter((p: any) => {
-                                        const name = p.nombre?.trim() || '';
-                                        if (!name) return false;
-                                        // Normalize: trim, uppercase, strip diacritics except Ñ
-                                        const firstChar = name
-                                          .normalize('NFD')
-                                          .replace(/[\u0300-\u036f]/g, '')
-                                          .charAt(0)
-                                          .toUpperCase();
-                                        if (selectedLetter === '#') {
-                                          // Match non-alphabetic (not A-Z or Ñ)
-                                          return !/^[A-ZÑ]$/.test(firstChar);
-                                        }
-                                        return firstChar === selectedLetter;
-                                      });
-                                    }
-                                    
-                                    // Apply search filter
-                                    if (searchQuery) {
-                                      const q = searchQuery.toLowerCase();
-                                      filtered = filtered.filter((p: any) =>
-                                        p.nombre?.toLowerCase().includes(q) ||
-                                        p.identidad?.toLowerCase().includes(q) ||
-                                        p.telefono?.toLowerCase().includes(q)
-                                      );
-                                    }
-                                    
-                                    // Apply status filter
-                                    if (filterStatus !== 'all') {
-                                      if (filterStatus === 'Nuevos' || filterStatus === 'Recurrentes') {
-                                        // These would need additional data - for now filter by treatment count
-                                        filtered = filtered.filter((p: any) =>
-                                          filterStatus === 'Nuevos' ? p.totalTreatments === 1 : p.totalTreatments > 1
-                                        );
-                                      } else {
-                                        filtered = filtered.filter((p: any) => p.status === filterStatus);
-                                      }
-                                    }
+                                    // Same filters the Excel export runs through (letter → search → status).
+                                    let filtered = filterPatientAnalytics(patientAnalytics, { selectedLetter, searchQuery, filterStatus });
                                     
                                     // Apply sorting
                                     filtered = [...filtered].sort((a: any, b: any) => {
@@ -2012,6 +2053,24 @@ export default function ReportsPage() {
                             <div className="shrink-0 flex flex-col items-center gap-0.5 py-1 px-1 rounded-lg bg-slate-900/40 border border-white/[0.06] self-stretch hidden lg:flex"
                                  role="navigation"
                                  aria-label="Índice alfabético">
+                              <div className="mb-1 flex w-full justify-center border-b border-white/[0.08] pb-1">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedLetter(null);
+                                    setCurrentPage(1);
+                                  }}
+                                  title="Mostrar todos"
+                                  aria-label="Mostrar todos"
+                                  className={`flex h-5 w-6 items-center justify-center rounded transition-colors ${
+                                    selectedLetter !== null
+                                      ? 'bg-teal-500/20 text-teal-300'
+                                      : 'text-slate-500 hover:text-slate-300 hover:bg-white/[0.05]'
+                                  }`}
+                                >
+                                  <FiX className="h-3 w-3" />
+                                </button>
+                              </div>
                               {['A','B','C','D','E','F','G','H','I','J','K','L','M','N','Ñ','O','P','Q','R','S','T','U','V','W','X','Y','Z','#'].map((letter) => (
                                 <button
                                   key={letter}
@@ -2041,45 +2100,7 @@ export default function ReportsPage() {
                             
                               {/* Pagination footer */}
                             {(() => {
-                              let filtered = patientAnalytics;
-                              
-                              // Apply selected letter filter (alphabetical index)
-                              if (selectedLetter) {
-                                filtered = filtered.filter((p: any) => {
-                                  const name = p.nombre?.trim() || '';
-                                  if (!name) return false;
-                                  const firstChar = name
-                                    .normalize('NFD')
-                                    .replace(/[\u0300-\u036f]/g, '')
-                                    .charAt(0)
-                                    .toUpperCase();
-                                  if (selectedLetter === '#') {
-                                    return !/^[A-ZÑ]$/.test(firstChar);
-                                  }
-                                  return firstChar === selectedLetter;
-                                });
-                              }
-                              
-                              // Apply search filter
-                              if (searchQuery) {
-                                const q = searchQuery.toLowerCase();
-                                filtered = filtered.filter((p: any) =>
-                                  p.nombre?.toLowerCase().includes(q) ||
-                                  p.identidad?.toLowerCase().includes(q) ||
-                                  p.telefono?.toLowerCase().includes(q)
-                                );
-                              }
-                              
-                              // Apply status filter
-                              if (filterStatus !== 'all') {
-                                if (filterStatus === 'Nuevos' || filterStatus === 'Recurrentes') {
-                                  filtered = filtered.filter((p: any) =>
-                                    filterStatus === 'Nuevos' ? p.totalTreatments === 1 : p.totalTreatments > 1
-                                  );
-                                } else {
-                                  filtered = filtered.filter((p: any) => p.status === filterStatus);
-                                }
-                              }
+                              const filtered = filterPatientAnalytics(patientAnalytics, { selectedLetter, searchQuery, filterStatus });
                               
                               const totalItems = filtered.length;
                               const totalPages = Math.ceil(totalItems / pageSize) || 1;
@@ -2273,10 +2294,7 @@ export default function ReportsPage() {
                     
                     {activeTab === 'financial' && (
                       <div className="space-y-5">
-                        <div className="flex items-center justify-between gap-3">
-                          <h2 className="text-base font-medium text-slate-900 dark:text-slate-100">Transacciones Financieras</h2>
-                          <FinancialExportButton getExportData={getExportData} />
-                        </div>
+                        <h2 className="text-base font-medium text-slate-900 dark:text-slate-100">Transacciones Financieras</h2>
 
                         <AnimatedChart>
                           <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white/80 dark:bg-slate-900/50 backdrop-blur-sm overflow-hidden">
@@ -2532,13 +2550,7 @@ export default function ReportsPage() {
                                   </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
-                                  {[
-                                    { promocion: 'Limpieza Dental', tipo: 'Porcentaje', descuento: '20%', usos: 45, ahorro: 2250, estado: 'Activa' },
-                                    { promocion: 'Descuento Estudiante', tipo: 'Porcentaje', descuento: '15%', usos: 32, ahorro: 1800, estado: 'Activa' },
-                                    { promocion: 'Paquete Familiar', tipo: 'Porcentaje', descuento: '10%', usos: 28, ahorro: 1400, estado: 'Activa' },
-                                    { promocion: 'Primer Paciente', tipo: 'Porcentaje', descuento: '25%', usos: 22, ahorro: 2750, estado: 'Activa' },
-                                    { promocion: 'Blanqueamiento', tipo: 'Fijo', descuento: 'L. 500', usos: 15, ahorro: 7500, estado: 'Pausada' }
-                                  ].map((item, index) => (
+                                  {PROMOTION_ROWS.map((item, index) => (
                                     <tr
                                       key={index}
                                       className="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors"
