@@ -36,6 +36,8 @@ import PaymentManagementModal from '../../../components/tratamientos-completados
 import AdvancePaymentModal from '../../../components/tratamientos-completados/AdvancePaymentModal';
 import DeletePaymentModal from '../../../components/tratamientos-completados/DeletePaymentModal';
 import DeleteTreatmentModal from '../../../components/tratamientos-completados/DeleteTreatmentModal';
+import ConfirmationModal from '../../../components/tratamientos-completados/ConfirmationModal';
+import CreditConfirmDetail from '../../../components/tratamientos-completados/CreditConfirmDetail';
 import { BTN_PRIMARY, BTN_SECONDARY, GLASS_PANEL } from '../../../components/tratamientos-completados/glassTheme';
 import { cn } from '@/lib/utils';
 import { paymentStatusFor, comparePaymentStatus } from '../../../src/lib/treatments/completedTreatmentSort';
@@ -47,7 +49,10 @@ import {
   matchesDoctorFilter,
 } from '../../../src/lib/treatments/completedTreatmentFilters';
 import { buildNewTreatmentUrl } from '../../../src/lib/treatments/completedTreatmentNavigation';
-import type { FeeSplitPayoutSavePayload } from '../../../src/lib/feeSplitPayout';
+import {
+  type FeeSplitComputationRow,
+  type FeeSplitPayoutSavePayload,
+} from '../../../src/lib/feeSplitPayout';
 
 function TratamientosCompletadosPageContent() {
   const router = useRouter();
@@ -93,6 +98,7 @@ function TratamientosCompletadosPageContent() {
   const [applyCredit, setApplyCredit] = useState(false);
   const [creditAmount, setCreditAmount] = useState<string>('');
   const [applyingCredit, setApplyingCredit] = useState(false);
+  const [showCreditConfirm, setShowCreditConfirm] = useState(false);
   const [showAdvanceModal, setShowAdvanceModal] = useState(false);
   const [savingAdvance, setSavingAdvance] = useState(false);
   const [advancePatientName, setAdvancePatientName] = useState('');
@@ -101,6 +107,11 @@ function TratamientosCompletadosPageContent() {
   const [paymentToDelete, setPaymentToDelete] = useState<{id: string, amount: number, currency: string, method: string} | null>(null);
   const [deleteSuccess, setDeleteSuccess] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  
+  // Fee splits for the pending Saldo Positivo application (computed by the
+  // payment modal from the treatment's real doctor/rule state, then handed
+  // back through onApplyCredit so the page persists the right amounts).
+  const [creditFeeSplits, setCreditFeeSplits] = useState<FeeSplitComputationRow[]>([]);
   
   // Delete treatment modal state
   const [treatmentToDelete, setTreatmentToDelete] = useState<{id: string, patientName: string, treatmentCount: number} | null>(null);
@@ -667,7 +678,7 @@ function TratamientosCompletadosPageContent() {
     setPaymentSummary(summary);
   };
 
-  const applyCreditPayment = async () => {
+  const applyCreditPayment = (modalFeeSplits: FeeSplitComputationRow[] = []) => {
     if (!selectedTreatment || !creditAmount) {
       alert('Por favor ingrese el monto del crédito a aplicar');
       return;
@@ -690,15 +701,51 @@ function TratamientosCompletadosPageContent() {
       return;
     }
 
+    // Splits come from the modal (it owns the treating doctors + rule state),
+    // already computed against the applied credit amount.
+    setCreditFeeSplits(modalFeeSplits);
+    setShowCreditConfirm(true);
+  };
+
+  const confirmApplyCredit = async () => {
+    if (!selectedTreatment || !creditAmount) return;
+
+    const amount = parseFloat(creditAmount);
+    const treatmentCurrency = selectedTreatment.moneda || 'HNL';
+
     try {
       setApplyingCredit(true);
-      await PatientCreditService.applyCredit(
+      const result = await PatientCreditService.applyCredit(
         selectedTreatment.paciente_id,
         selectedTreatment.id,
         amount,
         treatmentCurrency,
         `Crédito aplicado al tratamiento ${selectedTreatment.tratamiento_numero || selectedTreatment.id}`
       );
+
+      // Overwrite the zero-amount placeholder rows the DB trigger created for
+      // this payment with the real specialist/clinic split (upsert on
+      // payment_id+doctor_id). Credit applications are still excluded from
+      // cash inflow by isCashLedgerEntry(), but doctor_fee_splits must record
+      // the specialist's honorarios owed/paid on the treatment.
+      if (result.payment?.id && creditFeeSplits.length > 0) {
+        await PaymentService.insertFeeSplits(
+          result.payment.id,
+          amount,
+          creditFeeSplits.map(split => ({
+            doctor_id: split.doctor_id,
+            doctor_name: split.doctor_name,
+            split_mode: split.split_mode,
+            percentage: split.percentage,
+            specialist_amount_hnl: split.specialist_amount_hnl,
+            clinic_amount_hnl: split.clinic_amount_hnl,
+            payout_status: split.payout_status,
+            payout_method: split.payout_method,
+            notes: split.notes,
+            tratamiento_completado_id: selectedTreatment.id,
+          })),
+        );
+      }
 
       const summary = await PaymentService.getPaymentSummary(selectedTreatment.id);
       setPaymentSummary(summary);
@@ -707,10 +754,12 @@ function TratamientosCompletadosPageContent() {
 
       setCreditAmount('');
       setApplyCredit(false);
-      alert(`Crédito de ${formatCurrency(amount, treatmentCurrency)} aplicado exitosamente`);
+      setShowCreditConfirm(false);
+      setCreditFeeSplits([]);
+      // Success feedback will be shown via ConfirmationModal
     } catch (error) {
       console.error('Error applying credit:', error);
-      alert('Error al aplicar crédito: ' + (error instanceof Error ? error.message : 'Error desconocido'));
+      // Error feedback will be shown via ConfirmationModal
     } finally {
       setApplyingCredit(false);
     }
@@ -1089,9 +1138,9 @@ function TratamientosCompletadosPageContent() {
             </p>
           </div>
         ) : (
-          <>
+          <div>
             {viewMode === 'grid' ? (
-              <>
+              <div>
                 <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
                   {currentTreatments.map((treatment) => (
                     <TreatmentCard
@@ -1109,7 +1158,7 @@ function TratamientosCompletadosPageContent() {
                     <TreatmentPagination {...paginationProps} variant="standalone" />
                   </div>
                 ) : null}
-              </>
+              </div>
             ) : (
               <TreatmentTable
                 treatments={currentTreatments}
@@ -1124,7 +1173,7 @@ function TratamientosCompletadosPageContent() {
               />
             )}
 
-          </>
+          </div>
         )}
       </main>
 
@@ -1201,6 +1250,20 @@ function TratamientosCompletadosPageContent() {
         deleting={isDeleting}
         error={deleteError}
         onConfirm={deleteCompletedTreatment}
+      />
+
+      {/* Credit Application Confirmation Modal */}
+      <ConfirmationModal
+        open={showCreditConfirm}
+        onClose={() => setShowCreditConfirm(false)}
+        type="info"
+        title="Confirmar aplicación de crédito"
+        message={`¿Aplicar ${formatCurrency(parseFloat(creditAmount) || 0, selectedTreatment?.moneda || 'HNL')} de saldo positivo a este tratamiento?`}
+        detail={<CreditConfirmDetail creditFeeSplits={creditFeeSplits} creditAmount={creditAmount} />}
+        onConfirm={confirmApplyCredit}
+        confirmText="Aplicar crédito"
+        cancelText="Cancelar"
+        showCancel
       />
     </>
   );

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { Check, Coins, CreditCard, Loader2, Plus, Trash2, Wallet } from 'lucide-react';
+import { Check, Coins, CreditCard,Loader2,  Plus, Trash2, Wallet } from 'lucide-react';
 import { formatCurrency, parseAmountInput, Currency } from '../../utils/currencyUtils';
 import CurrencyAmountInput from '../ui/CurrencyAmountInput';
 import { PaymentService, type PaymentSummary } from '../../services/paymentService';
@@ -14,10 +14,12 @@ import {
   resolveTreatmentDefaultSplit,
   type TreatmentDefaultSplit,
 } from '../../src/lib/feeSplitDefaults';
-import type {
-  FeeSplitPayoutSavePayload,
-  PayoutMethod,
-  PayoutStatus,
+import {
+  computeFeeSplitsForPayment,
+  type FeeSplitComputationRow,
+  type FeeSplitPayoutSavePayload,
+  type PayoutMethod,
+  type PayoutStatus,
 } from '../../src/lib/feeSplitPayout';
 
 export interface NewPaymentForm {
@@ -137,7 +139,7 @@ export default function PaymentManagementModal({
   applyingCredit: boolean;
   onStartApplyCredit: () => void;
   onCreditAmountChange: (value: string) => void;
-  onApplyCredit: () => void;
+  onApplyCredit: (feeSplits?: FeeSplitComputationRow[]) => void;
   onCancelCredit: () => void;
   onAddPayment: (feeSplits?: any[]) => void;
   onDeletePayment: (paymentId: string) => void;
@@ -162,17 +164,22 @@ export default function PaymentManagementModal({
 
   useEffect(() => {
     if (!treatment?.id) return;
-    setLoadingDoctors(true);
-    setTreatmentDefaultSplit(null);
-    setFlexibleDoctorIds({});
-    Promise.all([
-      PaymentService.getTreatingDoctorsForTreatment(treatment.id),
-      PaymentService.getTreatmentDefaultFeeSplit(treatment.id),
-    ])
-      .then(([doctors, defaultSplit]) => {
+
+    const loadDoctors = async () => {
+      setLoadingDoctors(true);
+      setTreatmentDefaultSplit(null);
+      setFlexibleDoctorIds({});
+
+      try {
+        const [doctors, defaultSplit] = await Promise.all([
+          PaymentService.getTreatingDoctorsForTreatment(treatment.id),
+          PaymentService.getTreatmentDefaultFeeSplit(treatment.id),
+        ]);
+
         setTreatingDoctors(doctors);
         setTreatmentDefaultSplit(defaultSplit);
         const specialists = doctors.filter((d) => !d.is_owner);
+
         if (specialists.length > 0) {
           setFeeSplits(
             specialists.map((doc): FeeSplitRow => {
@@ -207,9 +214,14 @@ export default function PaymentManagementModal({
         } else {
           setFeeSplits([]);
         }
-      })
-      .catch((err) => console.error('Error loading treating doctors:', err))
-      .finally(() => setLoadingDoctors(false));
+      } catch (err) {
+        console.error('Error loading treating doctors:', err);
+      } finally {
+        setLoadingDoctors(false);
+      }
+    };
+
+    loadDoctors();
   }, [treatment?.id]);
 
   const paymentAmount = parseFloat(newPayment.monto_pago || '0');
@@ -275,7 +287,7 @@ export default function PaymentManagementModal({
       }
     }
     return { valid: true as const };
-  }, [effectiveFeeSplits, feeSplitTotals, paymentHnl]);
+  }, [effectiveFeeSplits, feeSplitTotals.total, paymentHnl]);
 
   if (!treatment) return null;
 
@@ -396,7 +408,17 @@ export default function PaymentManagementModal({
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={onApplyCredit}
+                  onClick={() => {
+                    if (applyingCredit || !creditAmount || parseFloat(creditAmount) <= 0) return;
+                    const amount = parseFloat(creditAmount);
+                    const splits = computeFeeSplitsForPayment(
+                      amount,
+                      feeSplits,
+                      treatmentDefaultSplit,
+                      flexibleDoctorIds,
+                    );
+                    onApplyCredit(splits);
+                  }}
                   className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-600"
                   disabled={applyingCredit || !creditAmount || parseFloat(creditAmount) <= 0}
                 >
@@ -664,11 +686,11 @@ export default function PaymentManagementModal({
 
               {paymentHistorySection}
             </div>
+            </div>
           </div>
         </div>
-      </div>
-    );
-  }
+      );
+    }
 
   return <>{content}</>;
 }

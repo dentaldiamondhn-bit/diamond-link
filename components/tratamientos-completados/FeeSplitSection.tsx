@@ -7,7 +7,7 @@ import type { TreatmentDefaultSplit } from '../../src/lib/feeSplitDefaults';
 import type { PayoutMethod, PayoutStatus } from '../../src/lib/feeSplitPayout';
 import CurrencyAmountInput from '../ui/CurrencyAmountInput';
 
-interface FeeSplitRow {
+export interface FeeSplitRow {
   doctor_id: string;
   doctor_name: string;
   split_mode: 'percentage' | 'fixed_amount';
