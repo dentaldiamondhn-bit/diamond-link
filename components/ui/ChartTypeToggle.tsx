@@ -3,12 +3,16 @@
 import { AreaChart, BarChart3, LineChart } from 'lucide-react';
 import type { ChartType } from '@/components/ui/CashFlowChart';
 
-const CHART_TYPE_LABELS: Record<ChartType, string> = {
+export type ExtendedChartType = ChartType | 'donut' | 'pie';
+
+const CHART_TYPE_LABELS: Record<ExtendedChartType, string> = {
   area: 'Área',
   bar: 'Barras',
   stacked: 'Apiladas',
   line: 'Líneas',
   mixed: 'Mixto',
+  donut: 'Dona',
+  pie: 'Pastel',
 };
 
 const StackedIcon = () => (
@@ -32,30 +36,48 @@ const MixedIcon = () => (
   </svg>
 );
 
-const ICONS: Record<ChartType, React.ReactNode> = {
+const DonutIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <circle cx="7" cy="7" r="5.5" stroke="currentColor" strokeWidth="2.5" fill="none" opacity="0.7" />
+    <path d="M7 2.5 C7 2.5 7 1.5 7 1.5" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+  </svg>
+);
+
+const PieIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <circle cx="7" cy="7" r="5.5" fill="currentColor" opacity="0.7" />
+    <path d="M7 7 L7 1.5" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" />
+    <path d="M7 7 L12.5 7" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" />
+  </svg>
+);
+
+const ICONS: Record<ExtendedChartType, React.ReactNode> = {
   area: <AreaChart size={14} />,
   bar: <BarChart3 size={14} />,
   stacked: <StackedIcon />,
   line: <LineChart size={14} />,
   mixed: <MixedIcon />,
+  donut: <DonutIcon />,
+  pie: <PieIcon />,
 };
 
+const DEFAULT_MODES: ExtendedChartType[] = ['area', 'bar', 'stacked', 'line', 'mixed'];
+
 interface ChartTypeToggleProps {
-  value: ChartType;
-  onChange: (type: ChartType) => void;
+  value: ExtendedChartType;
+  onChange: (type: ExtendedChartType) => void;
   className?: string;
+  modes?: ExtendedChartType[];
 }
 
-export function ChartTypeToggle({ value, onChange, className = '' }: ChartTypeToggleProps) {
-  const chartTypes: ChartType[] = ['area', 'bar', 'stacked', 'line', 'mixed'];
-
+export function ChartTypeToggle({ value, onChange, className = '', modes = DEFAULT_MODES }: ChartTypeToggleProps) {
   return (
     <div
       className={`inline-flex items-center gap-0.5 rounded-lg border border-slate-200/80 dark:border-white/10 bg-slate-100/70 dark:bg-white/[0.04] p-0.5 backdrop-blur-md ${className}`}
       role="group"
       aria-label="Tipo de gráfico"
     >
-      {chartTypes.map((type) => (
+      {modes.map((type) => (
         <button
           key={type}
           type="button"
