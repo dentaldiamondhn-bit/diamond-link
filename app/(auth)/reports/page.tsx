@@ -19,8 +19,9 @@ import { PaymentService } from '@/services/paymentService';
 import { realtimeSupabase } from '@/lib/supabase';
 import { FinancialExportButton } from '@/components/FinancialExportButton';
 import { CashFlowChart } from '@/components/ui/CashFlowChart';
-import { ChartTypeToggle } from '@/components/ui/ChartTypeToggle';
+import { ChartTypeToggle, type ExtendedChartType } from '@/components/ui/ChartTypeToggle';
 import { MicroSparkline } from '@/components/ui/MicroSparkline';
+import type { ChartType as CashFlowChartType } from '@/components/ui/CashFlowChart';
 import type {
   DailyFinancialData,
   MonthlyFinancialData,
@@ -67,7 +68,8 @@ import {
   FiCheckCircle,
   FiAlertCircle,
   FiInfo,
-  FiX
+  FiX,
+  FiSearch
 } from 'react-icons/fi';
 
 const COLORS = {
@@ -85,6 +87,7 @@ const COLORS = {
 };
 
 type ReportChartType = 'area' | 'bar' | 'stacked' | 'line' | 'mixed';
+type CircularChartType = 'donut' | 'pie' | 'bar' | 'line' | 'area';
 
 function formatEsHnNumber(value: unknown): string {
   const numeric = Number(value) || 0;
@@ -276,6 +279,101 @@ function AnimatedChart({ children }: { children: React.ReactNode }) {
   return <div>{children}</div>;
 }
 
+interface PatientDistributionChartProps {
+  chartType: ExtendedChartType;
+  patientStats: any;
+  patientDemographics: any;
+  chartGridStroke: string;
+  chartAxisStroke: string;
+  COLORS: Record<string, string>;
+}
+
+function PatientDistributionChart({
+  chartType,
+  patientStats,
+  patientDemographics,
+  chartGridStroke,
+  chartAxisStroke,
+  COLORS,
+}: PatientDistributionChartProps) {
+  const chartData = [
+    { name: 'Nuevos', value: patientStats.newPatients || 0, fill: COLORS.blue },
+    { name: 'Recurrentes', value: patientStats.returningPatients || 0, fill: COLORS.green },
+    { name: 'Masculino', value: patientDemographics.genderDistribution?.masculino || 0, fill: COLORS.blue },
+    { name: 'Femenino', value: patientDemographics.genderDistribution?.femenino || 0, fill: COLORS.pink },
+    { name: '0-17', value: patientDemographics.ageCategories?.['0-17'] || 0, fill: COLORS.cyan },
+    { name: '18-25', value: patientDemographics.ageCategories?.['18-25'] || 0, fill: COLORS.blue },
+    { name: '26-35', value: patientDemographics.ageCategories?.['26-35'] || 0, fill: COLORS.purple },
+    { name: '36-45', value: patientDemographics.ageCategories?.['36-45'] || 0, fill: COLORS.pink },
+    { name: '46-55', value: patientDemographics.ageCategories?.['46-55'] || 0, fill: COLORS.rose },
+    { name: '56-65', value: patientDemographics.ageCategories?.['56-65'] || 0, fill: COLORS.orange },
+    { name: '65+', value: patientDemographics.ageCategories?.['65+'] || 0, fill: COLORS.amber },
+  ].filter(d => d.value > 0);
+  
+  const isCircular = chartType === 'donut' || chartType === 'pie';
+  const innerRadius = chartType === 'donut' ? 60 : 0;
+  
+  const chartContent = isCircular ? (
+    <PieChart>
+      <Pie
+        data={chartData}
+        cx="50%"
+        cy="50%"
+        innerRadius={innerRadius}
+        outerRadius={100}
+        paddingAngle={3}
+        dataKey="value"
+        label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+        labelLine={true}
+      >
+        {chartData.map((d, i) => <Cell key={`cell-${i}`} fill={d.fill} />)}
+      </Pie>
+      <Tooltip content={<CustomTooltip />} />
+      <Legend verticalAlign="bottom" height={36} formatter={(value) => <span className="text-slate-600 dark:text-slate-400">{value}</span>} />
+    </PieChart>
+  ) : chartType === 'bar' ? (
+    <BarChart data={chartData} layout="vertical">
+      <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} />
+      <XAxis type="number" stroke={chartAxisStroke} fontSize={11} allowDecimals={false} />
+      <YAxis type="category" dataKey="name" stroke={chartAxisStroke} fontSize={11} width={80} />
+      <Tooltip content={<CustomTooltip />} />
+      <Bar dataKey="value" name="Pacientes" radius={[0, 4, 4, 0]} maxBarSize={30}>
+        {chartData.map((d, i) => <Cell key={`cell-${i}`} fill={d.fill} />)}
+      </Bar>
+    </BarChart>
+  ) : chartType === 'line' ? (
+    <LineChart data={chartData}>
+      <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} />
+      <XAxis dataKey="name" stroke={chartAxisStroke} fontSize={11} />
+      <YAxis stroke={chartAxisStroke} fontSize={11} allowDecimals={false} />
+      <Tooltip content={<CustomTooltip />} />
+      <Line type="monotone" dataKey="value" stroke={COLORS.teal} strokeWidth={2} dot={{ r: 4, strokeWidth: 2 }} activeDot={{ r: 6, strokeWidth: 2 }} />
+    </LineChart>
+  ) : (
+    <AreaChart data={chartData}>
+      <defs>
+        <linearGradient id="demoAreaGradient" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="5%" stopColor={COLORS.teal} stopOpacity={0.4} />
+          <stop offset="95%" stopColor={COLORS.teal} stopOpacity={0} />
+        </linearGradient>
+      </defs>
+      <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} />
+      <XAxis dataKey="name" stroke={chartAxisStroke} fontSize={11} />
+      <YAxis stroke={chartAxisStroke} fontSize={11} allowDecimals={false} />
+      <Tooltip content={<CustomTooltip />} />
+      <Area type="monotone" dataKey="value" stroke={COLORS.teal} strokeWidth={2} fill="url(#demoAreaGradient)" />
+    </AreaChart>
+  );
+  
+  return (
+    <div className="h-[260px] w-full min-w-0">
+      <ResponsiveContainer width="100%" height="100%">
+        {chartContent}
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
 function SkeletonCard() {
   return (
     <div className="animate-pulse rounded-2xl border border-slate-200 bg-white p-4 dark:border-white/[0.08] dark:bg-slate-900/50">
@@ -337,11 +435,12 @@ export default function ReportsPage() {
   const [appliedStartDate, setAppliedStartDate] = useState(initialRange.startDate);
   const [appliedEndDate, setAppliedEndDate] = useState(initialRange.endDate);
   const [reloadTrigger, setReloadTrigger] = useState(0);
-  const [cashFlowChartType, setCashFlowChartType] = useState<ReportChartType>('area');
-  const [patientChartType, setPatientChartType] = useState<ReportChartType>('area');
-  const [treatmentChartType, setTreatmentChartType] = useState<ReportChartType>('bar');
-  const [doctorVolumeChartType, setDoctorVolumeChartType] = useState<ReportChartType>('bar');
-  const [doctorFinanceChartType, setDoctorFinanceChartType] = useState<ReportChartType>('bar');
+  const [cashFlowChartType, setCashFlowChartType] = useState<CashFlowChartType>('area');
+  const [patientChartType, setPatientChartType] = useState<CashFlowChartType>('area');
+  const [patientDistChartType, setPatientDistChartType] = useState<CircularChartType>('donut');
+  const [treatmentChartType, setTreatmentChartType] = useState<CashFlowChartType>('bar');
+  const [doctorVolumeChartType, setDoctorVolumeChartType] = useState<CashFlowChartType>('bar');
+  const [doctorFinanceChartType, setDoctorFinanceChartType] = useState<CashFlowChartType>('bar');
   const currentDatesRef = useRef<{ start: string; end: string }>({
     start: initialRange.startDate,
     end: initialRange.endDate,
@@ -356,8 +455,13 @@ export default function ReportsPage() {
   const [patientAnalytics, setPatientAnalytics] = useState<any[]>([]);
   const [financialTransactions, setFinancialTransactions] = useState<any[]>([]);
   const [monthlyIncome, setMonthlyIncome] = useState<any[]>([]);
-  const [sortBy, setSortBy] = useState<'totalSpent' | 'outstandingBalance' | 'lastVisit' | 'treatments'>('totalSpent');
-  const [filterStatus, setFilterStatus] = useState<'all' | 'Con Saldo' | 'Al Día' | 'Sin Tratamientos'>('all');
+  const [sortBy, setSortBy] = useState<'totalSpent' | 'outstandingBalance' | 'lastVisit' | 'treatments' | 'totalTreatments' | 'nombre' | 'totalPaid' | 'paymentPercentage' | 'identidad' | 'telefono' | 'status'>('totalSpent');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+  const [filterStatus, setFilterStatus] = useState<'all' | 'Con Saldo' | 'Al Día' | 'Sin Tratamientos' | 'Nuevos' | 'Recurrentes'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedLetter, setSelectedLetter] = useState<string | null>(null);
+  const [pageSize, setPageSize] = useState(25);
+  const [currentPage, setCurrentPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [sectionErrors, setSectionErrors] = useState<Record<string, string> | null>(null);
@@ -754,7 +858,6 @@ export default function ReportsPage() {
     { id: 'overview', label: 'Resumen', icon: FiPieChart },
     ...(isAdminRole ? [{ id: 'doctors', label: 'Doctores', icon: FiUserCheck }] : []),
     { id: 'patients', label: 'Pacientes', icon: FiUsers },
-    { id: 'patient-data', label: 'Datos Pacientes', icon: FiBarChart2 },
     { id: 'treatments', label: 'Tratamientos', icon: FiActivity },
     { id: 'financial', label: 'Financiero', icon: FiDollarSign },
     { id: 'promotions', label: 'Promociones', icon: FiGift }
@@ -1044,7 +1147,7 @@ export default function ReportsPage() {
                                 </h3>
                                 <ChartTypeToggle
                                   value={patientChartType}
-                                  onChange={setPatientChartType}
+                                  onChange={setPatientChartType as (type: ExtendedChartType) => void}
                                 />
                               </div>
                               <ResponsiveContainer width="100%" height={280}>
@@ -1149,10 +1252,10 @@ export default function ReportsPage() {
                                   <h3 className="text-sm font-medium text-slate-900 dark:text-slate-100">
                                     Tratamientos Realizados
                                   </h3>
-                                  <ChartTypeToggle
-                                    value={treatmentChartType}
-                                    onChange={setTreatmentChartType}
-                                  />
+                                <ChartTypeToggle
+                                  value={treatmentChartType}
+                                  onChange={setTreatmentChartType as (type: ExtendedChartType) => void}
+                                />
                                 </div>
                                 <ResponsiveContainer width="100%" height={280}>
                                   {treatmentChartType === 'bar' ? (
@@ -1359,10 +1462,10 @@ export default function ReportsPage() {
                               <div className={cn(REPORT_CARD, 'p-5')}>
                                 <div className="mb-4 flex items-center justify-between gap-3">
                                   <h3 className="text-sm font-medium text-slate-900 dark:text-slate-100">Actividad Clínica por Doctor</h3>
-                                  <ChartTypeToggle
-                                    value={doctorVolumeChartType}
-                                    onChange={setDoctorVolumeChartType}
-                                  />
+                                <ChartTypeToggle
+                                  value={doctorVolumeChartType}
+                                  onChange={setDoctorVolumeChartType as (type: ExtendedChartType) => void}
+                                />
                                 </div>
                                 <ResponsiveContainer width="100%" height={300}>
                                   {doctorVolumeChartType === 'line' ? (
@@ -1430,10 +1533,10 @@ export default function ReportsPage() {
                               <div className={cn(REPORT_CARD, 'p-5')}>
                                 <div className="mb-4 flex items-center justify-between gap-3">
                                   <h3 className="text-sm font-medium text-slate-900 dark:text-slate-100">Finanzas y Honorarios por Doctor</h3>
-                                  <ChartTypeToggle
-                                    value={doctorFinanceChartType}
-                                    onChange={setDoctorFinanceChartType}
-                                  />
+                                <ChartTypeToggle
+                                  value={doctorFinanceChartType}
+                                  onChange={setDoctorFinanceChartType as (type: ExtendedChartType) => void}
+                                />
                                 </div>
                                 <ResponsiveContainer width="100%" height={300}>
                                   {doctorFinanceChartType === 'line' ? (
@@ -1591,84 +1694,469 @@ export default function ReportsPage() {
 
                     {activeTab === 'patients' && (
                       <div className="space-y-5">
-                        <h2 className="text-base font-medium text-slate-900 dark:text-slate-100">Análisis de Pacientes</h2>
-
-                        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                        {/* 2-column grid: Distribución de Pacientes (left) + Resumen Demográfico (right) */}
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
+                          {/* Left: Distribución de Pacientes - single cohesive chart */}
                           <AnimatedChart>
-                            <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white/80 dark:bg-slate-900/50 backdrop-blur-sm p-5">
-                              <h3 className="mb-4 text-sm font-medium text-slate-900 dark:text-slate-100">Distribución de Pacientes</h3>
-                              <ResponsiveContainer width="100%" height={280}>
-                                <PieChart>
-                                  <Pie
-                                    data={[
-                                      { name: 'Nuevos', value: patientStats.newPatients || 0, fill: COLORS.blue },
-                                      { name: 'Recurrentes', value: patientStats.returningPatients || 0, fill: COLORS.green }
-                                    ]}
-                                    cx="50%"
-                                    cy="50%"
-                                    innerRadius={60}
-                                    outerRadius={100}
-                                    paddingAngle={5}
-                                    dataKey="value"
-                                  >
-                                    {[COLORS.blue, COLORS.green].map((color, index) => (
-                                      <Cell key={`cell-${index}`} fill={color} />
-                                    ))}
-                                  </Pie>
-                                  <Tooltip content={<CustomTooltip />} />
-                                  <Legend 
-                                    verticalAlign="bottom" 
-                                    height={36}
-                                    formatter={(value) => <span className="text-slate-600 dark:text-slate-400">{value}</span>}
-                                  />
-                                </PieChart>
-                              </ResponsiveContainer>
+                            <div className={cn(REPORT_CARD, 'p-5 h-full flex flex-col')}>
+                              <div className="mb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                <h3 className="text-sm font-medium text-slate-900 dark:text-slate-100">Distribución de Pacientes</h3>
+                                <ChartTypeToggle
+                                  value={patientDistChartType}
+                                  onChange={setPatientDistChartType as (type: ExtendedChartType) => void}
+                                  modes={['donut', 'pie', 'bar', 'line', 'area']}
+                                />
+                              </div>
+                              <PatientDistributionChart
+                                chartType={patientDistChartType}
+                                patientStats={patientStats}
+                                patientDemographics={patientDemographics}
+                                chartGridStroke={chartGridStroke}
+                                chartAxisStroke={chartAxisStroke}
+                                COLORS={COLORS}
+                              />
                             </div>
-                          </AnimatedChart>
-                          
-                          <AnimatedChart>
-                            <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white/80 dark:bg-slate-900/50 backdrop-blur-sm p-5">
-                              <h3 className="mb-4 text-sm font-medium text-slate-900 dark:text-slate-100">Demografía</h3>
-                              <div className="space-y-5">
-                                <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 dark:border-white/[0.06] dark:bg-white/[0.03]">
-                                  <span className="text-sm text-slate-500 dark:text-slate-400">Edad Promedio</span>
-                                  <span className="text-lg font-medium text-slate-900 dark:text-slate-100 tabular-nums">{patientDemographics.averageAge || 0} años</span>
-                                </div>
-
-                                <div>
-                                  <span className="mb-3 block text-xs font-medium text-slate-500 dark:text-slate-400">Distribución de Género</span>
-                                  <div className="space-y-2">
-                                    <div className="flex items-center gap-3">
-                                      <div className="h-2 w-2 rounded-full bg-blue-400" />
-                                      <span className="text-sm text-slate-600 dark:text-slate-400">Masculino</span>
-                                      <span className="ml-auto text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">
-                                        {patientDemographics.genderDistribution?.masculino || 0}
-                                      </span>
-                                    </div>
-                                    <div className="flex items-center gap-3">
-                                      <div className="h-2 w-2 rounded-full bg-pink-400" />
-                                      <span className="text-sm text-slate-600 dark:text-slate-400">Femenino</span>
-                                      <span className="ml-auto text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">
-                                        {patientDemographics.genderDistribution?.femenino || 0}
-                                      </span>
-                                    </div>
+                            </AnimatedChart>
+                            
+                            {/* Right: Resumen Demográfico - compact card */}
+                            <AnimatedChart>
+                          <div className={cn(REPORT_CARD, 'p-4 space-y-3 h-full flex flex-col')}>
+                            <div className="flex items-center justify-between border-b border-white/[0.06] pb-2.5">
+                              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Resumen Demográfico</span>
+                            </div>
+                            <div className="grid grid-cols-2 gap-6">
+                              <div className="space-y-1">
+                                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Total Pacientes</span>
+                                <p className="text-lg font-bold text-slate-900 dark:text-slate-100 tabular-nums">{patientStats.totalPatients || 0}</p>
+                              </div>
+                              <div className="space-y-1">
+                                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Edad Promedio</span>
+                                <p className="text-lg font-bold text-slate-900 dark:text-slate-100 tabular-nums">{patientDemographics.averageAge || 0} años</p>
+                              </div>
+                              <div className="space-y-1 pr-5 border-r border-white/[0.06]">
+                                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Nuevos / Recurrentes</span>
+                                <div className="flex items-center justify-between gap-2 text-sm">
+                                  <div className="flex items-center gap-1.5">
+                                    <div className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: COLORS.blue }} />
+                                    <span className="text-slate-600 dark:text-slate-400">Nuevos</span>
                                   </div>
+                                  <span className="font-medium text-slate-900 dark:text-slate-100 tabular-nums">{patientStats.newPatients || 0}</span>
                                 </div>
-
-                                <div>
-                                  <span className="mb-3 block text-xs font-medium text-slate-500 dark:text-slate-400">Categorías de Edad</span>
-                                  <div className="grid grid-cols-2 gap-2">
-                                    {Object.entries(patientDemographics.ageCategories || {}).map(([range, count]: [string, any]) => (
-                                      <div key={range} className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 dark:border-white/[0.06] dark:bg-white/[0.03]">
-                                        <span className="text-xs text-slate-600 dark:text-slate-400">{range}</span>
-                                        <span className="text-xs font-medium text-slate-900 dark:text-slate-100 tabular-nums">{count}</span>
-                                      </div>
-                                    ))}
+                                <div className="flex items-center justify-between gap-2 text-sm">
+                                  <div className="flex items-center gap-1.5">
+                                    <div className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: COLORS.green }} />
+                                    <span className="text-slate-600 dark:text-slate-400">Recurrentes</span>
                                   </div>
+                                  <span className="font-medium text-slate-900 dark:text-slate-100 tabular-nums">{patientStats.returningPatients || 0}</span>
+                                </div>
+                              </div>
+                              <div className="space-y-1">
+                                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Género</span>
+                                <div className="flex items-center justify-between gap-2 text-sm">
+                                  <div className="flex items-center gap-1.5">
+                                    <div className="h-1.5 w-1.5 rounded-full bg-blue-400" />
+                                    <span className="text-slate-600 dark:text-slate-400">Masculino</span>
+                                  </div>
+                                  <span className="font-medium text-slate-900 dark:text-slate-100 tabular-nums">{patientDemographics.genderDistribution?.masculino || 0}</span>
+                                </div>
+                                <div className="flex items-center justify-between gap-2 text-sm">
+                                  <div className="flex items-center gap-1.5">
+                                    <div className="h-1.5 w-1.5 rounded-full bg-pink-400" />
+                                    <span className="text-slate-600 dark:text-slate-400">Femenino</span>
+                                  </div>
+                                  <span className="font-medium text-slate-900 dark:text-slate-100 tabular-nums">{patientDemographics.genderDistribution?.femenino || 0}</span>
                                 </div>
                               </div>
                             </div>
-                          </AnimatedChart>
+                            <div className="border-t border-white/[0.06] pt-2.5">
+                              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Categorías de Edad</span>
+                              <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                                {Object.entries(patientDemographics.ageCategories || {}).map(([range, count]: [string, any]) => (
+                                  count > 0 && (
+                                    <div key={range} className="flex items-center justify-between rounded-md bg-white/[0.03] border border-white/[0.06] px-2.5 py-1.5 text-xs">
+                                      <span className="text-slate-400">{range}</span>
+                                      <span className="font-semibold text-slate-100 tabular-nums">{count}</span>
+                                    </div>
+                                  )
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+                        </AnimatedChart>
+                      </div>
+
+                        {/* Patient Directory Table with Search, Filter, Pagination */}
+                        <AnimatedChart>
+                          <div className={cn(REPORT_CARD, 'overflow-hidden')}>
+                            {/* Toolbar */}
+                            <div className="border-b border-slate-200 dark:border-white/[0.08] p-4">
+                              <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                                <div className="flex flex-col sm:flex-row gap-3 w-full lg:w-auto">
+                                  {/* Search input */}
+                                  <div className="relative">
+                                    <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                                    <input
+                                      type="text"
+                                      placeholder="Buscar por nombre, identidad, teléfono..."
+                                      value={searchQuery}
+                                      onChange={(e) => {
+                                        setSearchQuery(e.target.value);
+                                        setSelectedLetter(null);
+                                        setCurrentPage(1);
+                                      }}
+                                      className="h-9 w-full sm:w-72 pl-10 pr-4 rounded-xl border border-slate-200 bg-white/80 text-sm text-slate-900 backdrop-blur-sm focus:outline-none focus:ring-1 focus:ring-teal-500/40 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-100"
+                                    />
+                                  </div>
+                                  {/* Quick filter */}
+                                  <select
+                                    value={filterStatus}
+                                    onChange={(e) => {
+                                      setFilterStatus(e.target.value as any);
+                                      setSelectedLetter(null);
+                                      setCurrentPage(1);
+                                    }}
+                                    className="h-9 rounded-xl border border-slate-200 bg-white/80 px-3 text-sm text-slate-900 focus:outline-none focus:ring-1 focus:ring-teal-500/40 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-100 dark:bg-slate-900 dark:text-slate-100"
+                                  >
+                                    <option value="all">Todos</option>
+                                    <option value="Con Saldo">Con saldo pendiente</option>
+                                    <option value="Al Día">Pagado al 100%</option>
+                                    <option value="Nuevos">Nuevos</option>
+                                    <option value="Recurrentes">Recurrentes</option>
+                                    <option value="Sin Tratamientos">Sin tratamientos</option>
+                                  </select>
+                                </div>
+                                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 w-full lg:w-auto justify-end">
+                                  {/* Export CSV */}
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      const csv = await ReportsService.exportPatientAnalyticsToCSV(patientAnalytics);
+                                      const blob = new Blob([csv], { type: 'text/csv' });
+                                      const url = window.URL.createObjectURL(blob);
+                                      const a = document.createElement('a');
+                                      a.href = url;
+                                      a.download = `patient-analytics-${new Date().toISOString().split('T')[0]}.csv`;
+                                      a.click();
+                                    }}
+                                    className="inline-flex h-9 items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-medium text-white transition-colors hover:bg-slate-700 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
+                                  >
+                                    <FiDownload className="h-4 w-4" />
+                                    Exportar CSV
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                            
+                            {/* Table with vertical index rail on right */}
+                            <div className="flex items-start gap-2">
+                              {/* Table - Left side */}
+                              <div className="flex-1 min-w-0 overflow-x-auto">
+                                <table className="min-w-full">
+                                  <thead className="bg-slate-50 dark:bg-white/[0.03] sticky top-0">
+                                    <tr>
+                                      {([
+                                        { key: 'nombre', label: 'Paciente' },
+                                        { key: 'identidad', label: 'Identidad' },
+                                        { key: 'telefono', label: 'Teléfono' },
+                                        { key: 'totalTreatments', label: 'Tratamientos' },
+                                        { key: 'totalSpent', label: 'Gasto Total' },
+                                        { key: 'totalPaid', label: 'Pagado' },
+                                        { key: 'outstandingBalance', label: 'Pendiente' },
+                                        { key: 'paymentPercentage', label: '% Pago' },
+                                        { key: 'lastVisit', label: 'Última Visita' },
+                                        { key: 'status', label: 'Estado' },
+                                      ] as const).map((col) => (
+                                      <th
+                                        key={col.key}
+                                        onClick={() => {
+                                          if (sortBy === col.key) {
+                                            setSortDir(sortDir === 'asc' ? 'desc' : 'asc');
+                                          } else {
+                                            setSortBy(col.key);
+                                            setSortDir(col.key === 'totalSpent' ? 'desc' : 'asc');
+                                          }
+                                        }}
+                                        className="px-4 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap cursor-pointer select-none hover:bg-slate-100 dark:hover:bg-white/[0.04]"
+                                      >
+                                        <div className="flex items-center gap-1">
+                                          {col.label}
+                                          {sortBy === col.key && (
+                                            <span className="inline-flex">
+                                              {sortDir === 'asc' ? '▲' : '▼'}
+                                            </span>
+                                          )}
+                                        </div>
+                                      </th>
+                                    ))}
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
+                                  {(() => {
+                                    let filtered = patientAnalytics;
+                                    
+                                    // Apply selected letter filter (alphabetical index)
+                                    if (selectedLetter) {
+                                      filtered = filtered.filter((p: any) => {
+                                        const name = p.nombre?.trim() || '';
+                                        if (!name) return false;
+                                        // Normalize: trim, uppercase, strip diacritics except Ñ
+                                        const firstChar = name
+                                          .normalize('NFD')
+                                          .replace(/[\u0300-\u036f]/g, '')
+                                          .charAt(0)
+                                          .toUpperCase();
+                                        if (selectedLetter === '#') {
+                                          // Match non-alphabetic (not A-Z or Ñ)
+                                          return !/^[A-ZÑ]$/.test(firstChar);
+                                        }
+                                        return firstChar === selectedLetter;
+                                      });
+                                    }
+                                    
+                                    // Apply search filter
+                                    if (searchQuery) {
+                                      const q = searchQuery.toLowerCase();
+                                      filtered = filtered.filter((p: any) =>
+                                        p.nombre?.toLowerCase().includes(q) ||
+                                        p.identidad?.toLowerCase().includes(q) ||
+                                        p.telefono?.toLowerCase().includes(q)
+                                      );
+                                    }
+                                    
+                                    // Apply status filter
+                                    if (filterStatus !== 'all') {
+                                      if (filterStatus === 'Nuevos' || filterStatus === 'Recurrentes') {
+                                        // These would need additional data - for now filter by treatment count
+                                        filtered = filtered.filter((p: any) =>
+                                          filterStatus === 'Nuevos' ? p.totalTreatments === 1 : p.totalTreatments > 1
+                                        );
+                                      } else {
+                                        filtered = filtered.filter((p: any) => p.status === filterStatus);
+                                      }
+                                    }
+                                    
+                                    // Apply sorting
+                                    filtered = [...filtered].sort((a: any, b: any) => {
+                                      let aVal = a[sortBy];
+                                      let bVal = b[sortBy];
+                                      
+                                      if (typeof aVal === 'string') {
+                                        aVal = aVal.toLowerCase();
+                                        bVal = bVal.toLowerCase();
+                                      }
+                                      
+                                      if (aVal < bVal) return sortDir === 'asc' ? -1 : 1;
+                                      if (aVal > bVal) return sortDir === 'asc' ? 1 : -1;
+                                      return 0;
+                                    });
+                                    
+                                    // Pagination
+                                    const totalItems = filtered.length;
+                                    const totalPages = Math.ceil(totalItems / pageSize) || 1;
+                                    if (currentPage > totalPages) setCurrentPage(totalPages);
+                                    const startIdx = (currentPage - 1) * pageSize;
+                                    const endIdx = Math.min(startIdx + pageSize, totalItems);
+                                    const paginated = filtered.slice(startIdx, endIdx);
+                                    
+                                    return (
+                                      <>
+                                        {paginated.map((patient: any, index: number) => (
+                                          <tr
+                                            key={patient.paciente_id || index}
+                                            className="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors"
+                                          >
+                                            <td className="px-4 py-3 whitespace-nowrap">
+                                              <div className="flex items-center gap-2">
+                                                <div className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-slate-100 text-xs font-medium text-slate-600 dark:border-white/[0.08] dark:bg-white/[0.06] dark:text-slate-300">
+                                                  {patient.nombre?.charAt(0) || 'P'}
+                                                </div>
+                                                <span className="font-medium text-slate-900 dark:text-slate-100 text-sm">{patient.nombre}</span>
+                                              </div>
+                                            </td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-600 dark:text-slate-400">{patient.identidad}</td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-600 dark:text-slate-400">{patient.telefono || 'N/A'}</td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-slate-900 dark:text-slate-100">{patient.totalTreatments}</td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold text-teal-600 dark:text-teal-400">{formatCurrency(patient.totalSpent)}</td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-green-600 dark:text-green-400">{formatCurrency(patient.totalPaid)}</td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-orange-600 dark:text-orange-400">{formatCurrency(patient.outstandingBalance)}</td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-slate-900 dark:text-slate-100">{patient.paymentPercentage.toFixed(1)}%</td>
+                                            <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-600 dark:text-slate-400">{patient.lastVisit}</td>
+                                            <td className="px-4 py-3 whitespace-nowrap">
+                                              <span className={`px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap ${
+                                                patient.status === 'Al Día' 
+                                                  ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' 
+                                                  : patient.status === 'Con Saldo'
+                                                  ? 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400'
+                                                  : 'bg-slate-100 text-slate-600 dark:bg-white/[0.06] dark:text-slate-300'
+                                              }`}>
+                                                {patient.status}
+                                              </span>
+                                            </td>
+                                          </tr>
+                                        ))}
+                                        {paginated.length === 0 && (
+                                          <tr>
+                                            <td colSpan={10} className="px-4 py-12 text-center text-slate-500 dark:text-slate-400">
+                                              No se encontraron pacientes
+                                            </td>
+                                          </tr>
+                                        )}
+                                      </>
+                                    );
+                                  })()}
+                                </tbody>
+                              </table>
+                            </div>
+                            
+                            {/* Vertical index rail on right edge */}
+                            <div className="shrink-0 flex flex-col items-center gap-0.5 py-1 px-1 rounded-lg bg-slate-900/40 border border-white/[0.06] self-stretch hidden lg:flex"
+                                 role="navigation"
+                                 aria-label="Índice alfabético">
+                              {['A','B','C','D','E','F','G','H','I','J','K','L','M','N','Ñ','O','P','Q','R','S','T','U','V','W','X','Y','Z','#'].map((letter) => (
+                                <button
+                                  key={letter}
+                                  type="button"
+                                  onClick={() => {
+                                    if (selectedLetter === letter) {
+                                      setSelectedLetter(null);
+                                    } else {
+                                      setSelectedLetter(letter);
+                                    }
+                                    setSearchQuery('');
+                                    setCurrentPage(1);
+                                  }}
+                                  className={`w-6 h-5 leading-none text-[11px] rounded transition-colors ${
+                                    selectedLetter === letter
+                                      ? 'bg-teal-500/20 text-teal-300'
+                                      : 'text-slate-500 hover:text-slate-300 hover:bg-white/[0.05]'
+                                  }`}
+                                  aria-pressed={selectedLetter === letter}
+                                  aria-label={`Filtrar por ${letter}`}
+                                >
+                                  {letter}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                            
+                              {/* Pagination footer */}
+                            {(() => {
+                              let filtered = patientAnalytics;
+                              
+                              // Apply selected letter filter (alphabetical index)
+                              if (selectedLetter) {
+                                filtered = filtered.filter((p: any) => {
+                                  const name = p.nombre?.trim() || '';
+                                  if (!name) return false;
+                                  const firstChar = name
+                                    .normalize('NFD')
+                                    .replace(/[\u0300-\u036f]/g, '')
+                                    .charAt(0)
+                                    .toUpperCase();
+                                  if (selectedLetter === '#') {
+                                    return !/^[A-ZÑ]$/.test(firstChar);
+                                  }
+                                  return firstChar === selectedLetter;
+                                });
+                              }
+                              
+                              // Apply search filter
+                              if (searchQuery) {
+                                const q = searchQuery.toLowerCase();
+                                filtered = filtered.filter((p: any) =>
+                                  p.nombre?.toLowerCase().includes(q) ||
+                                  p.identidad?.toLowerCase().includes(q) ||
+                                  p.telefono?.toLowerCase().includes(q)
+                                );
+                              }
+                              
+                              // Apply status filter
+                              if (filterStatus !== 'all') {
+                                if (filterStatus === 'Nuevos' || filterStatus === 'Recurrentes') {
+                                  filtered = filtered.filter((p: any) =>
+                                    filterStatus === 'Nuevos' ? p.totalTreatments === 1 : p.totalTreatments > 1
+                                  );
+                                } else {
+                                  filtered = filtered.filter((p: any) => p.status === filterStatus);
+                                }
+                              }
+                              
+                              const totalItems = filtered.length;
+                              const totalPages = Math.ceil(totalItems / pageSize) || 1;
+                              const startIdx = (currentPage - 1) * pageSize + 1;
+                              const endIdx = Math.min(currentPage * pageSize, totalItems);
+                              
+                              return totalPages > 1 ? (
+                                <div className="border-t border-slate-200 dark:border-white/[0.08] px-4 py-3 flex flex-col sm:flex-row items-center justify-between gap-3">
+                                  <span className="text-sm text-slate-600 dark:text-slate-400">
+                                    Mostrando {startIdx}–{endIdx} de {totalItems} pacientes
+                                  </span>
+                                  <div className="flex items-center gap-3">
+                                    <select
+                                      value={pageSize}
+                                      onChange={(e) => {
+                                        setPageSize(Number(e.target.value));
+                                        setCurrentPage(1);
+                                      }}
+                                      className="h-9 rounded-xl border border-slate-200 bg-white/80 px-3 text-sm text-slate-900 focus:outline-none focus:ring-1 focus:ring-teal-500/40 dark:border-white/10 dark:bg-slate-900 dark:text-slate-100"
+                                      style={{ colorScheme: 'dark' }}
+                                    >
+                                      <option value="10">10 por página</option>
+                                      <option value="25">25 por página</option>
+                                      <option value="50">50 por página</option>
+                                    </select>
+                                    <button
+                                      onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                                      disabled={currentPage === 1}
+                                      className="h-8 w-8 rounded-lg border border-slate-200 bg-white/80 text-slate-600 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-slate-100 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300"
+                                      aria-label="Página anterior"
+                                    >
+                                      <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
+                                    </button>
+                                    <span className="text-sm font-medium text-slate-900 dark:text-slate-100 w-12 text-center">
+                                      {currentPage} / {totalPages}
+                                    </span>
+                                    <button
+                                      onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                                      disabled={currentPage === totalPages}
+                                      className="h-8 w-8 rounded-lg border border-slate-200 bg-white/80 text-slate-600 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-slate-100 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300"
+                                      aria-label="Página siguiente"
+                                    >
+                                      <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : null;
+                            })()}
+                          </div>
+                        </AnimatedChart>
+
+                        {/* Summary Metrics */}
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
+                          <MetricCard
+                            title="Ingresos Totales de Pacientes"
+                            value={formatCurrency(patientAnalytics.reduce((sum: number, p: any) => sum + p.totalSpent, 0))}
+                            subtitle={`${patientAnalytics.length} pacientes`}
+                            icon={FiDollarSign}
+                          />
+                          <MetricCard
+                            title="Saldo Pendiente"
+                            value={formatCurrency(patientAnalytics.reduce((sum: number, p: any) => sum + p.outstandingBalance, 0))}
+                            subtitle={`${patientAnalytics.filter((p: any) => p.outstandingBalance > 0).length} con deuda`}
+                            icon={FiAlertCircle}
+                          />
+                          <MetricCard
+                            title="Cobrado"
+                            value={formatCurrency(patientAnalytics.reduce((sum: number, p: any) => sum + p.totalPaid, 0))}
+                            subtitle={`${((patientAnalytics.reduce((sum: number, p: any) => sum + p.totalPaid, 0) / (patientAnalytics.reduce((sum: number, p: any) => sum + p.totalSpent, 0) || 1)) * 100).toFixed(1)}% de ingresos`}
+                            icon={FiCheckCircle}
+                          />
+                          <MetricCard
+                            title="Gasto Promedio"
+                            value={formatCurrency(patientAnalytics.length > 0 ? patientAnalytics.reduce((sum: number, p: any) => sum + p.totalSpent, 0) / patientAnalytics.length : 0)}
+                            subtitle="Por paciente"
+                            icon={FiUsers}
+                          />
                         </div>
                       </div>
                     )}
@@ -1782,161 +2270,7 @@ export default function ReportsPage() {
                         </AnimatedChart>
                       </div>
                     )}
-
-                    {activeTab === 'patient-data' && (
-                      <div className="space-y-5">
-                        <h2 className="text-base font-medium text-slate-900 dark:text-slate-100">Análisis de Pacientes</h2>
-
-                        <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white/80 dark:bg-slate-900/50 backdrop-blur-sm p-4">
-                          <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
-                            <div className="flex flex-wrap gap-3">
-                              <label className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
-                                <span>Ordenar por</span>
-                                <select
-                                  value={sortBy}
-                                  onChange={(e) => setSortBy(e.target.value as any)}
-                                  className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-teal-500/40 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-slate-100"
-                                >
-                                  <option value="totalSpent">Gasto Total</option>
-                                  <option value="outstandingBalance">Saldo Pendiente</option>
-                                  <option value="lastVisit">Última Visita</option>
-                                  <option value="treatments"># Tratamientos</option>
-                                </select>
-                              </label>
-                              <label className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
-                                <span>Filtrar</span>
-                                <select
-                                  value={filterStatus}
-                                  onChange={(e) => setFilterStatus(e.target.value as any)}
-                                  className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-teal-500/40 dark:border-white/[0.08] dark:bg-white/[0.04] dark:text-slate-100"
-                                >
-                                  <option value="all">Todos</option>
-                                  <option value="Con Saldo">Con Saldo</option>
-                                  <option value="Al Día">Al Día</option>
-                                  <option value="Sin Tratamientos">Sin Tratamientos</option>
-                                </select>
-                              </label>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                const csv = await ReportsService.exportPatientAnalyticsToCSV(patientAnalytics);
-                                const blob = new Blob([csv], { type: 'text/csv' });
-                                const url = window.URL.createObjectURL(blob);
-                                const a = document.createElement('a');
-                                a.href = url;
-                                a.download = `patient-analytics-${new Date().toISOString().split('T')[0]}.csv`;
-                                a.click();
-                              }}
-                              className="inline-flex h-8 items-center justify-center gap-2 rounded-lg bg-slate-900 px-3 text-xs font-medium text-white transition-colors hover:bg-slate-700 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
-                            >
-                              <FiDownload className="h-4 w-4" />
-                              Exportar CSV
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* Patient Data Table */}
-                        <AnimatedChart>
-                          <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white/80 dark:bg-slate-900/50 backdrop-blur-sm overflow-hidden">
-                            <div className="overflow-x-auto">
-                              <table className="min-w-full">
-                                <thead className="bg-slate-50 dark:bg-white/[0.03] sticky top-0">
-                                  <tr>
-                                    {['Paciente', 'Identidad', 'Teléfono', 'Tratamientos', 'Gasto Total', 'Pagado', 'Pendiente', '% Pago', 'Última Visita', 'Estado'].map((header) => (
-                                      <th key={header} className="px-4 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                                        {header}
-                                      </th>
-                                    ))}
-                                  </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
-                                  {patientAnalytics
-                                    .filter(p => filterStatus === 'all' || p.status === filterStatus)
-                                    .sort((a: any, b: any) => {
-                                      switch (sortBy) {
-                                        case 'totalSpent':
-                                          return b.totalSpent - a.totalSpent;
-                                        case 'outstandingBalance':
-                                          return b.outstandingBalance - a.outstandingBalance;
-                                        case 'treatments':
-                                          return b.totalTreatments - a.totalTreatments;
-                                        case 'lastVisit':
-                                          return new Date(b.lastVisit).getTime() - new Date(a.lastVisit).getTime();
-                                        default:
-                                          return 0;
-                                      }
-                                    })
-                                    .map((patient: any, index: number) => (
-                                      <tr
-                                        key={index}
-                                        className="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors"
-                                      >
-                                        <td className="px-4 py-3 whitespace-nowrap">
-                                          <div className="flex items-center gap-2">
-                                            <div className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-slate-100 text-xs font-medium text-slate-600 dark:border-white/[0.08] dark:bg-white/[0.06] dark:text-slate-300">
-                                              {patient.nombre?.charAt(0) || 'P'}
-                                            </div>
-                                            <span className="font-medium text-slate-900 dark:text-slate-100 text-sm">{patient.nombre}</span>
-                                          </div>
-                                        </td>
-                                        <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-600 dark:text-slate-400">{patient.identidad}</td>
-                                        <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-600 dark:text-slate-400">{patient.telefono || 'N/A'}</td>
-                                        <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-slate-900 dark:text-slate-100">{patient.totalTreatments}</td>
-                                        <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold text-teal-600 dark:text-teal-400">{formatCurrency(patient.totalSpent)}</td>
-                                        <td className="px-4 py-3 whitespace-nowrap text-sm text-green-600 dark:text-green-400">{formatCurrency(patient.totalPaid)}</td>
-                                        <td className="px-4 py-3 whitespace-nowrap text-sm text-orange-600 dark:text-orange-400">{formatCurrency(patient.outstandingBalance)}</td>
-                                        <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-slate-900 dark:text-slate-100">{patient.paymentPercentage.toFixed(1)}%</td>
-                                        <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-600 dark:text-slate-400">{patient.lastVisit}</td>
-                                        <td className="px-4 py-3 whitespace-nowrap">
-                                          <span className={`px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap ${
-                                            patient.status === 'Al Día' 
-                                              ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' 
-                                              : patient.status === 'Con Saldo'
-                                              ? 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400'
-                                              : 'bg-slate-100 text-slate-600 dark:bg-white/[0.06] dark:text-slate-300'
-                                          }`}>
-                                            {patient.status}
-                                          </span>
-                                        </td>
-                                      </tr>
-                                    ))}
-                                </tbody>
-                              </table>
-                            </div>
-                          </div>
-                        </AnimatedChart>
-
-                        {/* Summary Metrics */}
-                        <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
-                          <MetricCard
-                            title="Ingresos Totales de Pacientes"
-                            value={formatCurrency(patientAnalytics.reduce((sum: number, p: any) => sum + p.totalSpent, 0))}
-                            subtitle={`${patientAnalytics.length} pacientes`}
-                            icon={FiDollarSign}
-                          />
-                          <MetricCard
-                            title="Saldo Pendiente"
-                            value={formatCurrency(patientAnalytics.reduce((sum: number, p: any) => sum + p.outstandingBalance, 0))}
-                            subtitle={`${patientAnalytics.filter((p: any) => p.outstandingBalance > 0).length} con deuda`}
-                            icon={FiAlertCircle}
-                          />
-                          <MetricCard
-                            title="Cobrado"
-                            value={formatCurrency(patientAnalytics.reduce((sum: number, p: any) => sum + p.totalPaid, 0))}
-                            subtitle={`${((patientAnalytics.reduce((sum: number, p: any) => sum + p.totalPaid, 0) / (patientAnalytics.reduce((sum: number, p: any) => sum + p.totalSpent, 0) || 1)) * 100).toFixed(1)}% de ingresos`}
-                            icon={FiCheckCircle}
-                          />
-                          <MetricCard
-                            title="Gasto Promedio"
-                            value={formatCurrency(patientAnalytics.length > 0 ? patientAnalytics.reduce((sum: number, p: any) => sum + p.totalSpent, 0) / patientAnalytics.length : 0)}
-                            subtitle="Por paciente"
-                            icon={FiUsers}
-                          />
-                        </div>
-                      </div>
-                    )}
-
+                    
                     {activeTab === 'financial' && (
                       <div className="space-y-5">
                         <div className="flex items-center justify-between gap-3">
