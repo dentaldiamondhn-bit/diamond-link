@@ -1,5 +1,6 @@
 import { createServerServiceClient } from '@/lib/supabase/server'
 import { meaningfulMedicalTags, splitField } from './medicalTags'
+import { normalizePhoneToE164 } from './phoneUtils'
 
 /**
  * Server-side counterpart of `patientLink.linkContactToPatient`.
@@ -83,7 +84,8 @@ export async function linkContactToPatient(contactId: string, pacienteId: string
     const { error } = await supabase.from('contact_phones').insert({
       contact_id: contactId,
       type: 'mobile',
-      phone_number: displayPhone,
+      phone_number: normalizePhoneToE164(displayPhone, patient.codigopais),
+      phone_country: digits(patient.codigopais) || null,
       is_primary: existingPhones.length === 0,
       user_id: contact.user_id ?? null,
     })
