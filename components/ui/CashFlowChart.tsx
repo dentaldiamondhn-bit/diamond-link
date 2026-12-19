@@ -177,27 +177,26 @@ export function CashFlowChart({
   };
 
   const title = isAdminMode ? 'Ingresos y Producción' : 'Flujo de Caja y Citas';
-  const subtitle = isAdminMode
-    ? 'Cobrado vs Facturado, citas programadas. Toggle "Por Doctor" para desglose.'
-    : 'Ingresos, citas y actividad clínica diaria.';
 
   const rootClasses = standalone
     ? 'rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white/80 dark:bg-slate-900/50 backdrop-blur-sm p-5'
     : 'w-full h-full';
   const headerClasses = standalone
-    ? 'flex flex-col gap-3 mb-4'
-    : 'flex flex-col gap-3 mb-4 p-4 bg-slate-50 dark:bg-slate-900/30 rounded-xl border border-slate-200 dark:border-white/10';
-  const chartAreaClasses = standalone ? 'h-[300px]' : 'h-[calc(100%-132px)] min-h-[260px]';
+    ? 'flex flex-col gap-2 mb-2'
+    : 'flex flex-col gap-2 mb-2 p-3 bg-slate-50 dark:bg-slate-900/30 rounded-xl border border-slate-200 dark:border-white/10';
+  const chartAreaClasses = standalone ? 'h-[280px]' : 'h-[calc(100%-108px)] min-h-[240px]';
 
   return (
     <div className={rootClasses}>
       <div className={headerClasses}>
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-          <div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
             <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">{title}</h3>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{subtitle}</p>
+            {!isAdminMode && (
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Ingresos, citas y actividad clínica diaria.</p>
+            )}
           </div>
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <ChartTypeToggle value={chartType} onChange={onChartTypeChange ?? (() => {})} />
             {!hideTimeframeSelect && (
               <select
@@ -211,44 +210,46 @@ export function CashFlowChart({
                 ))}
               </select>
             )}
-            {isAdminMode && (
-              <button
-                type="button"
-                onClick={() => handleDoctorBreakdownToggle(!showDoctorBreakdownLocal)}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium backdrop-blur-md transition-[background,border,opacity] duration-150 ${
-                  showDoctorBreakdownLocal
-                    ? 'border-teal-500/40 bg-teal-500/10 text-teal-700 dark:border-teal-500/30 dark:bg-teal-500/10 dark:text-teal-300'
-                    : 'border-slate-200 bg-slate-100/60 text-slate-500 opacity-60 dark:border-white/[0.06] dark:bg-white/[0.03] dark:text-slate-400'
-                }`}
-                aria-pressed={showDoctorBreakdownLocal}
-              >
-                <Users size={12} />
-                <span>Por Doctor</span>
-              </button>
-            )}
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Series del gráfico">
-          {currentSeries.map(({ key, label, dotClass }) => {
-            const active = activeSeries[key];
-            return (
-              <button
-                key={key}
-                type="button"
-                onClick={() => toggleSeries(key)}
-                aria-pressed={active}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium backdrop-blur-md transition-[background,border,opacity] duration-150 ${
-                  active
-                    ? 'border-slate-300/70 bg-white/80 text-slate-700 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-200'
-                    : 'border-slate-200 bg-slate-100/60 text-slate-400 opacity-60 dark:border-white/[0.06] dark:bg-white/[0.03] dark:text-slate-500'
-                }`}
-              >
-                <span className={`h-2 w-2 rounded-full ${active ? dotClass : 'bg-slate-300 dark:bg-slate-600'}`} />
-                {label}
-              </button>
-            );
-          })}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Series del gráfico">
+            {currentSeries.map(({ key, label, dotClass }) => {
+              const active = activeSeries[key];
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => toggleSeries(key)}
+                  aria-pressed={active}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium backdrop-blur-md transition-[background,border,opacity] duration-150 ${
+                    active
+                      ? 'border-slate-300/70 bg-white/80 text-slate-700 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-200'
+                      : 'border-slate-200 bg-slate-100/60 text-slate-400 opacity-60 dark:border-white/[0.06] dark:bg-white/[0.03] dark:text-slate-500'
+                  }`}
+                >
+                  <span className={`h-2 w-2 rounded-full ${active ? dotClass : 'bg-slate-300 dark:bg-slate-600'}`} />
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+          {isAdminMode && (
+            <button
+              type="button"
+              onClick={() => handleDoctorBreakdownToggle(!showDoctorBreakdownLocal)}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium backdrop-blur-md transition-[background,border,opacity] duration-150 ${
+                showDoctorBreakdownLocal
+                  ? 'border-teal-500/40 bg-teal-500/10 text-teal-700 dark:border-teal-500/30 dark:bg-teal-500/10 dark:text-teal-300'
+                  : 'border-slate-200 bg-slate-100/60 text-slate-500 opacity-60 dark:border-white/[0.06] dark:bg-white/[0.03] dark:text-slate-400'
+              }`}
+              aria-pressed={showDoctorBreakdownLocal}
+            >
+              <Users size={12} />
+              <span>Por Doctor</span>
+            </button>
+          )}
         </div>
       </div>
 
