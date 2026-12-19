@@ -51,7 +51,13 @@ export async function GET(
 
     const userMap = await getClerkUserIdentities(Array.from(userIdsToFetch));
 
+    // One entry per user: the owner row wins when the organizer is also an
+    // invitee on their own event (and duplicate invitee rows collapse), so
+    // client lists keyed by participant id never receive duplicate keys.
+    const seenUserIds = new Set<string>();
+
     if (eventData.user_id) {
+      seenUserIds.add(eventData.user_id);
       const owner = clerkIdentityOf(userMap, eventData.user_id);
       participants.push({
         id: eventData.user_id,
@@ -65,6 +71,8 @@ export async function GET(
 
     if (!inviteesError && invitees && invitees.length > 0) {
       for (const invitee of invitees) {
+        if (seenUserIds.has(invitee.user_id)) continue;
+        seenUserIds.add(invitee.user_id);
         const invited = clerkIdentityOf(userMap, invitee.user_id);
         participants.push({
           id: invitee.user_id,
