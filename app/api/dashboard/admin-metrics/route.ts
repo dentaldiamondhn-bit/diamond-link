@@ -92,7 +92,7 @@ export async function GET(req: NextRequest) {
       ReportsService.getOutstandingBalancesSummary(),
       InventarioService.getInventarioAlertsSummary(),
       ReportsService.getCobradoVsFacturadoSeries(startDate, endDate),
-      ReportsService.getDoctorProductivityTodayAndMonthly(),
+      ReportsService.getDoctorProductivityTodayAndMonthly(clinicTodayKey),
       ReportsService.getCubicleUtilizationToday(),
       ReportsService.getCobrosPendientesHoy(),
       ReportsService.getCitasSinConfirmarManana(),

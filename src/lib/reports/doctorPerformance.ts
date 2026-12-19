@@ -79,6 +79,17 @@ function normalizeDoctorName(value?: string | null): string {
   return name || UNASSIGNED_DOCTOR;
 }
 
+/**
+ * Normalizes a doctor name for cross-source matching (calendar `dentist`,
+ * treatment-item `doctor_name`, `doctors.name`): case-insensitive, trimmed,
+ * internal whitespace collapsed, and an optional `Dr.`/`Dra.` prefix ignored.
+ * Returns '' for blank input so callers can skip unassigned rows.
+ */
+export function normalizeDoctorNameForMatch(value?: unknown): string {
+  const collapsed = typeof value === 'string' ? value.trim().toLowerCase().replace(/\s+/g, ' ') : '';
+  return collapsed.replace(/^(?:dra|dr)\.?\s*/, '').trim();
+}
+
 function roundMoney(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
@@ -87,17 +98,28 @@ function roundPercent(value: number): number {
   return Math.round((value + Number.EPSILON) * 10) / 10;
 }
 
-function buildDoctorShares(
+/**
+ * Per-doctor share (0..1) of a treatment total, weighted by each performed
+ * item's `precio_final * cantidad`. Items without a performing doctor — and
+ * treatments with no items at all — fall back to `fallbackDoctorName` (e.g.
+ * the parent record's doctor); without a fallback they land on
+ * `Sin Doctor Asignado`.
+ */
+export function buildDoctorShares(
   treatment: DoctorPerformanceTreatment,
-  convertToHNL: (amount: number, currency?: string) => number
+  convertToHNL: (amount: number, currency?: string) => number,
+  fallbackDoctorName?: string | null
 ): Map<string, number> {
+  const fallback =
+    (typeof fallbackDoctorName === 'string' && fallbackDoctorName.trim()) || UNASSIGNED_DOCTOR;
   const details = Array.isArray(treatment.vista_tratamientos_realizados_detalles)
     ? treatment.vista_tratamientos_realizados_detalles
     : [];
   const weights = new Map<string, number>();
 
   for (const detail of details) {
-    const name = normalizeDoctorName(detail.doctor_name);
+    const rawName = typeof detail.doctor_name === 'string' ? detail.doctor_name.trim() : '';
+    const name = rawName || fallback;
     const lineAmount =
       convertToHNL(Number(detail.precio_final) || 0, treatment.moneda || undefined) *
       (Number(detail.cantidad) || 1);
@@ -105,7 +127,7 @@ function buildDoctorShares(
   }
 
   if (weights.size === 0) {
-    weights.set(UNASSIGNED_DOCTOR, 1);
+    weights.set(fallback, 1);
   }
 
   const totalWeight = Array.from(weights.values()).reduce((sum, weight) => sum + weight, 0);
@@ -279,6 +301,70 @@ export function aggregateDoctorPerformance(
       if (b.tratamientos !== a.tratamientos) return b.tratamientos - a.tratamientos;
       return a.name.localeCompare(b.name, 'es');
     });
+}
+
+export interface TodayActivityTreatmentItem {
+  tratamiento_completado_id?: string | null;
+  doctor_name?: string | null;
+  paciente_id?: string | null;
+}
+
+export interface TodayActivityEvent {
+  dentist?: string | null;
+  patient_id?: string | null;
+  status?: string | null;
+}
+
+/**
+ * Per-doctor activity count for a single clinic-local day: DISTINCT treatments
+ * performed (one per `tratamiento_completado_id`, no matter how many procedure
+ * items belong to it) plus non-cancelled calendar events assigned to the
+ * doctor. Events are deduped against treatments by patient slot — an event for
+ * a patient the same doctor already treated that day is the same visit and
+ * counts once. Keys are `normalizeDoctorNameForMatch` names.
+ */
+export function countTodayActivityPerDoctor(
+  treatmentItems: ReadonlyArray<TodayActivityTreatmentItem>,
+  events: ReadonlyArray<TodayActivityEvent>
+): Map<string, number> {
+  const treatmentsByDoctor = new Map<string, Set<string>>();
+  const treatedPatientsByDoctor = new Map<string, Set<string>>();
+
+  for (const item of treatmentItems) {
+    const doctor = normalizeDoctorNameForMatch(item.doctor_name);
+    if (!doctor) continue;
+    const treatmentId = item.tratamiento_completado_id ? String(item.tratamiento_completado_id) : '';
+    if (treatmentId) {
+      const treatments = treatmentsByDoctor.get(doctor) || new Set<string>();
+      treatments.add(treatmentId);
+      treatmentsByDoctor.set(doctor, treatments);
+    }
+    const patientId = item.paciente_id ? String(item.paciente_id) : '';
+    if (patientId) {
+      const patients = treatedPatientsByDoctor.get(doctor) || new Set<string>();
+      patients.add(patientId);
+      treatedPatientsByDoctor.set(doctor, patients);
+    }
+  }
+
+  const counts = new Map<string, number>();
+  for (const [doctor, treatments] of treatmentsByDoctor) {
+    counts.set(doctor, treatments.size);
+  }
+  for (const doctor of treatedPatientsByDoctor.keys()) {
+    if (!counts.has(doctor)) counts.set(doctor, 0);
+  }
+
+  for (const event of events) {
+    const doctor = normalizeDoctorNameForMatch(event.dentist);
+    if (!doctor) continue;
+    if (CANCELLED_STATUSES.has(String(event.status || '').toLowerCase())) continue;
+    const patientId = event.patient_id ? String(event.patient_id) : '';
+    if (patientId && treatedPatientsByDoctor.get(doctor)?.has(patientId)) continue;
+    counts.set(doctor, (counts.get(doctor) || 0) + 1);
+  }
+
+  return counts;
 }
 
 export interface FeeSplitAggregationRow {

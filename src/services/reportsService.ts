@@ -2,6 +2,9 @@ import { supabase as browserSupabase, createServiceClient } from '../lib/supabas
 import {
   aggregateDoctorPerformance,
   aggregateFeeSplitsByDoctor,
+  buildDoctorShares,
+  countTodayActivityPerDoctor,
+  normalizeDoctorNameForMatch,
   selectFeeSplitPaymentIds,
   type DoctorPerformanceAppointment,
   type DoctorPerformancePayment,
@@ -12,7 +15,8 @@ import {
 } from '../lib/reports/doctorPerformance';
 import {
   isAdvanceConceptEntry,
-  isCashLedgerEntry
+  isCashLedgerEntry,
+  isSaldoPositivoEntry
 } from './paymentAdvance';
 
 const supabase = typeof window === 'undefined' ? createServiceClient() : browserSupabase;
@@ -83,6 +87,10 @@ interface TreatmentDetailRow {
   cantidad: number;
   tratamiento_completado_id: string;
   creado_en: string;
+}
+
+interface TreatmentAttributionRow extends DoctorPerformanceTreatment {
+  patients?: Array<{ doctor?: string | null }> | { doctor?: string | null } | null;
 }
 
 interface PatientRow {
@@ -515,10 +523,13 @@ export class ReportsService {
           0
         );
 
+      // metodo_pago must be selected: isCashLedgerEntry/isSaldoPositivoEntry read
+      // it to exclude saldo_positivo credit applications, which were already
+      // counted as cash when the advance was originally received.
       if (!treatmentIds) {
         const { data, error } = await supabase
           .from('payments')
-          .select('monto_pago, moneda, monto_convertido, moneda_conversion, tasa_conversion')
+          .select('monto_pago, metodo_pago, moneda, monto_convertido, moneda_conversion, tasa_conversion')
           .gte('fecha_pago', clinicMonthStart)
           .lt('fecha_pago', clinicMonthEnd);
         if (error) throw error;
@@ -527,7 +538,7 @@ export class ReportsService {
 
       const payments = await this.batchInQuery<PaymentRow>(
         'payments',
-        'monto_pago, moneda, monto_convertido, moneda_conversion, tasa_conversion',
+        'monto_pago, metodo_pago, moneda, monto_convertido, moneda_conversion, tasa_conversion',
         'tratamiento_completado_id',
         treatmentIds,
         (q) => q.gte('fecha_pago', clinicMonthStart).lt('fecha_pago', clinicMonthEnd)
@@ -536,6 +547,108 @@ export class ReportsService {
     } catch (error) {
       console.error('Error fetching monthly cash income:', error);
       return 0;
+    }
+  }
+
+  /**
+   * Revenue (HNL) during the clinic-local month containing `clinicTodayKey`,
+   * attributed to the doctor who actually performed each treatment item
+   * (`vista_tratamientos_realizados_detalles.doctor_name`, the "Tratado por"
+   * field), proportional to each item's share of the treatment total. Items
+   * without a performing doctor — and treatments with no items at all — fall
+   * back to the parent record's doctor (`patients.doctor`).
+   *
+   * Cash payments use the same cash-ledger rules as getMonthlyCashIncome
+   * (isCashLedgerEntry + paymentToHNL). Credit-backed (saldo_positivo)
+   * settlements are included like the /reports honorarios rule: the underlying
+   * advance was already counted as clinic cash when received, so only the
+   * doctor's earned split fee (doctor_fee_splits.specialist_amount_hnl) is
+   * attributed — the settlement amount itself is never double-counted.
+   * Returns a map keyed by trimmed doctor name; payments not linked to a
+   * treatment cannot be attributed to a performing doctor and are skipped.
+   */
+  static async getMonthlyCashIncomeByPerformingDoctor(clinicTodayKey: string): Promise<Map<string, number>> {
+    const byDoctor = new Map<string, number>();
+    try {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(clinicTodayKey || '').slice(0, 10));
+      if (!m) return byDoctor;
+      const monthStart = `${m[1]}-${m[2]}-01`;
+      const lastDayOfMonth = new Date(Date.UTC(Number(m[1]), Number(m[2]), 0)).getUTCDate();
+      const monthEnd = `${m[1]}-${m[2]}-${String(lastDayOfMonth).padStart(2, '0')}`;
+
+      // cashOnly=false: credit-backed (saldo_positivo) settlements must be seen
+      // so visiting specialists' honorarios are not lost (see /reports rule).
+      const allPayments = await this.fetchPaymentsInRange(monthStart, monthEnd, false);
+      const linkedPayments = allPayments.filter((payment) => Boolean(payment.tratamiento_completado_id));
+      const cashPayments = linkedPayments.filter(isCashLedgerEntry);
+      const creditPayments = linkedPayments.filter(isSaldoPositivoEntry);
+      if (cashPayments.length === 0 && creditPayments.length === 0) return byDoctor;
+
+      if (cashPayments.length > 0) {
+        const treatmentIds = [...new Set(cashPayments.map((payment) => payment.tratamiento_completado_id as string))];
+        const treatments = await this.batchInQuery<TreatmentAttributionRow>(
+          'tratamientos_completados',
+          'id, total_final, moneda, patients!left(doctor), vista_tratamientos_realizados_detalles(doctor_name, precio_final, cantidad)',
+          'id',
+          treatmentIds
+        );
+
+        const sharesByTreatment = new Map<string, Map<string, number>>();
+        for (const treatment of treatments) {
+          const joinedPatients = Array.isArray(treatment.patients) ? treatment.patients[0] : treatment.patients;
+          const parentDoctor = String(joinedPatients?.doctor || '').trim();
+          sharesByTreatment.set(
+            treatment.id,
+            buildDoctorShares(
+              treatment,
+              (amount, currency) => this.toHNL(amount, currency),
+              parentDoctor || null
+            )
+          );
+        }
+
+        for (const payment of cashPayments) {
+          const shares = sharesByTreatment.get(payment.tratamiento_completado_id as string);
+          if (!shares) continue;
+          const amount = this.paymentToHNL(
+            payment.monto_pago,
+            payment.moneda,
+            payment.monto_convertido,
+            payment.moneda_conversion,
+            payment.tasa_conversion
+          );
+          for (const [name, share] of shares) {
+            byDoctor.set(name, (byDoctor.get(name) || 0) + amount * share);
+          }
+        }
+      }
+
+      if (creditPayments.length > 0) {
+        const creditPaymentIds = creditPayments
+          .map((payment) => payment.id)
+          .filter((id): id is string => Boolean(id));
+        if (creditPaymentIds.length > 0) {
+          const splits = await this.batchInQuery<DoctorFeeSplitRow>(
+            'doctor_fee_splits',
+            'doctor_name, specialist_amount_hnl, clinic_amount_hnl, payout_status',
+            'payment_id',
+            creditPaymentIds
+          );
+          for (const split of splits) {
+            const name = String(split.doctor_name || '').trim();
+            if (!name) continue;
+            byDoctor.set(name, (byDoctor.get(name) || 0) + (Number(split.specialist_amount_hnl) || 0));
+          }
+        }
+      }
+
+      for (const [name, amount] of byDoctor) {
+        byDoctor.set(name, Number(amount.toFixed(2)));
+      }
+      return byDoctor;
+    } catch (error) {
+      console.error('Error fetching monthly cash income by performing doctor:', error);
+      return byDoctor;
     }
   }
 
@@ -2464,58 +2577,114 @@ export class ReportsService {
   }
 
   /**
-   * Per-doctor productivity for today (appointments) and monthly (revenue).
+   * Per-doctor productivity for today (activity) and monthly (revenue).
    * Returns array per active doctor: { doctorName, specialty, appointmentsToday, monthlyRevenueHNL }.
-   * appointmentsToday = non-cancelled events for clinic-local today, grouped by dentist.
-   * monthlyRevenueHNL = cash received this month via getMonthlyCashIncome per doctor.
+   * appointmentsToday = clinic-local today's DISTINCT treatments performed
+   * (one per tratamiento_completado_id, not per procedure item row) plus
+   * non-cancelled calendar events, deduped by patient slot, matched against
+   * doctors by normalized name (case-insensitive, trimmed, Dr./Dra. prefix ignored).
+   * monthlyRevenueHNL = this month's revenue attributed to the item-level performing
+   * doctor via getMonthlyCashIncomeByPerformingDoctor (parent doctor only as fallback;
+   * credit-backed settlements contribute the specialist's split fee).
+   * `clinicTodayKey` ('YYYY-MM-DD') may be passed by the caller to reuse its clinic-local day.
    */
-  static async getDoctorProductivityTodayAndMonthly(): Promise<Array<{ doctorName: string; specialty: string; appointmentsToday: number; monthlyRevenueHNL: number }>> {
+  static async getDoctorProductivityTodayAndMonthly(
+    clinicTodayKey?: string
+  ): Promise<Array<{ doctorName: string; specialty: string; appointmentsToday: number; monthlyRevenueHNL: number }>> {
     try {
       // Get all active doctors
       const { data: doctors, error: doctorsError } = await supabase
         .from('doctors')
-        .select('name, specialty, user_email, user_id')
+        .select('name, specialty')
         .eq('is_active', true);
 
       if (doctorsError) throw doctorsError;
       if (!doctors || doctors.length === 0) return [];
 
-      // Get clinic-local today key
-      const clinicTodayKey = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Tegucigalpa' });
+      // Clinic-local today (America/Tegucigalpa), reusing the caller's key when given
+      const todayKey = /^\d{4}-\d{2}-\d{2}$/.test(String(clinicTodayKey || ''))
+        ? String(clinicTodayKey).slice(0, 10)
+        : new Date().toLocaleDateString('en-CA', { timeZone: CLINIC_TIME_ZONE });
 
-      // Get today's non-cancelled events grouped by dentist
+      // Today's non-cancelled calendar events (dentist, patient slot, status)
       const { data: todayEvents, error: eventsError } = await supabase
         .from('events')
-        .select('dentist, date, status')
-        .eq('date', clinicTodayKey)
+        .select('dentist, patient_id, status')
+        .eq('date', todayKey)
         .neq('status', 'cancelled');
 
       if (eventsError) throw eventsError;
 
-      const appointmentsByDoctor = new Map<string, number>();
-      for (const event of todayEvents || []) {
-        if (event.dentist) {
-          appointmentsByDoctor.set(event.dentist, (appointmentsByDoctor.get(event.dentist) || 0) + 1);
+      // Treatment items performed today (vista_tratamientos_realizados_detalles),
+      // bucketed by clinic-local day. Tegucigalpa is UTC-6 without DST:
+      // clinic-local midnight == 06:00 UTC.
+      const dayStart = new Date(`${todayKey}T06:00:00.000Z`);
+      const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
+      const { data: todayItems, error: itemsError } = await supabase
+        .from('vista_tratamientos_realizados_detalles')
+        .select('tratamiento_completado_id, doctor_name, paciente_id')
+        .gte('creado_en', dayStart.toISOString())
+        .lt('creado_en', dayEnd.toISOString());
+
+      if (itemsError) throw itemsError;
+
+      // The detail view leaves paciente_id null — backfill it from the parent
+      // treatment so calendar events can be deduped against treatments by
+      // patient slot (an event for a patient the doctor already treated today
+      // is the same visit and counts once).
+      const itemRows = (todayItems || []) as Array<{
+        tratamiento_completado_id?: string | null;
+        doctor_name?: string | null;
+        paciente_id?: string | null;
+      }>;
+      const treatmentIdsToday = [
+        ...new Set(
+          itemRows
+            .map((item) => item.tratamiento_completado_id)
+            .filter((id): id is string => Boolean(id))
+        ),
+      ];
+      const patientById = new Map<string, string>();
+      if (treatmentIdsToday.length > 0) {
+        const treatmentRows = await this.batchInQuery<{ id: string; paciente_id?: string | null }>(
+          'tratamientos_completados',
+          'id, paciente_id',
+          'id',
+          treatmentIdsToday
+        );
+        for (const row of treatmentRows) {
+          if (row.paciente_id) patientById.set(row.id, String(row.paciente_id));
         }
       }
-
-      // Get monthly revenue per doctor
-      const monthlyRevenue: Record<string, number> = {};
-      for (const doc of doctors) {
-        if (doc.user_email || doc.user_id) {
-          const revenue = await this.getMonthlyCashIncome(clinicTodayKey, doc.user_email, doc.user_id);
-          monthlyRevenue[doc.name] = revenue;
-        } else {
-          monthlyRevenue[doc.name] = 0;
-        }
-      }
-
-      return doctors.map(doc => ({
-        doctorName: doc.name,
-        specialty: doc.specialty || 'No especificada',
-        appointmentsToday: appointmentsByDoctor.get(doc.name) || 0,
-        monthlyRevenueHNL: monthlyRevenue[doc.name] || 0,
+      const enrichedItems = itemRows.map((item) => ({
+        ...item,
+        paciente_id:
+          item.paciente_id ||
+          (item.tratamiento_completado_id ? patientById.get(item.tratamiento_completado_id) : null) ||
+          null,
       }));
+
+      // Distinct treatments + deduped events
+      const activityByDoctor = countTodayActivityPerDoctor(enrichedItems, todayEvents || []);
+
+      // Monthly cash revenue attributed to the item-level performing doctor
+      const revenueByDoctor = await this.getMonthlyCashIncomeByPerformingDoctor(todayKey);
+      const revenueByNormalizedName = new Map<string, number>();
+      for (const [name, amount] of revenueByDoctor) {
+        const key = normalizeDoctorNameForMatch(name);
+        if (!key) continue;
+        revenueByNormalizedName.set(key, (revenueByNormalizedName.get(key) || 0) + amount);
+      }
+
+      return doctors.map(doc => {
+        const matchKey = normalizeDoctorNameForMatch(doc.name);
+        return {
+          doctorName: doc.name,
+          specialty: doc.specialty || 'No especificada',
+          appointmentsToday: activityByDoctor.get(matchKey) || 0,
+          monthlyRevenueHNL: revenueByNormalizedName.get(matchKey) || 0,
+        };
+      });
     } catch (error) {
       console.error('Error fetching doctor productivity:', error);
       return [];
