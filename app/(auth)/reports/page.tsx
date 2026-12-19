@@ -311,6 +311,34 @@ function PieSliceTooltip({ active, payload }: any) {
   );
 }
 
+/**
+ * In-slice count label for donut/pie: the numeric value in crisp white,
+ * centered in the slice's ring band, rendered ONLY for slices >= 8% so small
+ * segments (0-17, 56-65, 65+, …) never overlap or spill outside the circle.
+ * Returns null for smaller slices. labelLine stays false.
+ */
+function renderSliceCountLabel({ cx, cy, midAngle, innerRadius, outerRadius, value, percent }: any) {
+  if (percent == null || percent < 0.08) return null;
+  const RADIAN = Math.PI / 180;
+  const radius = innerRadius + (outerRadius - innerRadius) * 0.5;
+  const x = cx + radius * Math.cos(-midAngle * RADIAN);
+  const y = cy + radius * Math.sin(-midAngle * RADIAN);
+  return (
+    <text
+      x={x}
+      y={y}
+      fill="#fff"
+      fontSize={10}
+      fontWeight={600}
+      textAnchor="middle"
+      dominantBaseline="central"
+      style={{ pointerEvents: 'none' }}
+    >
+      {value}
+    </text>
+  );
+}
+
 interface PatientDistributionChartProps {
   chartType: ExtendedChartType;
   patientStats: any;
@@ -358,7 +386,7 @@ function PatientDistributionChart({
         outerRadius={100}
         paddingAngle={3}
         dataKey="value"
-        label={false}
+        label={renderSliceCountLabel}
         labelLine={false}
       >
         {chartData.map((d, i) => <Cell key={`cell-${i}`} fill={d.fill} />)}
@@ -423,9 +451,10 @@ function PatientDistributionChart({
       {isCircular ? (
         <div className="mt-2 flex flex-wrap justify-center gap-x-3 gap-y-1 text-[11px]">
           {chartData.map((d) => (
-            <span key={d.name} className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-400">
+            <span key={d.name} className="inline-flex items-center gap-1.5">
               <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: d.fill }} />
-              {d.name}
+              <span className="text-slate-500 dark:text-slate-400">{d.name}</span>
+              <span className="font-semibold text-slate-800 dark:text-slate-200 tabular-nums">{d.value}</span>
             </span>
           ))}
         </div>
