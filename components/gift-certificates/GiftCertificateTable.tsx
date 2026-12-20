@@ -12,7 +12,7 @@ import {
 import { GIFT_CERTIFICATE_STATUS_LABELS } from '@/lib/giftCertificates/constants';
 import type { GiftCertificateRecord, GiftCertificateStatus } from '@/lib/giftCertificates/types';
 
-export const GIFT_STATUS_BADGE_STYLES: Record<GiftCertificateStatus, string> = {
+const GIFT_STATUS_BADGE_STYLES: Record<GiftCertificateStatus, string> = {
   active: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
   redeemed: 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300',
   expired: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
