@@ -2,6 +2,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   resolveAdminGate,
+  resolveEffectiveRole,
   resolveInfraEndpointAccess,
   parseCommaSeparatedIds,
   unauthorizedResponse,
@@ -9,6 +10,38 @@ import {
   infraEndpointHiddenResponse,
   infraEndpointGuard,
 } from '../src/lib/apiSecurity.ts';
+
+describe('resolveEffectiveRole', () => {
+  test('trusts an exact admin claim without consulting the user record', () => {
+    assert.equal(resolveEffectiveRole('admin', 'doctor'), 'admin');
+    assert.equal(resolveEffectiveRole('admin', undefined), 'admin');
+  });
+
+  test('falls back to the live user record when claims lack the role', () => {
+    // The production failure: session claims default to 'staff' while the
+    // Clerk user record carries 'admin' (JWT template without public_metadata
+    // or a token minted before a role change).
+    assert.equal(resolveEffectiveRole('staff', 'admin'), 'admin');
+    assert.equal(resolveEffectiveRole(undefined, 'admin'), 'admin');
+    assert.equal(resolveEffectiveRole(null, 'admin'), 'admin');
+    assert.equal(resolveEffectiveRole('', 'admin'), 'admin');
+  });
+
+  test('keeps non-admin roles fail-closed', () => {
+    assert.equal(resolveEffectiveRole('staff', undefined), 'staff');
+    assert.equal(resolveEffectiveRole('staff', null), 'staff');
+    assert.equal(resolveEffectiveRole('doctor', 'doctor'), 'doctor');
+    assert.equal(resolveEffectiveRole('tech_support', 'tech_support'), 'tech_support');
+    // A display-style role string is not the exact 'admin' role.
+    assert.equal(resolveEffectiveRole('staff', 'Administrador'), 'administrador');
+    assert.equal(resolveAdminGate({ userId: 'u1', role: resolveEffectiveRole('staff', 'Administrador') }), 'forbidden');
+  });
+
+  test('lowercases the user record role', () => {
+    assert.equal(resolveEffectiveRole('staff', 'ADMIN'), 'admin');
+    assert.equal(resolveEffectiveRole(undefined, 'Admin'), 'admin');
+  });
+});
 
 describe('resolveAdminGate', () => {
   test('unauthorized when no session userId', () => {

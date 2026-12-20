@@ -1,7 +1,9 @@
-import { auth } from '@clerk/nextjs/server';
+import { auth, currentUser } from '@clerk/nextjs/server';
 import { roleFromSessionClaims } from '@/lib/calendarAuth';
 import {
+  isAdminRole,
   resolveAdminGate,
+  resolveEffectiveRole,
   unauthorizedResponse,
   forbiddenResponse,
 } from '@/lib/apiSecurity';
@@ -16,11 +18,27 @@ export async function requireSession(): Promise<SessionGateResult> {
     sessionClaims?: unknown;
   } | null;
   if (!session?.userId) return { ok: false, response: unauthorizedResponse() };
-  return {
-    ok: true,
-    userId: session.userId,
-    role: roleFromSessionClaims(session.sessionClaims),
-  };
+
+  const claimedRole = roleFromSessionClaims(session.sessionClaims);
+  let role = claimedRole;
+  if (!isAdminRole(role)) {
+    // Session claims can be stale or omit the role entirely (JWT template
+    // without public_metadata, or a token minted before a role change).
+    // Fall back to the live Clerk user record — the same source the
+    // client-side role hooks read — mirroring getCalendarSession's deep
+    // check (656dbb63). Fail-closed: when neither source grants admin,
+    // resolveAdminGate still denies.
+    try {
+      const user = await currentUser();
+      role = resolveEffectiveRole(
+        claimedRole,
+        (user?.publicMetadata as { role?: unknown } | null)?.role,
+      );
+    } catch {
+      // keep claim-derived role if the fetch fails
+    }
+  }
+  return { ok: true, userId: session.userId, role };
 }
 
 /**

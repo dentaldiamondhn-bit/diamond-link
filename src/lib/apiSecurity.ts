@@ -11,6 +11,28 @@ export function isAdminRole(role: string | null | undefined): boolean {
   return role === 'admin';
 }
 
+/**
+ * Resolve the effective role for server-side gates. Trusts an exact 'admin'
+ * claim; otherwise falls back to the live Clerk user record (the same source
+ * the client role hooks read), lowercased — mirroring the deep check that
+ * commit 656dbb63 added for the calendar/inventory gates, because session
+ * claims can be stale or omit the role entirely (JWT template without
+ * public_metadata, or a token minted before a role change). Fail-closed:
+ * when neither source yields a role, the claimed role (default 'staff')
+ * stands and the admin gate denies.
+ */
+export function resolveEffectiveRole(
+  claimedRole: string | null | undefined,
+  userRecordRole: unknown,
+): string {
+  if (isAdminRole(claimedRole)) return String(claimedRole);
+  if (typeof userRecordRole === 'string' && userRecordRole) {
+    return userRecordRole.toLowerCase();
+  }
+  const claimed = typeof claimedRole === 'string' ? claimedRole.toLowerCase() : '';
+  return claimed || 'staff';
+}
+
 /** Fail-closed admin gate decision from a resolved Clerk session. */
 export function resolveAdminGate(input: {
   userId?: string | null;
