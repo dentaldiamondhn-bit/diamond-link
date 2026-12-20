@@ -1,0 +1,506 @@
+import { GIFT_CERTIFICATE_HEIGHT, GIFT_CERTIFICATE_WIDTH } from './constants.ts';
+import type { GiftCertificateRenderModel } from './types.ts';
+
+const SAFE_INSET = 56;
+const CONTENT_WIDTH = GIFT_CERTIFICATE_WIDTH - SAFE_INSET * 2;
+
+const GOLD = '#D4AF37';
+const GOLD_LIGHT = '#E9C766';
+const TEAL_GLOW = 'rgba(45, 212, 191, 0.10)';
+const TEXT_PRIMARY = 'rgba(255, 255, 255, 0.92)';
+const TEXT_MUTED = 'rgba(255, 255, 255, 0.68)';
+
+const DISPLAY_FONT = 'Georgia, serif';
+const UI_FONT = 'Arial, sans-serif';
+
+export function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('Image failed to load'));
+    image.src = src;
+  });
+}
+
+function roundedRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number,
+): void {
+  const r = Math.min(radius, width / 2, height / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + width - r, y);
+  ctx.quadraticCurveTo(x + width, y, x + width, y + r);
+  ctx.lineTo(x + width, y + height - r);
+  ctx.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+  ctx.lineTo(x + r, y + height);
+  ctx.quadraticCurveTo(x, y + height, x, y + height - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function setLetterSpacing(ctx: CanvasRenderingContext2D, value: string): void {
+  try {
+    (ctx as unknown as { letterSpacing?: string }).letterSpacing = value;
+  } catch {
+    // letterSpacing is unsupported; fall back to normal spacing.
+  }
+}
+
+function drawImageContain(
+  ctx: CanvasRenderingContext2D,
+  image: HTMLImageElement,
+  centerX: number,
+  topY: number,
+  maxWidth: number,
+  maxHeight: number,
+): number {
+  const scale = Math.min(maxWidth / image.width, maxHeight / image.height);
+  const width = image.width * scale;
+  const height = image.height * scale;
+  ctx.drawImage(image, centerX - width / 2, topY, width, height);
+  return height;
+}
+
+function measureText(ctx: CanvasRenderingContext2D, text: string): number {
+  return ctx.measureText(text).width;
+}
+
+function shrinkToFitSingleLine(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  startSize: number,
+  minSize: number,
+  family: string,
+  weight = '400',
+): { fontSize: number } {
+  let fontSize = startSize;
+  while (fontSize > minSize) {
+    ctx.font = `${weight} ${fontSize}px ${family}`;
+    if (measureText(ctx, text) <= maxWidth) break;
+    fontSize -= 1;
+  }
+  ctx.font = `${weight} ${fontSize}px ${family}`;
+  return { fontSize };
+}
+
+function wrapTextSimple(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines: number,
+  startSize: number,
+  minSize: number,
+  family: string,
+  weight = '400',
+  style = 'normal',
+): { lines: string[]; fontSize: number; lineHeight: number } {
+  let fontSize = startSize;
+  const fontFor = (size: number) =>
+    style !== 'normal' ? `${style} ${weight} ${size}px ${family}` : `${weight} ${size}px ${family}`;
+
+  let lines: string[] = [];
+  while (fontSize >= minSize) {
+    ctx.font = fontFor(fontSize);
+    const words = text.split(/\s+/).filter(Boolean);
+    lines = [];
+    let current = '';
+    let truncated = false;
+    for (const word of words) {
+      const candidate = current ? `${current} ${word}` : word;
+      if (measureText(ctx, candidate) <= maxWidth) {
+        current = candidate;
+      } else if (!current) {
+        // Single word longer than the line: shrink instead of overflowing.
+        lines.push(word);
+        current = '';
+        truncated = true;
+      } else {
+        lines.push(current);
+        current = word;
+      }
+      if (lines.length >= maxLines) {
+        // Check whether any words remain unwrapped.
+        const remaining = words.slice(words.indexOf(current) + 1);
+        if (current && remaining.length === 0 && lines[lines.length - 1] === current) {
+          truncated = false;
+        }
+        break;
+      }
+    }
+    if (current && lines.length < maxLines) lines.push(current);
+    if (!truncated && lines.length <= maxLines) {
+      // Verify nothing was dropped by measuring the join against the original.
+      const rejoined = lines.join(' ');
+      if (rejoined.replace(/\s+/g, ' ') === text.trim().replace(/\s+/g, ' ')) break;
+    }
+    fontSize -= 1;
+  }
+
+  ctx.font = fontFor(fontSize);
+  return { lines: lines.slice(0, maxLines), fontSize, lineHeight: Math.round(fontSize * 1.4) };
+}
+
+function drawCenteredLine(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  centerX: number,
+  y: number,
+  color: string,
+  font: string,
+): void {
+  ctx.font = font;
+  ctx.fillStyle = color;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText(text, centerX, y);
+}
+
+function drawDiamondMonogram(ctx: CanvasRenderingContext2D, centerX: number, topY: number): number {
+  const size = 64;
+  ctx.save();
+  ctx.fillStyle = GOLD;
+  ctx.beginPath();
+  ctx.moveTo(centerX, topY);
+  ctx.lineTo(centerX + size / 2, topY + size * 0.38);
+  ctx.lineTo(centerX, topY + size);
+  ctx.lineTo(centerX - size / 2, topY + size * 0.38);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  setLetterSpacing(ctx, '8px');
+  drawCenteredLine(ctx, 'DIAMOND', centerX, topY + size + 44, GOLD_LIGHT, `600 30px ${DISPLAY_FONT}`);
+  setLetterSpacing(ctx, '0px');
+  return size + 56;
+}
+
+function drawBackground(ctx: CanvasRenderingContext2D): void {
+  const gradient = ctx.createLinearGradient(0, 0, 0, GIFT_CERTIFICATE_HEIGHT);
+  gradient.addColorStop(0, '#0B0F17');
+  gradient.addColorStop(1, '#111827');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, GIFT_CERTIFICATE_WIDTH, GIFT_CERTIFICATE_HEIGHT);
+
+  const topGlow = ctx.createRadialGradient(
+    GIFT_CERTIFICATE_WIDTH / 2, 240, 40,
+    GIFT_CERTIFICATE_WIDTH / 2, 240, 620,
+  );
+  topGlow.addColorStop(0, 'rgba(212, 175, 55, 0.14)');
+  topGlow.addColorStop(1, 'rgba(212, 175, 55, 0)');
+  ctx.fillStyle = topGlow;
+  ctx.fillRect(0, 0, GIFT_CERTIFICATE_WIDTH, 900);
+
+  const bottomGlow = ctx.createRadialGradient(
+    GIFT_CERTIFICATE_WIDTH / 2, GIFT_CERTIFICATE_HEIGHT - 260, 40,
+    GIFT_CERTIFICATE_WIDTH / 2, GIFT_CERTIFICATE_HEIGHT - 260, 640,
+  );
+  bottomGlow.addColorStop(0, TEAL_GLOW);
+  bottomGlow.addColorStop(1, 'rgba(45, 212, 191, 0)');
+  ctx.fillStyle = bottomGlow;
+  ctx.fillRect(0, GIFT_CERTIFICATE_HEIGHT - 900, GIFT_CERTIFICATE_WIDTH, 900);
+}
+
+function drawFrames(ctx: CanvasRenderingContext2D): void {
+  ctx.save();
+  ctx.strokeStyle = GOLD;
+  ctx.lineWidth = 3;
+  roundedRectPath(ctx, SAFE_INSET, SAFE_INSET, CONTENT_WIDTH, GIFT_CERTIFICATE_HEIGHT - SAFE_INSET * 2, 28);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+  ctx.lineWidth = 1;
+  roundedRectPath(
+    ctx,
+    SAFE_INSET + 12,
+    SAFE_INSET + 12,
+    CONTENT_WIDTH - 24,
+    GIFT_CERTIFICATE_HEIGHT - (SAFE_INSET + 12) * 2,
+    20,
+  );
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawValuePanel(
+  ctx: CanvasRenderingContext2D,
+  model: GiftCertificateRenderModel,
+  centerX: number,
+  topY: number,
+  width: number,
+): number {
+  const paddingX = 40;
+  const paddingY = 36;
+  const innerWidth = width - paddingX * 2;
+
+  // Measure content first so the panel height fits.
+  const isTreatment = model.coverageTitle === 'TRATAMIENTO' && Boolean(model.coverageName);
+  const labelFont = `600 26px ${UI_FONT}`;
+  const nameResult = isTreatment
+    ? wrapTextSimple(ctx, model.coverageName ?? '', innerWidth, 2, 44, 26, DISPLAY_FONT, '600')
+    : null;
+  const amountFont = isTreatment ? `700 54px ${DISPLAY_FONT}` : `700 96px ${DISPLAY_FONT}`;
+
+  let contentHeight = 0;
+  ctx.font = labelFont;
+  setLetterSpacing(ctx, '4px');
+  contentHeight += 34;
+  setLetterSpacing(ctx, '0px');
+
+  if (nameResult) {
+    contentHeight += nameResult.lines.length * nameResult.lineHeight + 14;
+  }
+  contentHeight += isTreatment ? 66 : 116;
+
+  const panelHeight = contentHeight + paddingY * 2;
+
+  ctx.save();
+  roundedRectPath(ctx, centerX - width / 2, topY, width, panelHeight, 24);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(212, 175, 55, 0.4)';
+  ctx.lineWidth = 2;
+  roundedRectPath(ctx, centerX - width / 2, topY, width, panelHeight, 24);
+  ctx.stroke();
+  ctx.restore();
+
+  let cursorY = topY + paddingY;
+
+  setLetterSpacing(ctx, '4px');
+  drawCenteredLine(ctx, model.coverageTitle, centerX, cursorY + 24, GOLD_LIGHT, labelFont);
+  setLetterSpacing(ctx, '0px');
+  cursorY += 34;
+
+  if (nameResult) {
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = TEXT_PRIMARY;
+    ctx.font = `600 ${nameResult.fontSize}px ${DISPLAY_FONT}`;
+    for (const line of nameResult.lines) {
+      cursorY += nameResult.lineHeight;
+      ctx.fillText(line, centerX, cursorY);
+    }
+    cursorY += 14;
+  }
+
+  ctx.font = amountFont;
+  ctx.fillStyle = TEXT_PRIMARY;
+  ctx.textAlign = 'center';
+  ctx.fillText(model.amountText, centerX, cursorY + (isTreatment ? 48 : 84));
+
+  return panelHeight;
+}
+
+function drawQrCard(
+  ctx: CanvasRenderingContext2D,
+  model: GiftCertificateRenderModel,
+  qrImage: HTMLImageElement | null,
+  centerX: number,
+  topY: number,
+): number {
+  const cardSize = 380;
+  const quietZone = 24;
+  const left = centerX - cardSize / 2;
+
+  ctx.save();
+  roundedRectPath(ctx, left, topY, cardSize, cardSize, 20);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+  ctx.restore();
+
+  if (qrImage) {
+    const qrSize = cardSize - quietZone * 2;
+    ctx.drawImage(qrImage, centerX - qrSize / 2, topY + quietZone, qrSize, qrSize);
+  } else {
+    ctx.save();
+    ctx.setLineDash([14, 10]);
+    ctx.strokeStyle = 'rgba(11, 15, 23, 0.5)';
+    ctx.lineWidth = 3;
+    roundedRectPath(ctx, left + quietZone, topY + quietZone, cardSize - quietZone * 2, cardSize - quietZone * 2, 12);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    drawCenteredLine(
+      ctx,
+      'QR / AL EMITIR',
+      centerX,
+      topY + cardSize / 2 + 10,
+      'rgba(11, 15, 23, 0.75)',
+      `600 30px ${UI_FONT}`,
+    );
+  }
+
+  return cardSize;
+}
+
+export async function renderGiftCertificate(
+  canvas: HTMLCanvasElement,
+  model: GiftCertificateRenderModel,
+): Promise<void> {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Gift certificate canvas could not create a 2D context');
+  }
+
+  canvas.width = GIFT_CERTIFICATE_WIDTH;
+  canvas.height = GIFT_CERTIFICATE_HEIGHT;
+
+  try {
+    await (document as Document & { fonts?: { ready: Promise<unknown> } }).fonts?.ready;
+  } catch {
+    // Font loading is best-effort; system fonts remain available.
+  }
+
+  const centerX = GIFT_CERTIFICATE_WIDTH / 2;
+
+  drawBackground(ctx);
+  drawFrames(ctx);
+
+  let logoImage: HTMLImageElement | null = null;
+  try {
+    logoImage = await loadImage(model.logoUrl);
+  } catch {
+    logoImage = null;
+  }
+
+  let qrImage: HTMLImageElement | null = null;
+  if (model.qrDataUrl) {
+    // A declared QR that fails to decode is a render error, not a fallback.
+    qrImage = await loadImage(model.qrDataUrl);
+  }
+
+  let cursorY = SAFE_INSET + 36;
+
+  if (logoImage) {
+    cursorY += drawImageContain(ctx, logoImage, centerX, cursorY, 320, 120) + 30;
+  } else {
+    cursorY += drawDiamondMonogram(ctx, centerX, cursorY) + 30;
+  }
+
+  setLetterSpacing(ctx, '6px');
+  const titleFit = shrinkToFitSingleLine(
+    ctx,
+    'TARJETA DE REGALO DIGITAL',
+    CONTENT_WIDTH - 40,
+    42,
+    24,
+    DISPLAY_FONT,
+    '600',
+  );
+  setLetterSpacing(ctx, '0px');
+  drawCenteredLine(ctx, 'TARJETA DE REGALO DIGITAL', centerX, cursorY + titleFit.fontSize, GOLD, `600 ${titleFit.fontSize}px ${DISPLAY_FONT}`);
+  cursorY += titleFit.fontSize + 26;
+
+  ctx.save();
+  ctx.strokeStyle = 'rgba(212, 175, 55, 0.7)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(centerX - 150, cursorY);
+  ctx.lineTo(centerX + 150, cursorY);
+  ctx.stroke();
+  ctx.restore();
+  cursorY += 40;
+
+  setLetterSpacing(ctx, '5px');
+  drawCenteredLine(ctx, 'PARA', centerX, cursorY, 'rgba(45, 212, 191, 0.9)', `600 26px ${UI_FONT}`);
+  setLetterSpacing(ctx, '0px');
+  cursorY += 44;
+
+  const beneficiary = wrapTextSimple(
+    ctx,
+    model.beneficiaryName,
+    CONTENT_WIDTH - 80,
+    2,
+    64,
+    34,
+    DISPLAY_FONT,
+    '600',
+  );
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = TEXT_PRIMARY;
+  ctx.font = `600 ${beneficiary.fontSize}px ${DISPLAY_FONT}`;
+  for (const line of beneficiary.lines) {
+    cursorY += beneficiary.lineHeight;
+    ctx.fillText(line, centerX, cursorY);
+  }
+  cursorY += beneficiary.lineHeight + 26;
+
+  const panelWidth = CONTENT_WIDTH - 80;
+  cursorY += drawValuePanel(ctx, model, centerX, cursorY, panelWidth) + 30;
+
+  if (model.dedication) {
+    const dedication = wrapTextSimple(
+      ctx,
+      model.dedication,
+      CONTENT_WIDTH - 140,
+      3,
+      32,
+      22,
+      DISPLAY_FONT,
+      '400',
+      'italic',
+    );
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
+    ctx.font = `italic 400 ${dedication.fontSize}px ${DISPLAY_FONT}`;
+    for (const line of dedication.lines) {
+      cursorY += dedication.lineHeight;
+      ctx.fillText(line, centerX, cursorY);
+    }
+    cursorY += dedication.lineHeight + 24;
+  }
+
+  const metaFont = `400 26px ${UI_FONT}`;
+  drawCenteredLine(ctx, `Folio: ${model.folio}`, centerX, cursorY, TEXT_MUTED, metaFont);
+  cursorY += 38;
+  drawCenteredLine(ctx, `Válida hasta: ${model.expiresDateText}`, centerX, cursorY, TEXT_MUTED, metaFont);
+  cursorY += 38 + 28;
+
+  cursorY += drawQrCard(ctx, model, qrImage, centerX, cursorY) + 30;
+
+  const footerTop = GIFT_CERTIFICATE_HEIGHT - SAFE_INSET - 96;
+  const legalSpace = Math.max(0, footerTop - 24 - cursorY);
+  if (legalSpace > 40) {
+    const legal = wrapTextSimple(
+      ctx,
+      model.legalCopy,
+      CONTENT_WIDTH - 90,
+      6,
+      23,
+      16,
+      UI_FONT,
+      '400',
+    );
+    const legalHeight = legal.lines.length * legal.lineHeight;
+    if (legalHeight <= legalSpace) {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = TEXT_MUTED;
+      ctx.font = `400 ${legal.fontSize}px ${UI_FONT}`;
+      let legalY = cursorY;
+      for (const line of legal.lines) {
+        legalY += legal.lineHeight;
+        ctx.fillText(line, centerX, legalY);
+      }
+    }
+  }
+
+  drawCenteredLine(ctx, model.footer, centerX, footerTop, 'rgba(255, 255, 255, 0.8)', `600 24px ${UI_FONT}`);
+  drawCenteredLine(ctx, model.contact, centerX, footerTop + 36, TEXT_MUTED, `400 22px ${UI_FONT}`);
+
+  if (model.isDraft) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(212, 175, 55, 0.85)';
+    roundedRectPath(ctx, centerX - 130, SAFE_INSET + 18, 260, 44, 22);
+    ctx.fill();
+    drawCenteredLine(ctx, 'VISTA PREVIA', centerX, SAFE_INSET + 48, '#0B0F17', `700 24px ${UI_FONT}`);
+    ctx.restore();
+  }
+}

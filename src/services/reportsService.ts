@@ -118,6 +118,7 @@ interface PaymentRow {
   moneda_conversion?: string;
   tasa_conversion?: number;
   esSaldoPositivo?: boolean;
+  esTarjetaDeRegalo?: boolean;
 }
 
 interface PresupuestoRow {

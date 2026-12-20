@@ -24,7 +24,7 @@ export interface GiftCertificateRecord {
   redeemed_at: string | null;
   redemption_patient_id: string | null;
   redemption_patient_name: string | null;
-  redemption_treatment_id: number | null;
+  redemption_treatment_id: string | null;
   redemption_treatment_name: string | null;
   redemption_payment_id: string | null;
   redeemed_by: string | null;
@@ -55,4 +55,23 @@ export interface GiftRedemptionAmounts {
   appliedAmountHnl: number;
   excessCreditHnl: number;
   remainingBalanceHnl: number;
+}
+
+export interface GiftCertificateRenderModel {
+  isDraft: boolean;
+  folio: string;
+  beneficiaryName: string;
+  purchaserName: string;
+  coverageTitle: 'TRATAMIENTO' | 'VALOR';
+  coverageName: string | null;
+  amountText: string;
+  issuedDateText: string;
+  expiresDateText: string;
+  dedication: string | null;
+  legalCopy: string;
+  footer: string;
+  contact: string;
+  verificationUrl: string;
+  qrDataUrl: string | null;
+  logoUrl: string;
 }
