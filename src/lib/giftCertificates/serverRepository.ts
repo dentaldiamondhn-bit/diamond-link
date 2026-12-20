@@ -69,6 +69,7 @@ function translateRpcError(message: string): GiftCertificateError {
   }
   if (lower.includes('invalid_treatment')) return new GiftCertificateError('treatment_not_found');
   if (lower.includes('gift_certificate_not_found')) return new GiftCertificateError('not_found');
+  if (lower.includes('gift_certificate_extension_used')) return new GiftCertificateError('invalid_state');
   if (lower.includes('invalid_patient')) return new GiftCertificateError('patient_not_found');
   if (lower.includes('invalid_doctor')) return new GiftCertificateError('doctor_not_found');
   if (lower.includes('invalid_fee_splits')) return new GiftCertificateError('invalid_configuration');
@@ -184,6 +185,46 @@ export async function issueGiftCertificate(
 
   if (error) {
     console.error('gift_certificates: issuance failed', error.message);
+    throw translateRpcError(error.message);
+  }
+
+  return mapCertificateRow(data as Record<string, unknown>);
+}
+
+export async function extendGiftCertificate(
+  certificateId: string,
+  actorId: string,
+): Promise<GiftCertificateRecord> {
+  const supabase = createServerServiceClient();
+
+  const { data, error } = await supabase.rpc('extend_gift_certificate', {
+    p_certificate_id: certificateId,
+    p_actor_id: actorId,
+  });
+
+  if (error) {
+    console.error('gift_certificates: extension failed', error.message);
+    throw translateRpcError(error.message);
+  }
+
+  return mapCertificateRow(data as Record<string, unknown>);
+}
+
+export async function cancelGiftCertificate(
+  certificateId: string,
+  actorId: string,
+  reason: string,
+): Promise<GiftCertificateRecord> {
+  const supabase = createServerServiceClient();
+
+  const { data, error } = await supabase.rpc('cancel_gift_certificate', {
+    p_certificate_id: certificateId,
+    p_actor_id: actorId,
+    p_reason: reason,
+  });
+
+  if (error) {
+    console.error('gift_certificates: cancellation failed', error.message);
     throw translateRpcError(error.message);
   }
 

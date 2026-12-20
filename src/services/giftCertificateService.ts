@@ -42,6 +42,26 @@ export class GiftCertificateService {
     return payload.result as RedeemGiftCertificateResult;
   }
 
+  static async extend(id: string): Promise<GiftCertificateRecord> {
+    const response = await fetch(`/api/gift-certificates/${encodeURIComponent(id)}/extend`, {
+      method: 'POST',
+      cache: 'no-store',
+    });
+    const payload = await parseGiftCertificateResponse(response);
+    return payload.certificate as GiftCertificateRecord;
+  }
+
+  static async cancel(id: string, reason: string): Promise<GiftCertificateRecord> {
+    const response = await fetch(`/api/gift-certificates/${encodeURIComponent(id)}/cancel`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason }),
+      cache: 'no-store',
+    });
+    const payload = await parseGiftCertificateResponse(response);
+    return payload.certificate as GiftCertificateRecord;
+  }
+
   static async verify(token: string): Promise<PublicGiftCertificate> {
     const response = await fetch(`/api/gift-certificates/verify/${encodeURIComponent(token)}`, {
       cache: 'no-store',

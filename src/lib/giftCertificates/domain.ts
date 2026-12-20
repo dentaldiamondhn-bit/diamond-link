@@ -1,6 +1,7 @@
 import { formatCurrencySimple } from '../../utils/currencyUtils.ts';
 import {
   GIFT_CERTIFICATE_DEFAULT_BASE_URL,
+  GIFT_CERTIFICATE_EXTENSION_DAYS,
   GIFT_CERTIFICATE_TIME_ZONE,
 } from './constants.ts';
 import { isGiftCertificateToken } from './token.ts';
@@ -70,6 +71,52 @@ export function effectiveGiftCertificateStatus(
   }
 
   return Date.parse(record.expires_at) <= now.getTime() ? 'expired' : 'active';
+}
+
+/**
+ * A card may receive exactly one courtesy extension: its effective status
+ * must be active (or already expired) and it must not have been extended
+ * before. Redeemed and cancelled cards are never extendable.
+ */
+export function canExtendGiftCertificate(
+  record: Pick<GiftCertificateRecord, 'status' | 'expires_at' | 'extended_at'>,
+  now: Date = new Date(),
+): boolean {
+  const effective = effectiveGiftCertificateStatus(record, now);
+  if (effective !== 'active' && effective !== 'expired') return false;
+  return record.extended_at === null || record.extended_at === undefined;
+}
+
+/**
+ * Active or effectively expired cards can be cancelled; redeemed and already
+ * cancelled cards cannot.
+ */
+export function canCancelGiftCertificate(
+  record: Pick<GiftCertificateRecord, 'status' | 'expires_at'>,
+  now: Date = new Date(),
+): boolean {
+  const effective = effectiveGiftCertificateStatus(record, now);
+  return effective === 'active' || effective === 'expired';
+}
+
+/**
+ * Extension expiry is `max(expires_at, now) + 30 days`, returned as ISO. An
+ * invalid expiry is treated as already elapsed, so the extension is measured
+ * from `now`.
+ */
+export function calculateGiftCertificateExtensionExpiry(
+  expiresAt: string | Date,
+  now: Date = new Date(),
+): string {
+  const nowTime = now instanceof Date ? now.getTime() : new Date(now).getTime();
+  const expiresTime = expiresAt instanceof Date ? expiresAt.getTime() : Date.parse(expiresAt);
+  const baseTime =
+    Number.isFinite(expiresTime) && Number.isFinite(nowTime)
+      ? Math.max(expiresTime, nowTime)
+      : Number.isFinite(nowTime)
+        ? nowTime
+        : expiresTime;
+  return new Date(baseTime + GIFT_CERTIFICATE_EXTENSION_DAYS * 86_400_000).toISOString();
 }
 
 export function calculateGiftRedemption(
