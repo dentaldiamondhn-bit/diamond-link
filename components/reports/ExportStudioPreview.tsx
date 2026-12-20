@@ -109,8 +109,8 @@ export function ExportStudioPreview({
 }: ExportStudioPreviewProps) {
   return (
     <div
-      className="relative mx-auto rounded-lg bg-white p-6 text-slate-900 shadow-lg"
-      style={{ zoom, width: 760 }}
+      className="relative mx-auto w-full max-w-[820px] overflow-x-auto rounded-lg bg-white p-6 text-slate-900 shadow-lg"
+      style={{ zoom }}
     >
       {loading && (
         <div className="absolute inset-0 z-10 flex items-center justify-center rounded-lg bg-white/60">
@@ -122,11 +122,11 @@ export function ExportStudioPreview({
       )}
 
       <div className="mb-2 flex items-start justify-between gap-4 border-b-[3px] border-teal-500 pb-3">
-        <div>
+        <div className="min-w-0">
           <p className="text-lg font-bold leading-tight text-slate-900">Clínica Dental Diamond</p>
           <p className="mt-0.5 text-[10px] text-slate-500">San Pedro Sula, Honduras</p>
         </div>
-        <div className="text-right text-[10px] leading-relaxed text-slate-500">
+        <div className="min-w-0 break-words text-right text-[10px] leading-relaxed text-slate-500">
           <p className="font-semibold text-slate-700">+504 9498-5346</p>
           <p>Reporte del sistema de gestión clínica</p>
         </div>

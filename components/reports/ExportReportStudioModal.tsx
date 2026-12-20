@@ -34,6 +34,7 @@ import {
   EXPORT_SECTIONS,
   FORMAT_EXTENSIONS,
   FORMAT_LABELS,
+  formatKpiValue,
   getClinicTimestamp,
   formatDateKeyDdMmYyyy,
   getSectionKpis,
@@ -44,7 +45,11 @@ import {
   type StudioExportOptions,
   type StudioPrintParams,
 } from '@/lib/reports/exportStudio';
-import { buildReportExcelBlob, exportReportToExcel } from '@/lib/utils/exportReportToExcel';
+import {
+  buildReportExcelBlob,
+  exportReportToExcel,
+  type ReportExcelExportOptions,
+} from '@/lib/utils/exportReportToExcel';
 import { ExportStudioPreview } from './ExportStudioPreview';
 
 export interface ExportStudioUser {
@@ -427,6 +432,26 @@ export function ExportReportStudioModal({
     currencyMode,
   });
 
+  const buildExcelExportOptions = (stamp: string): ReportExcelExportOptions => {
+    const sheetMetadata: NonNullable<ReportExcelExportOptions['sheetMetadata']> = {};
+    for (const group of studioSections) {
+      const kpis = group.kpis.map((kpi) => ({
+        label: kpi.label,
+        value: formatKpiValue(kpi, currencyMode),
+      }));
+      for (const sheet of group.sheets) {
+        sheetMetadata[sheet.name] = { sectionTitle: group.label, kpis };
+      }
+    }
+    return {
+      rangeLabel,
+      generatedAt: stamp,
+      userName: user.name || 'Usuario',
+      userEmail: user.email || 'sin correo',
+      sheetMetadata,
+    };
+  };
+
   const buildShareSummary = (stamp: string) =>
     buildStudioShareSummary({
       rangeLabel,
@@ -446,7 +471,7 @@ export function ExportReportStudioModal({
     setExportError(null);
     try {
       if (format === 'xlsx') {
-        await exportReportToExcel(fileName, allSheets);
+        await exportReportToExcel(fileName, allSheets, buildExcelExportOptions(getClinicTimestamp()));
       } else if (format === 'csv') {
         saveAs(
           new Blob([CSV_BOM + sheetsToCsvString(allSheets)], { type: 'text/csv;charset=utf-8' }),
@@ -464,11 +489,12 @@ export function ExportReportStudioModal({
 
   const handleShare = async () => {
     if (sections.length === 0) return;
+    const stamp = getClinicTimestamp();
     if (format !== 'pdf') {
       try {
         let file: File;
         if (format === 'xlsx') {
-          const blob = await buildReportExcelBlob(allSheets);
+          const blob = await buildReportExcelBlob(allSheets, buildExcelExportOptions(stamp));
           file = new File([blob], fileName, { type: blob.type });
         } else {
           file = new File([CSV_BOM + sheetsToCsvString(allSheets)], fileName, {
@@ -479,7 +505,7 @@ export function ExportReportStudioModal({
           await navigator.share({
             files: [file],
             title: 'Reporte — Clínica Dental Diamond',
-            text: buildShareSummary(getClinicTimestamp()),
+            text: buildShareSummary(stamp),
           });
           return;
         }

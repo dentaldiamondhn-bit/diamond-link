@@ -181,6 +181,15 @@ export const FILE_LABELS: Record<string, string> = {
   promotions: 'PROMOCIONES',
 };
 
+const SECTION_TITLES: Record<string, string> = {
+  overview: 'Resumen General',
+  doctors: 'Doctores / Honorarios',
+  patients: 'Pacientes',
+  treatments: 'Tratamientos',
+  financial: 'Financiero / Egresos',
+  promotions: 'Promociones',
+};
+
 export interface PromotionRow {
   promocion: string;
   tipo: string;
@@ -532,6 +541,7 @@ export function buildReportExport(
   const fileLabel = FILE_LABELS[tab];
   if (!fileLabel) return null;
 
+  const sectionTitle = SECTION_TITLES[tab];
   const sheets =
     tab === 'overview' ? buildOverviewSheets(ctx)
     : tab === 'doctors' ? buildDoctorsSheets(ctx)
@@ -542,6 +552,6 @@ export function buildReportExport(
 
   return {
     fileName: `Reporte_${fileLabel}_Clinica_Dental_${rangeLabel(ctx.dateRange)}.xlsx`,
-    sheets,
+    sheets: sheets.map((sheet) => ({ ...sheet, sectionTitle })),
   };
 }

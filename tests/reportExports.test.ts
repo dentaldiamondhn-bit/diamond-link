@@ -190,6 +190,7 @@ describe('buildReportExport', () => {
     assert.equal(result.sheets.length, 3);
     const [resumen, serie, insights] = result.sheets;
     assert.equal(resumen.name, 'Resumen');
+    assert.ok(result.sheets.every((sheet) => sheet.sectionTitle === 'Resumen General'));
     assert.ok(resumen.rows.some((r) => r.indicador === 'Ingresos (L.)' && r.valor === 150000));
     assert.equal(serie.name, 'Serie Diaria');
     assert.equal(serie.rows.length, 1);

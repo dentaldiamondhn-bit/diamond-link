@@ -1,5 +1,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import ExcelJS from 'exceljs';
+import type { Cell } from 'exceljs';
 import {
   applyExportCurrencyMode,
   applyExportPrivacy,
@@ -16,7 +18,13 @@ import {
   USD_TO_HNL_FALLBACK_RATE,
   type StudioPrintSection,
 } from '../src/lib/reports/exportStudio.ts';
-import type { ReportExportSheet } from '../src/lib/utils/exportReportToExcel.ts';
+import {
+  buildReportExcelBlob,
+  CURRENCY_FORMAT,
+  USD_CURRENCY_FORMAT,
+  type ReportExcelExportOptions,
+  type ReportExportSheet,
+} from '../src/lib/utils/exportReportToExcel.ts';
 
 function sampleSheet(): ReportExportSheet {
   return {
@@ -232,5 +240,135 @@ describe('buildStudioShareSummary', () => {
     assert.match(summary, /Clínica Dental Diamond/);
     assert.match(summary, /Periodo: 01\/12\/2026 – 18\/12\/2026/);
     assert.match(summary, /Cobrado: L 800\.00/);
+  });
+});
+
+describe('buildReportExcelBlob', () => {
+  const fillArgb = (cell: Cell): string | undefined =>
+    cell.fill?.type === 'pattern' ? cell.fill.fgColor?.argb?.toString() : undefined;
+
+  async function loadWorkbook(sheet: ReportExportSheet, options: ReportExcelExportOptions) {
+    const blob = await buildReportExcelBlob([sheet], options);
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(await blob.arrayBuffer());
+    return workbook.getWorksheet(sheet.name)!;
+  }
+
+  test('writes branded header, KPI strip, styled table, totals, footer and print setup', async () => {
+    const sheet = withSheetTotals(sampleSheet());
+    const worksheet = await loadWorkbook(sheet, {
+      rangeLabel: '01/12/2026 – 18/12/2026',
+      generatedAt: '18/12/2026, 10:00',
+      userName: 'Admin',
+      userEmail: 'admin@dental.diamond',
+      sheetMetadata: {
+        Pacientes: {
+          sectionTitle: 'Pacientes',
+          kpis: [
+            { label: 'Ingresos', value: 'L 139,305.00' },
+            { label: 'Pacientes', value: '64' },
+            { label: 'Tratamientos', value: '77' },
+            { label: 'Cuentas por Cobrar', value: 'L 7,650.00' },
+          ],
+        },
+      },
+    });
+
+    assert.equal(worksheet.getCell('A1').value, 'Clínica Dental Diamond');
+    assert.equal(worksheet.getCell('A1').font.bold, true);
+    assert.ok((worksheet.getCell('A1').font.size ?? 0) >= 14);
+    assert.match(String(worksheet.getCell('A1').font.color?.argb), /0F172A$/i);
+    assert.match(String(worksheet.getCell('A1').border?.bottom?.color?.argb), /0D9488$/i);
+
+    const subtitleValues: unknown[] = [];
+    for (let column = 1; column <= 6; column++) {
+      subtitleValues.push(worksheet.getCell(2, column).value);
+    }
+    assert.ok(subtitleValues.includes('San Pedro Sula, Honduras · +504 9498-5346'));
+    assert.ok(subtitleValues.includes('Reporte del sistema · Pacientes'));
+
+    assert.equal(
+      worksheet.getCell('A3').value,
+      'Pacientes · Período: 01/12/2026 – 18/12/2026 · Generado: 18/12/2026, 10:00',
+    );
+    assert.equal(worksheet.getCell('A4').value, null);
+
+    const kpiLabels: unknown[] = [];
+    const kpiValues: unknown[] = [];
+    for (let column = 1; column <= 6; column++) {
+      kpiLabels.push(worksheet.getCell(5, column).value);
+      kpiValues.push(worksheet.getCell(6, column).value);
+    }
+    assert.ok(kpiLabels.includes('INGRESOS'));
+    assert.ok(kpiLabels.includes('CUENTAS POR COBRAR'));
+    assert.ok(kpiValues.includes('L 139,305.00'));
+    assert.match(String(fillArgb(worksheet.getCell(5, 1))), /F8FAFC$/i);
+    assert.match(String(worksheet.getCell(5, 1).border?.top?.color?.argb), /E2E8F0$/i);
+    assert.equal(worksheet.getCell(7, 1).value, null);
+
+    assert.equal(worksheet.getCell('A8').value, 'Paciente');
+    assert.equal(fillArgb(worksheet.getCell('A8')), '1E293B');
+    assert.equal(worksheet.getCell('A8').font.bold, true);
+    assert.equal(worksheet.getRow(8).height, 24);
+
+    assert.equal(worksheet.getCell('A9').value, 'María "La Gira" Pérez');
+    assert.equal(fillArgb(worksheet.getCell('A9')), 'FFFFFF');
+    assert.equal(fillArgb(worksheet.getCell('A10')), 'F8FAFC');
+    assert.equal(worksheet.getCell('D9').numFmt, CURRENCY_FORMAT);
+    assert.equal(worksheet.getCell('E9').numFmt, CURRENCY_FORMAT);
+    assert.equal(worksheet.getCell('F9').numFmt, '0.0"%"');
+    assert.match(String(worksheet.getCell('A9').border?.bottom?.color?.argb), /E2E8F0$/i);
+
+    assert.equal(worksheet.getCell('A11').value, 'TOTAL');
+    assert.equal(worksheet.getCell('D11').value, 4000);
+    assert.equal(worksheet.getCell('A11').font.bold, true);
+    assert.equal(fillArgb(worksheet.getCell('A11')), 'F1F5F9');
+    assert.match(String(worksheet.getCell('A11').border?.top?.color?.argb), /CBD5E1$/i);
+
+    assert.equal(
+      worksheet.getCell('A13').value,
+      'Generado por Admin (admin@dental.diamond) · Clínica Dental Diamond · 18/12/2026, 10:00',
+    );
+    assert.match(String(worksheet.getCell('A13').font.color?.argb), /64748B$/i);
+    assert.ok((worksheet.getCell('A13').font.size ?? 0) <= 9);
+
+    assert.equal(worksheet.pageSetup.orientation, 'landscape');
+    assert.equal(worksheet.pageSetup.fitToPage, true);
+    assert.equal(worksheet.pageSetup.fitToWidth, 1);
+    assert.equal(worksheet.pageSetup.fitToHeight, 0);
+    assert.equal(worksheet.pageSetup.paperSize, 1);
+    assert.equal(worksheet.pageSetup.printTitlesRow, '8:8');
+  });
+
+  test('formats integer and USD columns and starts the table at row 5 without KPIs', async () => {
+    const sheet = withSheetTotals({
+      name: 'Conteos',
+      columns: [
+        { header: 'Paciente', key: 'paciente' },
+        { header: 'Tratamientos', key: 'tratamientos', sum: true },
+        { header: 'Monto (USD)', key: 'monto', currency: true, currencyFormat: USD_CURRENCY_FORMAT, sum: true },
+      ],
+      rows: [{ paciente: 'Ana', tratamientos: 2, monto: 55.91 }],
+    });
+    const worksheet = await loadWorkbook(sheet, {
+      startDate: '2026-12-01',
+      endDate: '2026-12-18',
+      generatedAt: '18/12/2026, 10:00',
+      sectionTitle: 'Conteos',
+      userName: 'Admin',
+      userEmail: 'admin@dental.diamond',
+    });
+
+    assert.equal(worksheet.getCell('A3').value, 'Conteos · Período: 2026-12-01 – 2026-12-18 · Generado: 18/12/2026, 10:00');
+    assert.equal(worksheet.getCell('A5').value, 'Paciente');
+    assert.equal(fillArgb(worksheet.getCell('A5')), '1E293B');
+    assert.equal(worksheet.getCell('B6').numFmt, '#,##0');
+    assert.equal(worksheet.getCell('C6').numFmt, USD_CURRENCY_FORMAT);
+    assert.equal(worksheet.getCell('C7').value, 55.91);
+    assert.equal(worksheet.pageSetup.printTitlesRow, '5:5');
+    assert.equal(
+      worksheet.getCell('A9').value,
+      'Generado por Admin (admin@dental.diamond) · Clínica Dental Diamond · 18/12/2026, 10:00',
+    );
   });
 });
