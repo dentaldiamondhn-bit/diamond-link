@@ -1,0 +1,236 @@
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  applyExportCurrencyMode,
+  applyExportPrivacy,
+  buildPrintHtml,
+  buildStudioFileName,
+  buildStudioSheets,
+  buildStudioShareSummary,
+  countStudioRows,
+  formatSheetCellText,
+  getSectionKpis,
+  sheetsToCsvString,
+  withSheetTotals,
+  CSV_BOM,
+  USD_TO_HNL_FALLBACK_RATE,
+  type StudioPrintSection,
+} from '../src/lib/reports/exportStudio.ts';
+import type { ReportExportSheet } from '../src/lib/utils/exportReportToExcel.ts';
+
+function sampleSheet(): ReportExportSheet {
+  return {
+    name: 'Pacientes',
+    columns: [
+      { header: 'Paciente', key: 'paciente' },
+      { header: 'Identidad', key: 'identidad', pii: true },
+      { header: 'Teléfono', key: 'telefono', pii: true },
+      { header: 'Gasto Total (L.)', key: 'gastoTotal', currency: true, sum: true },
+      { header: 'Honorarios (L.)', key: 'honorarios', currency: true, margin: true, sum: true },
+      { header: '% Pago', key: 'porcentajePago', percent: true },
+    ],
+    rows: [
+      { paciente: 'María "La Gira" Pérez', identidad: '0801-1990-12345', telefono: '9999-1111', gastoTotal: 1500, honorarios: 300, porcentajePago: 66.666 },
+      { paciente: 'José Óscar Núñez', identidad: '0801-1980-54321', telefono: '8888-2222', gastoTotal: 2500, honorarios: 500, porcentajePago: 100 },
+    ],
+  };
+}
+
+describe('applyExportPrivacy', () => {
+  test('drops PII and margin columns only when requested', () => {
+    const sheet = sampleSheet();
+    assert.deepEqual(applyExportPrivacy(sheet, {}).columns.map((c) => c.key), sheet.columns.map((c) => c.key));
+
+    const noPii = applyExportPrivacy(sheet, { hidePii: true });
+    assert.equal(noPii.columns.some((c) => c.pii), false);
+    assert.equal(noPii.columns.some((c) => c.key === 'gastoTotal'), true);
+    assert.equal(noPii.rows.length, 2);
+
+    const noMargins = applyExportPrivacy(sheet, { hideMargins: true });
+    assert.equal(noMargins.columns.some((c) => c.margin), false);
+    assert.equal(noMargins.columns.some((c) => c.key === 'identidad'), true);
+
+    const both = applyExportPrivacy(sheet, { hidePii: true, hideMargins: true });
+    assert.deepEqual(both.columns.map((c) => c.key), ['paciente', 'gastoTotal', 'porcentajePago']);
+  });
+});
+
+describe('applyExportCurrencyMode', () => {
+  test('usd converts values, renames headers and flags the USD format', () => {
+    const sheet = sampleSheet();
+    const out = applyExportCurrencyMode(sheet, 'usd', USD_TO_HNL_FALLBACK_RATE);
+    const gasto = out.columns.find((c) => c.key === 'gastoTotal')!;
+    assert.match(gasto.header, /\(USD\)/);
+    assert.equal(gasto.currencyFormat, '"$"#,##0.00');
+    assert.ok(Math.abs((out.rows[0].gastoTotal as number) - 1500 / USD_TO_HNL_FALLBACK_RATE) < 1e-9);
+  });
+
+  test('dual duplicates each currency column with converted USD values', () => {
+    const sheet = sampleSheet();
+    const out = applyExportCurrencyMode(sheet, 'dual', 10);
+    const keys = out.columns.map((c) => c.key);
+    assert.deepEqual(keys, ['paciente', 'identidad', 'telefono', 'gastoTotal', 'gastoTotal__usd', 'honorarios', 'honorarios__usd', 'porcentajePago']);
+    assert.equal(out.rows[0].gastoTotal__usd, 150);
+    assert.equal(out.rows[0].gastoTotal, 1500);
+  });
+
+  test('hnl leaves the sheet untouched', () => {
+    const sheet = sampleSheet();
+    assert.equal(applyExportCurrencyMode(sheet, 'hnl'), sheet);
+  });
+});
+
+describe('withSheetTotals', () => {
+  test('sums flagged columns and skips sheets with explicit totals', () => {
+    const sheet = sampleSheet();
+    const out = withSheetTotals(sheet);
+    assert.equal(out.totals?.label, 'TOTAL');
+    assert.equal(out.totals?.values.gastoTotal, 4000);
+    assert.equal(out.totals?.values.honorarios, 800);
+
+    const explicit = { ...sheet, totals: { label: 'TOTAL:', values: { gastoTotal: 9 } } };
+    assert.equal(withSheetTotals(explicit).totals?.values.gastoTotal, 9);
+  });
+});
+
+describe('buildStudioSheets', () => {
+  const ctx = {
+    patientAnalytics: [
+      { nombre: 'Ana García', identidad: '0001', telefono: '1111', totalSpent: 100, outstandingBalance: 50, status: 'Con Saldo' },
+    ],
+    doctorPerformance: [
+      { name: 'Dra. X', facturado: 1000, cobrado: 800, honorariosTotalHnl: 200, retencionClinicaHnl: 600 },
+      { name: 'Dra. Y', facturado: 500, cobrado: 500, honorariosTotalHnl: 0, retencionClinicaHnl: 500 },
+    ],
+    dateRange: { startDate: '2026-12-01', endDate: '2026-12-18' },
+  };
+
+  test('bundles multiple sections into one deduped sheet list with transforms applied', () => {
+    const sheets = buildStudioSheets(['doctors', 'patients'], ctx, { hidePii: true, currencyMode: 'usd' });
+    const names = sheets.map((s) => s.name);
+    assert.equal(new Set(names).size, names.length);
+    const patients = sheets.find((s) => s.name.startsWith('Pacientes'))!;
+    assert.equal(patients.columns.some((c) => c.pii), false);
+    const doctors = sheets.find((s) => s.name.startsWith('Doctores'))!;
+    assert.equal(doctors.columns.some((c) => c.margin), true, 'margins kept when hideMargins is off');
+    assert.ok(doctors.columns.some((c) => c.currencyFormat === '"$"#,##0.00'));
+    assert.equal(countStudioRows(sheets), 3);
+  });
+
+  test('hideMargins removes doctor honorarios columns', () => {
+    const sheets = buildStudioSheets(['doctors'], ctx, { hideMargins: true });
+    const doctors = sheets[0];
+    assert.equal(doctors.columns.some((c) => c.key === 'honorarios'), false);
+    assert.equal(doctors.columns.some((c) => c.key === 'retencionClinica'), false);
+    assert.equal(doctors.columns.some((c) => c.key === 'facturado'), true);
+  });
+});
+
+describe('buildStudioFileName', () => {
+  test('joins section labels and follows the format extension', () => {
+    assert.equal(
+      buildStudioFileName(['overview', 'doctors'], { startDate: '2026-12-01', endDate: '2026-12-18' }, 'xlsx'),
+      'Reporte_RESUMEN+DOCTORES_2026-12-01_2026-12-18.xlsx',
+    );
+    assert.equal(
+      buildStudioFileName(['patients'], { startDate: '2026-01-01', endDate: '2026-01-31' }, 'csv'),
+      'Reporte_PACIENTES_2026-01-01_2026-01-31.csv',
+    );
+    assert.match(buildStudioFileName([], undefined, 'pdf'), /^Reporte_REPORTE_\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}\.pdf$/);
+  });
+});
+
+describe('sheetsToCsvString', () => {
+  test('escapes commas/quotes, marks sheets and appends the totals row', () => {
+    const csv = sheetsToCsvString([withSheetTotals(sampleSheet())]);
+    assert.equal(csv.startsWith(CSV_BOM), false, 'BOM is prepended by the caller, not the string builder');
+    assert.match(csv, /^# Pacientes\n/);
+    assert.match(csv, /"María ""La Gira"" Pérez"/);
+    assert.match(csv, /TOTAL,,,4000,800,/);
+  });
+});
+
+describe('getSectionKpis', () => {
+  test('doctors KPIs sum facturado, cobrado, honorarios and retención', () => {
+    const kpis = getSectionKpis('doctors', {
+      doctorPerformance: [
+        { name: 'A', facturado: 1000, cobrado: 800, honorariosTotalHnl: 200, retencionClinicaHnl: 600 },
+        { name: 'B', facturado: 500, cobrado: 500, honorariosTotalHnl: 100, retencionClinicaHnl: 400 },
+      ],
+    });
+    const byLabel = Object.fromEntries(kpis.map((k) => [k.label, k.value]));
+    assert.equal(byLabel['Facturado'], 1500);
+    assert.equal(byLabel['Cobrado'], 1300);
+    assert.equal(byLabel['Honorarios'], 300);
+    assert.equal(byLabel['Retención Clínica'], 1000);
+  });
+
+  test('financial KPIs exclude saldo_positivo rows', () => {
+    const kpis = getSectionKpis('financial', {
+      financialTransactions: [
+        { fecha: '2026-12-01', totalPagado: 1000, totalNeto: 970 },
+        { fecha: '2026-12-02', totalPagado: 8500, totalNeto: 8500, esSaldoPositivo: true },
+      ],
+    });
+    const byLabel = Object.fromEntries(kpis.map((k) => [k.label, k.value]));
+    assert.equal(byLabel['Ingresos'], 1000);
+    assert.equal(byLabel['Ingresos Netos'], 970);
+    assert.equal(byLabel['Egresos / Comisiones'], 30);
+    assert.equal(byLabel['Transacciones'], 1);
+  });
+});
+
+describe('formatSheetCellText', () => {
+  test('formats currency, USD, percent and raw cells', () => {
+    assert.equal(formatSheetCellText({ header: 'Monto (L.)', key: 'm', currency: true }, 1500), 'L 1,500.00');
+    assert.equal(
+      formatSheetCellText({ header: 'Monto (USD)', key: 'm', currency: true, currencyFormat: '"$"#,##0.00' }, 55.91),
+      '$ 55.91',
+    );
+    assert.equal(formatSheetCellText({ header: '%', key: 'p', percent: true }, 66.666), '66.7%');
+    assert.equal(formatSheetCellText({ header: 'Nombre', key: 'n' }, 'Ana'), 'Ana');
+    assert.equal(formatSheetCellText({ header: 'Nombre', key: 'n' }, null), '');
+  });
+});
+
+describe('buildPrintHtml', () => {
+  const sections: StudioPrintSection[] = [
+    {
+      section: 'patients',
+      label: 'Pacientes',
+      kpis: [{ label: 'Pacientes', value: 1, kind: 'number' }],
+      sheets: [withSheetTotals(sampleSheet())],
+    },
+  ];
+
+  test('escapes user data, repeats thead across pages and includes brand + audit footer', () => {
+    const html = buildPrintHtml({
+      sections,
+      rangeLabel: '01/12/2026 – 18/12/2026',
+      generatedAt: '18/12/2026, 10:00',
+      auditLine: 'Generado por Admin (admin@dental.diamond) · Clínica Dental Diamond · 18/12/2026, 10:00',
+    });
+    assert.equal(html.includes('<script'), false);
+    assert.match(html, /María &quot;La Gira&quot; Pérez/, 'quotes escaped');
+    assert.match(html, /thead \{ display: table-header-group; \}/);
+    assert.match(html, /Clínica Dental Diamond/);
+    assert.match(html, /\+504 9498-5346/);
+    assert.match(html, /San Pedro Sula, Honduras/);
+    assert.match(html, /class="audit"/);
+    assert.match(html, /class="totals"/);
+    assert.match(html, /#1e293b/);
+  });
+});
+
+describe('buildStudioShareSummary', () => {
+  test('includes section KPIs and range', () => {
+    const summary = buildStudioShareSummary({
+      rangeLabel: '01/12/2026 – 18/12/2026',
+      generatedAt: '18/12/2026, 10:00',
+      entries: [{ label: 'Doctores / Honorarios', kpis: getSectionKpis('doctors', { doctorPerformance: [{ name: 'A', cobrado: 800 }] }) }],
+    });
+    assert.match(summary, /Clínica Dental Diamond/);
+    assert.match(summary, /Periodo: 01\/12\/2026 – 18\/12\/2026/);
+    assert.match(summary, /Cobrado: L 800\.00/);
+  });
+});

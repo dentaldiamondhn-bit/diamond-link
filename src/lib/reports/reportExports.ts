@@ -120,6 +120,16 @@ export interface TreatmentTypeExportRow {
   percentage?: number | null;
 }
 
+export interface FinancialTransactionExportRow {
+  fecha?: string | null;
+  paciente?: string | null;
+  tratamiento?: string | null;
+  metodoPago?: string | null;
+  totalPagado?: number | null;
+  totalNeto?: number | null;
+  esSaldoPositivo?: boolean;
+}
+
 export interface OverviewExportInput {
   kpis?: {
     ingresos?: { value?: number | null; deltaPercent?: number | null };
@@ -152,23 +162,22 @@ export interface ReportExportContext {
   patientAnalytics?: readonly PatientAnalyticsRow[];
   reportData?: readonly ReportDataExportRow[];
   treatmentTypes?: readonly TreatmentTypeExportRow[];
+  /**
+   * Cash-only financial transactions for the Financiero sheets. Security rule:
+   * `saldo_positivo` credit applications must be excluded here (they were
+   * already counted as cash when the advance was received) — callers pass
+   * rows pre-filtered and the builder filters defensively as well.
+   */
+  financialTransactions?: readonly FinancialTransactionExportRow[];
   dateRange?: ExportDateRange;
 }
 
-export const EXPORT_TAB_LABELS: Record<string, string> = {
-  overview: 'Exportar Resumen',
-  doctors: 'Exportar Doctores',
-  patients: 'Exportar Pacientes',
-  treatments: 'Exportar Tratamientos',
-  financial: 'Exportar Financiero',
-  promotions: 'Exportar Promociones',
-};
-
-const FILE_LABELS: Record<string, string> = {
+export const FILE_LABELS: Record<string, string> = {
   overview: 'RESUMEN',
   doctors: 'DOCTORES',
   patients: 'PACIENTES',
   treatments: 'TRATAMIENTAS',
+  financial: 'FINANCIERO',
   promotions: 'PROMOCIONES',
 };
 
@@ -240,10 +249,10 @@ function buildOverviewSheets(ctx: ReportExportContext): ReportExportSheet[] {
       name: 'Serie Diaria',
       columns: [
         { header: 'Fecha', key: 'fecha' },
-        { header: 'Ingresos (L.)', key: 'ingresos', currency: true },
-        { header: 'Facturado (L.)', key: 'facturado', currency: true },
-        { header: 'Pacientes Atendidos', key: 'pacientesAtendidos' },
-        { header: 'Tratamientos Completados', key: 'tratamientosCompletados' },
+        { header: 'Ingresos (L.)', key: 'ingresos', currency: true, sum: true },
+        { header: 'Facturado (L.)', key: 'facturado', currency: true, sum: true },
+        { header: 'Pacientes Atendidos', key: 'pacientesAtendidos', sum: true },
+        { header: 'Tratamientos Completados', key: 'tratamientosCompletados', sum: true },
       ],
       rows: (summary?.series || []).map((point) => ({
         fecha: point.date || '',
@@ -279,15 +288,15 @@ function buildDoctorsSheets(ctx: ReportExportContext): ReportExportSheet[] {
         { header: 'Citas Completadas', key: 'citasCompletadas' },
         { header: 'Citas Asignadas', key: 'citasAsignadas' },
         { header: 'Tasa Cumplimiento (%)', key: 'tasaCumplimiento', percent: true },
-        { header: 'Pacientes', key: 'pacientes' },
-        { header: 'Tratamientos', key: 'tratamientos' },
-        { header: 'Facturado (L.)', key: 'facturado', currency: true },
-        { header: 'Cobrado (L.)', key: 'cobrado', currency: true },
-        { header: 'Honorarios (L.)', key: 'honorarios', currency: true },
-        { header: 'Honorarios Pagados (L.)', key: 'honorariosPagados', currency: true },
-        { header: 'Honorarios Pendientes (L.)', key: 'honorariosPendientes', currency: true },
-        { header: 'Retención Clínica (L.)', key: 'retencionClinica', currency: true },
-        { header: 'Pendiente (L.)', key: 'pendiente', currency: true },
+        { header: 'Pacientes', key: 'pacientes', sum: true },
+        { header: 'Tratamientos', key: 'tratamientos', sum: true },
+        { header: 'Facturado (L.)', key: 'facturado', currency: true, sum: true },
+        { header: 'Cobrado (L.)', key: 'cobrado', currency: true, sum: true },
+        { header: 'Honorarios (L.)', key: 'honorarios', currency: true, margin: true, sum: true },
+        { header: 'Honorarios Pagados (L.)', key: 'honorariosPagados', currency: true, margin: true, sum: true },
+        { header: 'Honorarios Pendientes (L.)', key: 'honorariosPendientes', currency: true, margin: true, sum: true },
+        { header: 'Retención Clínica (L.)', key: 'retencionClinica', currency: true, margin: true, sum: true },
+        { header: 'Pendiente (L.)', key: 'pendiente', currency: true, sum: true },
         { header: 'Participación (%)', key: 'participacion', percent: true },
       ],
       rows: (ctx.doctorPerformance || []).map((doctor) => ({
@@ -317,12 +326,12 @@ function buildPatientsSheets(ctx: ReportExportContext): ReportExportSheet[] {
       name: 'Pacientes',
       columns: [
         { header: 'Paciente', key: 'paciente' },
-        { header: 'Identidad', key: 'identidad' },
-        { header: 'Teléfono', key: 'telefono' },
-        { header: 'Tratamientos', key: 'tratamientos' },
-        { header: 'Gasto Total (L.)', key: 'gastoTotal', currency: true },
-        { header: 'Pagado (L.)', key: 'pagado', currency: true },
-        { header: 'Pendiente (L.)', key: 'pendiente', currency: true },
+        { header: 'Identidad', key: 'identidad', pii: true },
+        { header: 'Teléfono', key: 'telefono', pii: true },
+        { header: 'Tratamientos', key: 'tratamientos', sum: true },
+        { header: 'Gasto Total (L.)', key: 'gastoTotal', currency: true, sum: true },
+        { header: 'Pagado (L.)', key: 'pagado', currency: true, sum: true },
+        { header: 'Pendiente (L.)', key: 'pendiente', currency: true, sum: true },
         { header: '% Pago', key: 'porcentajePago', percent: true },
         { header: 'Última Visita', key: 'ultimaVisita' },
         { header: 'Estado', key: 'estado' },
@@ -349,9 +358,9 @@ function buildTreatmentsSheets(ctx: ReportExportContext): ReportExportSheet[] {
       name: 'Volumen Diario',
       columns: [
         { header: 'Fecha', key: 'fecha' },
-        { header: 'Pacientes Atendidos', key: 'pacientes' },
-        { header: 'Tratamientos', key: 'tratamientos' },
-        { header: 'Ingresos (L.)', key: 'revenue', currency: true },
+        { header: 'Pacientes Atendidos', key: 'pacientes', sum: true },
+        { header: 'Tratamientos', key: 'tratamientos', sum: true },
+        { header: 'Ingresos (L.)', key: 'revenue', currency: true, sum: true },
         { header: 'Doctores', key: 'doctors' },
       ],
       rows: (ctx.reportData || []).map((row) => ({
@@ -366,8 +375,8 @@ function buildTreatmentsSheets(ctx: ReportExportContext): ReportExportSheet[] {
       name: 'Tratamientos Populares',
       columns: [
         { header: 'Tratamiento', key: 'tratamiento' },
-        { header: 'Cantidad', key: 'cantidad' },
-        { header: 'Ingresos (L.)', key: 'revenue', currency: true },
+        { header: 'Cantidad', key: 'cantidad', sum: true },
+        { header: 'Ingresos (L.)', key: 'revenue', currency: true, sum: true },
         { header: 'Participación (%)', key: 'participacion', percent: true },
       ],
       rows: (ctx.treatmentTypes || []).map((t) => ({
@@ -388,8 +397,8 @@ function buildPromotionsSheets(): ReportExportSheet[] {
         { header: 'Promoción', key: 'promocion' },
         { header: 'Tipo', key: 'tipo' },
         { header: 'Descuento', key: 'descuento' },
-        { header: 'Usos', key: 'usos' },
-        { header: 'Ahorro (L.)', key: 'ahorro', currency: true },
+        { header: 'Usos', key: 'usos', sum: true },
+        { header: 'Ahorro (L.)', key: 'ahorro', currency: true, sum: true },
         { header: 'Estado', key: 'estado' },
       ],
       rows: PROMOTION_ROWS.map((row) => ({ ...row })),
@@ -397,11 +406,124 @@ function buildPromotionsSheets(): ReportExportSheet[] {
   ];
 }
 
+/** Human-readable payment method label (shared by the Financiero sheets and the UI table). */
+export function mapPaymentMethodLabel(method?: string | null): string {
+  const normalized = (method || '').toLowerCase();
+  if (normalized.includes('tarjeta')) return 'Tarjeta';
+  if (normalized.includes('transferencia')) return 'Transferencia';
+  if (normalized.includes('extra') || normalized.includes('deposito') || normalized.includes('depósito')) return 'Seguro';
+  return 'Efectivo';
+}
+
+function safeIsoDate(value: unknown): string {
+  if (!value) return '';
+  const parsed = new Date(String(value));
+  return Number.isNaN(parsed.getTime()) ? String(value).slice(0, 10) : parsed.toISOString().slice(0, 10);
+}
+
 /**
- * Builds the Excel payload for a /reports tab. Returns null for tabs the
- * caller handles elsewhere ('financial' reuses exportFinancialsToExcel) or
- * unknown tabs. The caller is responsible for passing patientAnalytics
- * already run through filterPatientAnalytics.
+ * Financiero / Egresos sheets. Security rule preserved: only cash rows are
+ * aggregated (saldo_positivo credit applications are excluded — they were
+ * already counted as clinic cash when the advance was received). Callers
+ * should pass rows pre-filtered; the filter here is defensive.
+ */
+function buildFinancialSheets(ctx: ReportExportContext): ReportExportSheet[] {
+  const cash = (ctx.financialTransactions || []).filter((t) => !t.esSaldoPositivo);
+
+  const dailyRows = cash.map((t) => ({
+    fecha: safeIsoDate(t.fecha),
+    paciente: t.paciente || 'N/A',
+    procedimiento: t.tratamiento || 'General',
+    metodo: mapPaymentMethodLabel(t.metodoPago),
+    monto: Number(t.totalPagado) || 0,
+  }));
+  const dailyTotal = dailyRows.reduce((sum, row) => sum + row.monto, 0);
+
+  interface Bucket {
+    patients: Set<string>;
+    gross: number;
+    expenses: number;
+    net: number;
+  }
+  const bucketize = (rows: readonly FinancialTransactionExportRow[], keyOf: (fecha: string) => string) => {
+    const buckets = new Map<string, Bucket>();
+    for (const t of rows) {
+      const key = t.fecha ? keyOf(String(t.fecha)) : '';
+      if (!key) continue;
+      const bucket = buckets.get(key) || { patients: new Set<string>(), gross: 0, expenses: 0, net: 0 };
+      bucket.patients.add(t.paciente || '');
+      const pagado = Number(t.totalPagado) || 0;
+      const neto = Number(t.totalNeto) || 0;
+      bucket.gross += pagado;
+      bucket.expenses += Math.max(0, pagado - neto);
+      bucket.net += neto;
+      buckets.set(key, bucket);
+    }
+    return buckets;
+  };
+
+  const monthlyRows = [...bucketize(cash, (f) => f.slice(0, 7)).entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([month, b]) => ({
+      mes: month,
+      pacientes: b.patients.size,
+      bruto: b.gross,
+      egresos: b.expenses,
+      neto: b.net,
+    }));
+
+  const yearlyRows = [...bucketize(cash, (f) => f.slice(0, 4)).entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([year, b]) => ({
+      ano: year,
+      ingresos: b.gross,
+      gastos: b.expenses,
+      neto: b.net,
+    }));
+
+  return [
+    {
+      name: 'Finanzas Diarias',
+      columns: [
+        { header: 'Fecha', key: 'fecha' },
+        { header: 'Nombre del Paciente', key: 'paciente' },
+        { header: 'Procedimiento', key: 'procedimiento' },
+        { header: 'Método de Pago', key: 'metodo' },
+        { header: 'Monto (L.)', key: 'monto', currency: true, sum: true },
+      ],
+      rows: dailyRows,
+      totals: dailyRows.length > 0 ? { label: 'TOTAL:', values: { monto: dailyTotal } } : null,
+    },
+    {
+      name: 'Finanzas Mensuales',
+      columns: [
+        { header: 'Mes', key: 'mes' },
+        { header: 'Pacientes Totales', key: 'pacientes', sum: true },
+        { header: 'Ingresos Brutos (L.)', key: 'bruto', currency: true, sum: true },
+        { header: 'Egresos / Comisiones (L.)', key: 'egresos', currency: true, sum: true },
+        { header: 'Ingresos Netos (L.)', key: 'neto', currency: true, sum: true },
+      ],
+      rows: monthlyRows,
+    },
+    {
+      name: 'Finanzas Anuales',
+      columns: [
+        { header: 'Año', key: 'ano' },
+        { header: 'Ingresos Totales (L.)', key: 'ingresos', currency: true, sum: true },
+        { header: 'Gastos Totales (L.)', key: 'gastos', currency: true, sum: true },
+        { header: 'Deducciones Fiscales (L.)', key: 'deducciones', currency: true },
+        { header: 'Beneficio Neto (L.)', key: 'neto', currency: true, sum: true },
+      ],
+      rows: yearlyRows.map((row) => ({ ...row, deducciones: 0 })),
+    },
+  ];
+}
+
+/**
+ * Builds the Excel payload for a /reports tab or section id. Returns null for
+ * unknown ids. The caller is responsible for passing patientAnalytics already
+ * run through filterPatientAnalytics, and financialTransactions cash-only
+ * (esSaldoPositivo excluded — the builder filters defensively as well).
  */
 export function buildReportExport(
   tab: string,
@@ -415,6 +537,7 @@ export function buildReportExport(
     : tab === 'doctors' ? buildDoctorsSheets(ctx)
     : tab === 'patients' ? buildPatientsSheets(ctx)
     : tab === 'treatments' ? buildTreatmentsSheets(ctx)
+    : tab === 'financial' ? buildFinancialSheets(ctx)
     : buildPromotionsSheets();
 
   return {

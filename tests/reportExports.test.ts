@@ -1,7 +1,6 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  EXPORT_TAB_LABELS,
   PROMOTION_ROWS,
   buildReportExport,
   filterPatientAnalytics,
@@ -82,18 +81,7 @@ describe('filterPatientAnalytics', () => {
   });
 });
 
-describe('EXPORT_TAB_LABELS / PROMOTION_ROWS', () => {
-  test('every tab has the exact export label', () => {
-    assert.deepEqual(EXPORT_TAB_LABELS, {
-      overview: 'Exportar Resumen',
-      doctors: 'Exportar Doctores',
-      patients: 'Exportar Pacientes',
-      treatments: 'Exportar Tratamientos',
-      financial: 'Exportar Financiero',
-      promotions: 'Exportar Promociones',
-    });
-  });
-
+describe('PROMOTION_ROWS', () => {
   test('promotion rows match the table content', () => {
     assert.equal(PROMOTION_ROWS.length, 5);
     assert.equal(PROMOTION_ROWS[0].promocion, 'Limpieza Dental');
@@ -139,8 +127,33 @@ describe('buildReportExport', () => {
     dateRange: { startDate: '2026-12-01', endDate: '2026-12-31' },
   };
 
-  test('financial is handled by the dedicated exporter, not this builder', () => {
-    assert.equal(buildReportExport('financial', ctx), null);
+  test('financial bundles cash-only daily, monthly and yearly sheets', () => {
+    const result = buildReportExport('financial', {
+      ...ctx,
+      financialTransactions: [
+        { fecha: '2026-12-05T14:00:00.000Z', paciente: 'Ana García', tratamiento: 'Limpieza', metodoPago: 'efectivo', totalPagado: 1500, totalNeto: 1455 },
+        { fecha: '2026-12-06T14:00:00.000Z', paciente: 'Luis Peralta', tratamiento: 'Endodoncia', metodoPago: 'saldo_positivo', totalPagado: 8500, totalNeto: 8500, esSaldoPositivo: true },
+      ],
+    });
+    assert.ok(result);
+    assert.match(result.fileName, /^Reporte_FINANCIERO_Clinica_Dental_2026-12-01_2026-12-31\.xlsx$/);
+    assert.deepEqual(result.sheets.map((s) => s.name), ['Finanzas Diarias', 'Finanzas Mensuales', 'Finanzas Anuales']);
+    const [daily, monthly, yearly] = result.sheets;
+    // Security rule: saldo_positivo credit applications never count as cash income.
+    assert.equal(daily.rows.length, 1);
+    assert.equal(daily.rows[0].fecha, '2026-12-05');
+    assert.equal(daily.rows[0].monto, 1500);
+    assert.equal(daily.rows[0].metodo, 'Efectivo');
+    assert.equal(daily.totals?.values.monto, 1500);
+    assert.equal(monthly.rows.length, 1);
+    assert.equal(monthly.rows[0].mes, '2026-12');
+    assert.equal(monthly.rows[0].bruto, 1500);
+    assert.equal(monthly.rows[0].egresos, 45);
+    assert.equal(monthly.rows[0].neto, 1455);
+    assert.equal(yearly.rows[0].ano, '2026');
+    assert.equal(yearly.rows[0].ingresos, 1500);
+    assert.equal(yearly.rows[0].gastos, 45);
+    assert.equal(yearly.rows[0].neto, 1455);
   });
 
   test('unknown tabs return null', () => {

@@ -6,15 +6,30 @@ export interface ReportExportColumn {
   key: string;
   currency?: boolean;
   percent?: boolean;
+  /** PII column (Identidad / Teléfono) — omitted when hidePii is enabled. */
+  pii?: boolean;
+  /** Clinical margin column (Honorarios / Retención Clínica) — omitted when hideMargins is enabled. */
+  margin?: boolean;
+  /** Numeric column included in the sheet totals row. */
+  sum?: boolean;
+  /** Overrides the numeric format for currency columns (e.g. USD exports). */
+  currencyFormat?: string;
+}
+
+export interface ReportExportSheetTotals {
+  label: string;
+  values: Record<string, unknown>;
 }
 
 export interface ReportExportSheet {
   name: string;
   columns: ReportExportColumn[];
   rows: Array<Record<string, unknown>>;
+  totals?: ReportExportSheetTotals | null;
 }
 
-const CURRENCY_FORMAT = '"L." #,##0.00';
+export const CURRENCY_FORMAT = '"L." #,##0.00';
+export const USD_CURRENCY_FORMAT = '"$"#,##0.00';
 const PERCENT_FORMAT = '0.0"%"';
 
 /**
@@ -23,6 +38,12 @@ const PERCENT_FORMAT = '0.0"%"';
  * format) so every /reports tab export looks like the Financiero one.
  */
 export async function exportReportToExcel(fileName: string, sheets: ReportExportSheet[]): Promise<void> {
+  const blob = await buildReportExcelBlob(sheets);
+  saveAs(blob, fileName);
+}
+
+/** Builds the workbook Blob without triggering a download (used by Web Share). */
+export async function buildReportExcelBlob(sheets: ReportExportSheet[]): Promise<Blob> {
   const workbook = new Workbook();
   workbook.creator = 'Dental Clinic Management System';
   workbook.created = new Date();
@@ -67,26 +88,45 @@ export async function exportReportToExcel(fileName: string, sheets: ReportExport
     }));
     applyHeaderStyles(worksheet.getRow(1));
 
-    for (const row of sheet.rows) {
-      const added = worksheet.addRow(row);
+    const styleDataRow = (added: Row) => {
       for (const column of sheet.columns) {
         const cell = added.getCell(column.key);
         if (column.currency) {
-          cell.numFmt = CURRENCY_FORMAT;
+          cell.numFmt = column.currencyFormat ?? CURRENCY_FORMAT;
           cell.alignment = { horizontal: 'right' };
         } else if (column.percent) {
           cell.numFmt = PERCENT_FORMAT;
           cell.alignment = { horizontal: 'right' };
         }
       }
+    };
+
+    for (const row of sheet.rows) {
+      styleDataRow(worksheet.addRow(row));
+    }
+
+    if (sheet.totals) {
+      const totalsRow = worksheet.addRow({
+        [sheet.columns[0]?.key ?? 'A']: sheet.totals.label,
+        ...sheet.totals.values,
+      });
+      totalsRow.font = { name: 'Calibri', size: 11, bold: true };
+      totalsRow.eachCell((cell) => {
+        cell.border = {
+          top: { style: 'medium' },
+          left: { style: 'thin' },
+          bottom: { style: 'thin' },
+          right: { style: 'thin' },
+        };
+      });
+      styleDataRow(totalsRow);
     }
 
     autoFitColumns(worksheet);
   }
 
   const buffer = await workbook.xlsx.writeBuffer();
-  const blob = new Blob([buffer], {
+  return new Blob([buffer], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   });
-  saveAs(blob, fileName);
 }
