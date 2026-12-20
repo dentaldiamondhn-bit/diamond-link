@@ -17,24 +17,15 @@ import { cn } from '@/lib/utils';
 import { ReportsService, type OverviewSummary, type OverviewSummaryInsight, type DoctorPerformance } from '@/services/reportsService';
 import { PaymentService } from '@/services/paymentService';
 import { realtimeSupabase } from '@/lib/supabase';
-import { exportFinancialsToExcel } from '@/lib/utils/exportFinancialsToExcel';
-import { exportReportToExcel } from '@/lib/utils/exportReportToExcel';
 import {
-  buildReportExport,
   filterPatientAnalytics,
-  EXPORT_TAB_LABELS,
   PROMOTION_ROWS,
 } from '@/lib/reports/reportExports';
+import { ExportReportStudioModal } from '@/components/reports/ExportReportStudioModal';
 import { CashFlowChart } from '@/components/ui/CashFlowChart';
 import { ChartTypeToggle, type ExtendedChartType } from '@/components/ui/ChartTypeToggle';
 import { MicroSparkline } from '@/components/ui/MicroSparkline';
 import type { ChartType as CashFlowChartType } from '@/components/ui/CashFlowChart';
-import type {
-  DailyFinancialData,
-  MonthlyFinancialData,
-  YearlyFinancialData,
-  FinancialExportPayload,
-} from '@/types/financial';
 import { useTheme } from '@/contexts/ThemeContext';
 import {
   LineChart, 
@@ -499,15 +490,6 @@ function CustomTooltip({ active, payload, label, formatter }: any) {
   return null;
 }
 
-function mapPaymentMethod(method?: string): DailyFinancialData['paymentMethod'] {
-  const normalized = (method || '').toLowerCase();
-  if (normalized.includes('tarjeta')) return 'Tarjeta';
-  if (normalized.includes('transferencia')) return 'Transferencia';
-  if (normalized.includes('extra') || normalized.includes('deposito') || normalized.includes('depósito')) return 'Seguro';
-  if (normalized.includes('efectivo') || normalized.includes('cash')) return 'Efectivo';
-  return 'Efectivo';
-}
-
 export default function ReportsPage() {
   const { resolvedTheme } = useTheme();
   const router = useRouter();
@@ -520,7 +502,7 @@ export default function ReportsPage() {
   const [activePreset, setActivePreset] = useState<ReportPreset>('monthly');
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [isExporting, setIsExporting] = useState(false);
+  const [exportStudioOpen, setExportStudioOpen] = useState(false);
   const { preferences: pagePrefs, loading: prefsLoading, updatePreferences: updatePagePrefs } = usePagePreferences('reports');
   const [appliedStartDate, setAppliedStartDate] = useState(initialRange.startDate);
   const [appliedEndDate, setAppliedEndDate] = useState(initialRange.endDate);
@@ -876,70 +858,6 @@ export default function ReportsPage() {
     setReloadTrigger(t => t + 1);
   };
 
-  const getExportData = (): FinancialExportPayload => {
-    const daily: DailyFinancialData[] = cashFinancialTransactions.map((t: any) => ({
-      date: t.fecha ? new Date(t.fecha).toISOString().slice(0, 10) : '',
-      patientName: t.paciente || 'N/A',
-      procedure: t.tratamiento || 'General',
-      paymentMethod: mapPaymentMethod(t.metodoPago),
-      amount: typeof t.totalPagado === 'number' ? t.totalPagado : Number(t.totalPagado) || 0,
-    }));
-
-    const monthly: MonthlyFinancialData[] = monthlyIncome.map((m: any) => ({
-      month: m.month || '',
-      totalPatients: m.pacientes ? m.pacientes.size : 0,
-      grossRevenue: m.totalPagado || 0,
-      expenses: m.comision || 0,
-      netIncome: m.totalNeto || 0,
-    }));
-
-    const yearly: YearlyFinancialData[] = [
-      {
-        year: selectedYear,
-        totalRevenue: monthlyIncome.reduce((sum: number, m: any) => sum + (m.totalPagado || 0), 0),
-        totalExpenses: monthlyIncome.reduce((sum: number, m: any) => sum + (m.comision || 0), 0),
-        netProfit: monthlyIncome.reduce((sum: number, m: any) => sum + (m.totalNeto || 0), 0),
-        taxDeductions: 0,
-      },
-    ];
-
-    return {
-      daily,
-      monthly,
-      yearly,
-      clinicName: 'Dental Clinic Management System',
-      dateRange: { startDate: appliedStartDate, endDate: appliedEndDate },
-    };
-  };
-
-  const handleExportActiveTab = async () => {
-    try {
-      setIsExporting(true);
-      // Financiero keeps its dedicated multi-sheet exporter (same as before).
-      if (activeTab === 'financial') {
-        await exportFinancialsToExcel(getExportData());
-        return;
-      }
-      const result = buildReportExport(activeTab, {
-        overviewSummary,
-        doctorPerformance,
-        // Export exactly the rows the table shows: same filters, same order of
-        // application as the directory (letter → search → status).
-        patientAnalytics: filterPatientAnalytics(patientAnalytics, { selectedLetter, searchQuery, filterStatus }),
-        reportData,
-        treatmentTypes,
-        dateRange: { startDate: appliedStartDate, endDate: appliedEndDate },
-      });
-      if (!result) return;
-      await exportReportToExcel(result.fileName, result.sheets);
-    } catch (error) {
-      console.error('Failed to export report:', error);
-      alert('Ocurrió un error al generar el reporte. Inténtalo de nuevo.');
-    } finally {
-      setIsExporting(false);
-    }
-  };
-
   const overviewSeries = overviewSummary?.series || [];
   const clinicalCashFlowData = overviewSeries.map((point) => ({
     date: point.date,
@@ -1231,13 +1149,12 @@ export default function ReportsPage() {
                 </nav>
                 <button
                   type="button"
-                  onClick={handleExportActiveTab}
-                  disabled={isExporting}
-                  title={EXPORT_TAB_LABELS[activeTab] ?? 'Exportar'}
-                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white/80 px-3 text-xs font-medium text-slate-600 transition-colors hover:border-teal-400/30 hover:bg-teal-500/10 hover:text-teal-400 disabled:opacity-50 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300"
+                  onClick={() => setExportStudioOpen(true)}
+                  title="Exportar Reporte..."
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-slate-200/80 bg-white/80 px-3 text-xs font-medium text-slate-600 transition-colors hover:border-teal-400/30 hover:bg-teal-500/10 hover:text-teal-400 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300"
                 >
                   <FiDownload className="h-3.5 w-3.5" />
-                  {isExporting ? 'Exportando...' : (EXPORT_TAB_LABELS[activeTab] ?? 'Exportar')}
+                  Exportar Reporte...
                 </button>
               </div>
 
@@ -2617,6 +2534,28 @@ export default function ReportsPage() {
             </div>
           </div>
         </div>
+
+        {exportStudioOpen && (
+          <ExportReportStudioModal
+            onClose={() => setExportStudioOpen(false)}
+            initialTab={activeTab}
+            initialRange={{ startDate: appliedStartDate, endDate: appliedEndDate }}
+            datasets={{
+              overviewSummary,
+              doctorPerformance,
+              patientAnalytics,
+              reportData,
+              treatmentTypes,
+              financialTransactions: cashFinancialTransactions,
+            }}
+            patientFilters={{ selectedLetter, searchQuery, filterStatus }}
+            user={{
+              name: user?.fullName || user?.firstName || 'Usuario',
+              email: user?.primaryEmailAddress?.emailAddress || '',
+            }}
+            isAdminRole={isAdminRole}
+          />
+        )}
       </div>
   );
 }
