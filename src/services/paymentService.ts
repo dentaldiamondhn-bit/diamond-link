@@ -581,6 +581,8 @@ export class PaymentService {
       'transferencia': 'Transferencia Bancaria',
       'paypal': 'PayPal',
       'saldo_positivo': 'Saldo Positivo',
+      'gift_certificate': 'Tarjeta de Regalo',
+      'tarjeta_pos': 'Tarjeta / POS',
       'otro': 'Otro',
       'extra_bac_6meses': 'Extra BAC 6meses',
       'extra_bac_3meses': 'Extra BAC 3meses',

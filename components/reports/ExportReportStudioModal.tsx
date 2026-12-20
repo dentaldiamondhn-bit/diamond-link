@@ -13,6 +13,7 @@ import {
   type ReportDatePreset,
   type ReportPreset,
 } from '@/lib/reports/dateRange';
+import { isCashFinancialTransaction } from '@/lib/reports/nonCash';
 import {
   filterPatientAnalytics,
   type DoctorExportRow,
@@ -352,9 +353,11 @@ export function ExportReportStudioModal({
           patientAnalytics: (data.detailedPatientAnalytics as PatientAnalyticsRow[]) ?? [],
           reportData: (data.reportData as ReportDataExportRow[]) ?? [],
           treatmentTypes: (data.treatmentTypes as TreatmentTypeExportRow[]) ?? [],
-          // Security rule: saldo_positivo credit applications never count as cash income.
+          // Security rule: non-cash references (saldo_positivo credit
+          // applications and gift-certificate settlements) never count as cash
+          // income.
           financialTransactions: ((data.financialTransactions as FinancialTransactionExportRow[]) ?? []).filter(
-            (transaction) => !transaction.esSaldoPositivo,
+            (transaction) => isCashFinancialTransaction(transaction),
           ),
         });
         setGeneratedAt(getClinicTimestamp());

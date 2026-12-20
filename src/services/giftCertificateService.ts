@@ -1,5 +1,6 @@
 import type { GiftCertificateRecord, PublicGiftCertificate } from '../lib/giftCertificates/types';
-import type { IssueGiftCertificateInput } from '../lib/giftCertificates/validation';
+import type { IssueGiftCertificateInput, RedeemGiftCertificateInput } from '../lib/giftCertificates/validation';
+import type { RedeemGiftCertificateResult } from '../lib/giftCertificates/serverRepository';
 
 const GENERIC_ERROR_MESSAGE = 'No se pudo procesar la solicitud';
 
@@ -28,6 +29,17 @@ export class GiftCertificateService {
     });
     const payload = await parseGiftCertificateResponse(response);
     return payload.certificate as GiftCertificateRecord;
+  }
+
+  static async redeem(id: string, input: RedeemGiftCertificateInput): Promise<RedeemGiftCertificateResult> {
+    const response = await fetch(`/api/gift-certificates/${encodeURIComponent(id)}/redeem`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+      cache: 'no-store',
+    });
+    const payload = await parseGiftCertificateResponse(response);
+    return payload.result as RedeemGiftCertificateResult;
   }
 
   static async verify(token: string): Promise<PublicGiftCertificate> {

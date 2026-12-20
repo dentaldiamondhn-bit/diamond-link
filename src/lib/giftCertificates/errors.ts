@@ -2,6 +2,8 @@ export type GiftCertificateErrorCode =
   | 'invalid_token'
   | 'not_found'
   | 'treatment_not_found'
+  | 'patient_not_found'
+  | 'doctor_not_found'
   | 'invalid_state'
   | 'expired'
   | 'treatment_mismatch'
@@ -26,6 +28,8 @@ const ADMIN_ERROR_MAP: Record<GiftCertificateErrorCode, { status: number; messag
   invalid_token: { status: 400, message: 'Token de tarjeta de regalo inválido' },
   not_found: { status: 404, message: PUBLIC_NOT_FOUND_MESSAGE },
   treatment_not_found: { status: 404, message: 'Tratamiento no encontrado' },
+  patient_not_found: { status: 404, message: 'Paciente no encontrado' },
+  doctor_not_found: { status: 404, message: 'Doctor no encontrado' },
   invalid_state: { status: 409, message: 'El estado de la tarjeta no permite esta acción' },
   expired: { status: 410, message: 'La tarjeta de regalo ha vencido' },
   treatment_mismatch: { status: 409, message: 'La tarjeta de regalo no aplica para este tratamiento' },
@@ -40,7 +44,12 @@ export function toGiftCertificateHttpError(
 ): { status: number; message: string } {
   if (error instanceof GiftCertificateError) {
     if (publicLookup) {
-      if (error.code === 'invalid_token' || error.code === 'not_found') {
+      if (
+        error.code === 'invalid_token' ||
+        error.code === 'not_found' ||
+        error.code === 'patient_not_found' ||
+        error.code === 'doctor_not_found'
+      ) {
         return { status: 404, message: PUBLIC_NOT_FOUND_MESSAGE };
       }
       return { status: 500, message: GENERIC_MESSAGE };

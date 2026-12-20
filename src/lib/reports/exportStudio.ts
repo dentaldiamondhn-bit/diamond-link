@@ -13,6 +13,7 @@ import {
   type ReportExportContext,
 } from './reportExports.ts';
 import { CLINIC_TIME_ZONE } from './dateRange.ts';
+import { isCashFinancialTransaction } from './nonCash.ts';
 
 export type ExportFormat = 'xlsx' | 'pdf' | 'csv';
 export type ExportCurrencyMode = 'hnl' | 'usd' | 'dual';
@@ -425,7 +426,7 @@ export function getSectionKpis(section: ExportSectionId, ctx: ReportExportContex
       ];
     }
     case 'financial': {
-      const cash = (ctx.financialTransactions || []).filter((t) => !t.esSaldoPositivo);
+      const cash = (ctx.financialTransactions || []).filter((t) => isCashFinancialTransaction(t));
       const gross = cash.reduce((acc, t) => acc + (Number(t.totalPagado) || 0), 0);
       const net = cash.reduce((acc, t) => acc + (Number(t.totalNeto) || 0), 0);
       return [

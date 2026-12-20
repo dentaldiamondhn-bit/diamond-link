@@ -3,8 +3,9 @@ import { createServerServiceClient } from '../supabase/server';
 import { currencyConversionService } from '../../services/currencyConversionService';
 import { GiftCertificateError } from './errors.ts';
 import { createGiftCertificateToken, isGiftCertificateToken } from './token.ts';
-import { toPublicGiftCertificate } from './domain.ts';
-import type { IssueGiftCertificateInput } from './validation.ts';
+import { calculateGiftRedemption, effectiveGiftCertificateStatus, toPublicGiftCertificate } from './domain.ts';
+import { computeGiftCertificateFeeSplits } from './accounting.ts';
+import type { IssueGiftCertificateInput, RedeemGiftCertificateInput } from './validation.ts';
 import type { GiftCertificateRecord, GiftCertificateStatus, GiftCertificateCoverageType, GiftCertificatePaymentMethod, PublicGiftCertificate } from './types.ts';
 
 type ServerSupabaseClient = ReturnType<typeof createServerServiceClient>;
@@ -59,6 +60,18 @@ function translateRpcError(message: string): GiftCertificateError {
   if (lower.includes('gift_certificate_not_active') || lower.includes('invalid_state')) {
     return new GiftCertificateError('invalid_state');
   }
+  if (lower.includes('gift_certificate_expired')) return new GiftCertificateError('expired');
+  if (
+    lower.includes('gift_certificate_treatment_mismatch') ||
+    lower.includes('certificate_treatment_mismatch')
+  ) {
+    return new GiftCertificateError('treatment_mismatch');
+  }
+  if (lower.includes('invalid_treatment')) return new GiftCertificateError('treatment_not_found');
+  if (lower.includes('gift_certificate_not_found')) return new GiftCertificateError('not_found');
+  if (lower.includes('invalid_patient')) return new GiftCertificateError('patient_not_found');
+  if (lower.includes('invalid_doctor')) return new GiftCertificateError('doctor_not_found');
+  if (lower.includes('invalid_fee_splits')) return new GiftCertificateError('invalid_configuration');
   if (lower.includes('duplicate key') || lower.includes('unique')) {
     return new GiftCertificateError('conflict');
   }
@@ -175,4 +188,123 @@ export async function issueGiftCertificate(
   }
 
   return mapCertificateRow(data as Record<string, unknown>);
+}
+
+export interface RedeemGiftCertificateResult {
+  certificateId: string;
+  treatmentId: string;
+  paymentId: string;
+  appliedAmountHnl: number;
+  excessCreditHnl: number;
+}
+
+export async function redeemGiftCertificate(
+  certificateId: string,
+  input: RedeemGiftCertificateInput,
+  actorId: string,
+): Promise<RedeemGiftCertificateResult> {
+  const supabase = createServerServiceClient();
+
+  const { data: certificateRow, error: certificateError } = await supabase
+    .from('gift_certificates')
+    .select('*')
+    .eq('id', certificateId)
+    .maybeSingle();
+
+  if (certificateError) {
+    console.error('gift_certificates: redemption lookup failed', certificateError.message);
+    throw new GiftCertificateError('not_found');
+  }
+  if (!certificateRow) {
+    throw new GiftCertificateError('not_found');
+  }
+
+  const certificate = mapCertificateRow(certificateRow as Record<string, unknown>);
+  if (effectiveGiftCertificateStatus(certificate) !== 'active') {
+    throw new GiftCertificateError('invalid_state');
+  }
+
+  const { data: patientRow, error: patientError } = await supabase
+    .from('patients')
+    .select('paciente_id, nombre_completo')
+    .eq('paciente_id', input.patientId)
+    .maybeSingle();
+  if (patientError || !patientRow) {
+    throw new GiftCertificateError('patient_not_found');
+  }
+
+  const { data: treatmentRow, error: treatmentError } = await supabase
+    .from('tratamientos')
+    .select('id, nombre, codigo, precio, moneda, activo, default_specialist_split_mode, default_specialist_split_value')
+    .eq('id', input.treatmentId)
+    .maybeSingle();
+  if (treatmentError || !treatmentRow || treatmentRow.activo === false) {
+    throw new GiftCertificateError('treatment_not_found');
+  }
+  if (certificate.coverage_type === 'treatment' && Number(treatmentRow.id) !== certificate.treatment_id) {
+    throw new GiftCertificateError('treatment_mismatch');
+  }
+
+  const { data: doctorRow, error: doctorError } = await supabase
+    .from('doctors')
+    .select('id, name, is_owner, default_fee_percentage')
+    .eq('id', input.doctorId)
+    .maybeSingle();
+  if (doctorError || !doctorRow) {
+    throw new GiftCertificateError('doctor_not_found');
+  }
+
+  const conversion = await currencyConversionService.convertAmount(
+    Number(treatmentRow.precio),
+    treatmentRow.moneda ?? 'HNL',
+    'HNL',
+  );
+  const totalHnl = Math.round(conversion.convertedAmount * 100) / 100;
+  if (!Number.isFinite(totalHnl) || totalHnl <= 0) {
+    throw new GiftCertificateError('invalid_configuration');
+  }
+
+  const treatmentDefaultMode = String(treatmentRow.default_specialist_split_mode || '').toLowerCase();
+  const treatmentDefaultValue = Number(treatmentRow.default_specialist_split_value);
+  const treatmentDefault =
+    (treatmentDefaultMode === 'percentage' || treatmentDefaultMode === 'fixed_amount') &&
+    Number.isFinite(treatmentDefaultValue) &&
+    treatmentDefaultValue > 0
+      ? { mode: treatmentDefaultMode as 'percentage' | 'fixed_amount', value: treatmentDefaultValue }
+      : null;
+
+  const { appliedAmountHnl } = calculateGiftRedemption(certificate.coverage_amount_hnl, totalHnl);
+  const splits = computeGiftCertificateFeeSplits({
+    doctor: {
+      id: String(doctorRow.id),
+      name: String(doctorRow.name),
+      is_owner: doctorRow.is_owner === true,
+      default_fee_percentage: Number(doctorRow.default_fee_percentage) || 0,
+    },
+    treatmentDefault,
+    appliedAmountHnl,
+  });
+
+  const { data, error } = await supabase.rpc('redeem_gift_certificate', {
+    p_certificate_id: certificateId,
+    p_actor_id: actorId,
+    p_patient_id: input.patientId,
+    p_treatment_catalog_id: input.treatmentId,
+    p_doctor_id: input.doctorId,
+    p_treatment_total_hnl: totalHnl,
+    p_fee_splits: splits[0] ?? null,
+  });
+
+  if (error) {
+    console.error('gift_certificates: redemption failed', error.message);
+    throw translateRpcError(error.message);
+  }
+
+  return {
+    certificateId: String(data.certificate_id),
+    treatmentId: String(data.treatment_id),
+    paymentId: String(data.payment_id),
+    appliedAmountHnl: Number(data.applied_amount_hnl),
+    excessCreditHnl: Number(data.excess_credit_hnl),
+  };
 }

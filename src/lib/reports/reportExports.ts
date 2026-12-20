@@ -1,9 +1,10 @@
 import type { ReportExportSheet } from '../utils/exportReportToExcel.ts';
+import { isCashFinancialTransaction } from './nonCash.ts';
 
 // ---------------------------------------------------------------------------
 // Pure report-export helpers for /reports. No React, no Supabase, no runtime
-// imports — every dependency is type-only so this module stays unit-testable
-// under `node --test` and free of side effects.
+// side effects — dependencies are type-only or pure helper modules so this
+// module stays unit-testable under `node --test`.
 // ---------------------------------------------------------------------------
 
 export interface PatientAnalyticsRow {
@@ -128,6 +129,7 @@ export interface FinancialTransactionExportRow {
   totalPagado?: number | null;
   totalNeto?: number | null;
   esSaldoPositivo?: boolean;
+  esTarjetaDeRegalo?: boolean;
 }
 
 export interface OverviewExportInput {
@@ -164,9 +166,10 @@ export interface ReportExportContext {
   treatmentTypes?: readonly TreatmentTypeExportRow[];
   /**
    * Cash-only financial transactions for the Financiero sheets. Security rule:
-   * `saldo_positivo` credit applications must be excluded here (they were
-   * already counted as cash when the advance was received) — callers pass
-   * rows pre-filtered and the builder filters defensively as well.
+   * non-cash references (`saldo_positivo` credit applications and
+   * gift-certificate settlements) must be excluded here (they were already
+   * counted as cash when the value entered the clinic) — callers pass rows
+   * pre-filtered and the builder filters defensively as well.
    */
   financialTransactions?: readonly FinancialTransactionExportRow[];
   dateRange?: ExportDateRange;
@@ -432,12 +435,13 @@ function safeIsoDate(value: unknown): string {
 
 /**
  * Financiero / Egresos sheets. Security rule preserved: only cash rows are
- * aggregated (saldo_positivo credit applications are excluded — they were
- * already counted as clinic cash when the advance was received). Callers
- * should pass rows pre-filtered; the filter here is defensive.
+ * aggregated (non-cash references are excluded — saldo_positivo credit
+ * applications and gift-certificate settlements were already counted as clinic
+ * cash when the value entered the clinic). Callers should pass rows
+ * pre-filtered; the filter here is defensive.
  */
 function buildFinancialSheets(ctx: ReportExportContext): ReportExportSheet[] {
-  const cash = (ctx.financialTransactions || []).filter((t) => !t.esSaldoPositivo);
+  const cash = (ctx.financialTransactions || []).filter((t) => isCashFinancialTransaction(t));
 
   const dailyRows = cash.map((t) => ({
     fecha: safeIsoDate(t.fecha),
@@ -532,7 +536,8 @@ function buildFinancialSheets(ctx: ReportExportContext): ReportExportSheet[] {
  * Builds the Excel payload for a /reports tab or section id. Returns null for
  * unknown ids. The caller is responsible for passing patientAnalytics already
  * run through filterPatientAnalytics, and financialTransactions cash-only
- * (esSaldoPositivo excluded — the builder filters defensively as well).
+ * (non-cash references — esSaldoPositivo/esTarjetaDeRegalo — excluded; the
+ * builder filters defensively as well).
  */
 export function buildReportExport(
   tab: string,

@@ -14,6 +14,7 @@ import {
   type ReportPreset,
 } from '@/lib/reports/dateRange';
 import { cn } from '@/lib/utils';
+import { isCashFinancialTransaction } from '@/lib/reports/nonCash';
 import { ReportsService, type OverviewSummary, type OverviewSummaryInsight, type DoctorPerformance } from '@/services/reportsService';
 import { PaymentService } from '@/services/paymentService';
 import { realtimeSupabase } from '@/lib/supabase';
@@ -539,10 +540,11 @@ export default function ReportsPage() {
   const [sectionErrors, setSectionErrors] = useState<Record<string, string> | null>(null);
   const [errorsDismissed, setErrorsDismissed] = useState(false);
 
-  // Money actually received (excludes saldo_positivo credit-usage rows). Those
-  // rows are kept in `financialTransactions` to render as grayed references but
-  // are never added into any income/expense total.
-  const cashFinancialTransactions = (financialTransactions || []).filter((t: any) => !t.esSaldoPositivo);
+  // Money actually received (excludes non-cash reference rows: saldo_positivo
+  // credit applications and gift-certificate settlements). Those rows are kept
+  // in `financialTransactions` to render as grayed references but are never
+  // added into any income/expense total.
+  const cashFinancialTransactions = (financialTransactions || []).filter((t: any) => isCashFinancialTransaction(t));
 
   const [currentStartDate, setCurrentStartDate] = useState(initialRange.startDate);
   const [currentEndDate, setCurrentEndDate] = useState(initialRange.endDate);
@@ -595,7 +597,7 @@ export default function ReportsPage() {
     const spanishMonths = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
     transactions.forEach((t: any) => {
-      if (t.esSaldoPositivo) return;
+      if (!isCashFinancialTransaction(t)) return;
 
       const transactionDate = new Date(t.fecha);
       
@@ -783,7 +785,7 @@ export default function ReportsPage() {
           const filteredTransactions = allTransactions.filter((t: any) => {
             const tDate = new Date(t.fecha);
             const year = tDate.getFullYear();
-            return year === selectedYear && !t.esSaldoPositivo;
+            return year === selectedYear && isCashFinancialTransaction(t);
           });
           const monthlyData = aggregateMonthlyIncome(filteredTransactions);
           setMonthlyIncome(monthlyData);
@@ -2260,12 +2262,17 @@ export default function ReportsPage() {
                                     financialTransactions.map((transaction: any, index: number) => (
                                       <tr
                                         key={index}
-                                        className={`transition-colors ${transaction.esSaldoPositivo ? 'opacity-50 bg-slate-50 dark:bg-white/[0.03]' : 'hover:bg-slate-50 dark:hover:bg-white/[0.03]'}`}
+                                        className={`transition-colors ${transaction.esSaldoPositivo || transaction.esTarjetaDeRegalo ? 'opacity-50 bg-slate-50 dark:bg-white/[0.03]' : 'hover:bg-slate-50 dark:hover:bg-white/[0.03]'}`}
                                       >
                                         <td className="px-4 py-3 whitespace-nowrap text-sm text-slate-600 dark:text-slate-400">
                                           {transaction.esSaldoPositivo && (
                                             <span className="mr-2 px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-600 dark:bg-white/[0.06] dark:text-slate-300">
                                               Saldo Positivo aplicado
+                                            </span>
+                                          )}
+                                          {transaction.esTarjetaDeRegalo && (
+                                            <span className="mr-2 px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-600 dark:bg-white/[0.06] dark:text-slate-300">
+                                              Tarjeta de Regalo
                                             </span>
                                           )}
                                           {transaction.esPagoAdelantado && (
@@ -2285,7 +2292,7 @@ export default function ReportsPage() {
                                         </td>
                                         <td className="px-4 py-3 whitespace-nowrap text-sm font-semibold text-teal-600 dark:text-teal-400">
                                           {formatCurrency(typeof transaction.totalPagado === 'number' ? transaction.totalPagado : Number(transaction.totalPagado) || 0)}
-                                          {transaction.esSaldoPositivo && <span className="ml-1 text-xs text-slate-400 dark:text-slate-500">(referencia)</span>}
+                                          {(transaction.esSaldoPositivo || transaction.esTarjetaDeRegalo) && <span className="ml-1 text-xs text-slate-400 dark:text-slate-500">(referencia)</span>}
                                         </td>
                                         <td className="px-4 py-3 whitespace-nowrap">
                                           <span className={`px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap ${

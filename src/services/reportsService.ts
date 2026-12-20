@@ -16,7 +16,8 @@ import {
 import {
   isAdvanceConceptEntry,
   isCashLedgerEntry,
-  isSaldoPositivoEntry
+  isGiftCertificateSettlementEntry,
+  isNonCashSettlementEntry
 } from './paymentAdvance';
 
 const supabase = typeof window === 'undefined' ? createServiceClient() : browserSupabase;
@@ -234,6 +235,7 @@ export interface FinancialTransaction {
   metodoPago: string;
   tratamiento: string;
   esSaldoPositivo?: boolean;
+  esTarjetaDeRegalo?: boolean;
   esPagoAdelantado?: boolean;
 }
 
@@ -523,9 +525,10 @@ export class ReportsService {
           0
         );
 
-      // metodo_pago must be selected: isCashLedgerEntry/isSaldoPositivoEntry read
-      // it to exclude saldo_positivo credit applications, which were already
-      // counted as cash when the advance was originally received.
+      // metodo_pago must be selected: isCashLedgerEntry/isNonCashSettlementEntry
+      // read it to exclude non-cash references (saldo_positivo credit
+      // applications and gift-certificate settlements), which were already
+      // counted as cash when the value originally entered the clinic.
       if (!treatmentIds) {
         const { data, error } = await supabase
           .from('payments')
@@ -558,12 +561,13 @@ export class ReportsService {
    * without a performing doctor — and treatments with no items at all — fall
    * back to the parent record's doctor (`patients.doctor`).
    *
-   * Cash payments use the same cash-ledger rules as getMonthlyCashIncome
-   * (isCashLedgerEntry + paymentToHNL). Credit-backed (saldo_positivo)
-   * settlements are included like the /reports honorarios rule: the underlying
-   * advance was already counted as clinic cash when received, so only the
-   * doctor's earned split fee (doctor_fee_splits.specialist_amount_hnl) is
-   * attributed — the settlement amount itself is never double-counted.
+    * Cash payments use the same cash-ledger rules as getMonthlyCashIncome
+    * (isCashLedgerEntry + paymentToHNL). Non-cash references (saldo_positivo
+    * credit applications and gift-certificate settlements) are included like
+    * the /reports honorarios rule: the underlying value was already counted as
+    * clinic cash when it entered the clinic, so only the doctor's earned split
+    * fee (doctor_fee_splits.specialist_amount_hnl) is attributed — the
+    * settlement amount itself is never double-counted.
    * Returns a map keyed by trimmed doctor name; payments not linked to a
    * treatment cannot be attributed to a performing doctor and are skipped.
    */
@@ -576,13 +580,14 @@ export class ReportsService {
       const lastDayOfMonth = new Date(Date.UTC(Number(m[1]), Number(m[2]), 0)).getUTCDate();
       const monthEnd = `${m[1]}-${m[2]}-${String(lastDayOfMonth).padStart(2, '0')}`;
 
-      // cashOnly=false: credit-backed (saldo_positivo) settlements must be seen
-      // so visiting specialists' honorarios are not lost (see /reports rule).
+      // cashOnly=false: non-cash references (saldo_positivo, gift_certificate)
+      // must be seen so visiting specialists' honorarios are not lost (see
+      // /reports rule).
       const allPayments = await this.fetchPaymentsInRange(monthStart, monthEnd, false);
       const linkedPayments = allPayments.filter((payment) => Boolean(payment.tratamiento_completado_id));
       const cashPayments = linkedPayments.filter(isCashLedgerEntry);
-      const creditPayments = linkedPayments.filter(isSaldoPositivoEntry);
-      if (cashPayments.length === 0 && creditPayments.length === 0) return byDoctor;
+      const nonCashPayments = linkedPayments.filter(isNonCashSettlementEntry);
+      if (cashPayments.length === 0 && nonCashPayments.length === 0) return byDoctor;
 
       if (cashPayments.length > 0) {
         const treatmentIds = [...new Set(cashPayments.map((payment) => payment.tratamiento_completado_id as string))];
@@ -623,16 +628,16 @@ export class ReportsService {
         }
       }
 
-      if (creditPayments.length > 0) {
-        const creditPaymentIds = creditPayments
+      if (nonCashPayments.length > 0) {
+        const nonCashPaymentIds = nonCashPayments
           .map((payment) => payment.id)
           .filter((id): id is string => Boolean(id));
-        if (creditPaymentIds.length > 0) {
+        if (nonCashPaymentIds.length > 0) {
           const splits = await this.batchInQuery<DoctorFeeSplitRow>(
             'doctor_fee_splits',
             'doctor_name, specialist_amount_hnl, clinic_amount_hnl, payout_status',
             'payment_id',
-            creditPaymentIds
+            nonCashPaymentIds
           );
           for (const split of splits) {
             const name = String(split.doctor_name || '').trim();
@@ -1091,9 +1096,10 @@ export class ReportsService {
         return key >= startKey && key <= endKey;
       });
 
-      // Fee splits (honorarios) must include credit-backed (saldo_positivo)
-      // payments, so fetch every in-range payment (cashOnly=false) and keep
-      // the cash subset (isCashLedgerEntry) for Cobrado figures only.
+      // Fee splits (honorarios) must include non-cash references
+      // (saldo_positivo and gift_certificate settlements), so fetch every
+      // in-range payment (cashOnly=false) and keep the cash subset
+      // (isCashLedgerEntry) for Cobrado figures only.
       const paymentsInRange = await this.fetchPaymentsInRange(startKey, endKey, false);
       const rawPayments = paymentsInRange.filter(isCashLedgerEntry);
       const payments: DoctorPerformancePayment[] = rawPayments
@@ -1688,7 +1694,8 @@ export class ReportsService {
 
       payments = (payments || []).filter((p) => !isAdvanceConceptEntry(p)).map((p) => ({
         ...p,
-        esSaldoPositivo: String(p.metodo_pago || '').toLowerCase() === 'saldo_positivo'
+        esSaldoPositivo: String(p.metodo_pago || '').toLowerCase() === 'saldo_positivo',
+        esTarjetaDeRegalo: isGiftCertificateSettlementEntry(p)
       }));
 
       if (!payments || payments.length === 0) return [];
@@ -1769,6 +1776,7 @@ export class ReportsService {
           metodoPago: p.metodo_pago || 'Efectivo',
           tratamiento,
           esSaldoPositivo: Boolean(p.esSaldoPositivo),
+          esTarjetaDeRegalo: Boolean(p.esTarjetaDeRegalo),
           esPagoAdelantado
         };
       });
@@ -1833,7 +1841,8 @@ export class ReportsService {
 
       payments = (payments || []).filter((p) => !isAdvanceConceptEntry(p)).map((p) => ({
         ...p,
-        esSaldoPositivo: String(p.metodo_pago || '').toLowerCase() === 'saldo_positivo'
+        esSaldoPositivo: String(p.metodo_pago || '').toLowerCase() === 'saldo_positivo',
+        esTarjetaDeRegalo: isGiftCertificateSettlementEntry(p)
       }));
 
       if (!payments || payments.length === 0) return [];
@@ -1914,6 +1923,7 @@ export class ReportsService {
           metodoPago: p.metodo_pago || 'Efectivo',
           tratamiento,
           esSaldoPositivo: Boolean(p.esSaldoPositivo),
+          esTarjetaDeRegalo: Boolean(p.esTarjetaDeRegalo),
           esPagoAdelantado
         };
       });
@@ -2493,7 +2503,8 @@ export class ReportsService {
       }
 
       // Every in-range payment method is eligible for honorarios egresos;
-      // isCashLedgerEntry() exclusion of saldo_positivo applies to Cobrado only.
+      // isCashLedgerEntry() exclusion of non-cash references (saldo_positivo,
+      // gift_certificate) applies to Cobrado only.
       const payments = await this.fetchPaymentsInRange(startDate, endDate, false, doctorEmail, doctorUserId);
       if (payments.length === 0) {
         return { totalEgresosHNL: 0, pendienteHNL: 0, pagadoHNL: 0, byDoctor: [] };
