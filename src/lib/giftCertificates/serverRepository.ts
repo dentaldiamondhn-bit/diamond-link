@@ -101,8 +101,10 @@ export async function getPublicGiftCertificateByToken(token: string): Promise<Pu
     throw new GiftCertificateError('invalid_token');
   }
 
+  // No expiry sweep here: unauthenticated lookups must not trigger writes.
+  // The DTO derives effective expiry from expires_at, and the redeem RPC
+  // rechecks expiry under its own lock.
   const supabase = createServerServiceClient();
-  await expireCertificates(supabase);
 
   const { data, error } = await supabase
     .from('gift_certificates')

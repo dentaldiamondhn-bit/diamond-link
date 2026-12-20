@@ -90,7 +90,13 @@ function shrinkToFitSingleLine(
   return { fontSize };
 }
 
-function wrapTextSimple(
+/**
+ * Greedy word wrap that shrinks from `startSize` toward `minSize` before
+ * truncating. When the text still cannot fit, the final visible line is
+ * ellipsized — words are never silently dropped from the artwork. Exported
+ * for layout unit tests with a fake 2D context.
+ */
+export function wrapTextSimple(
   ctx: CanvasRenderingContext2D,
   text: string,
   maxWidth: number,
@@ -100,51 +106,98 @@ function wrapTextSimple(
   family: string,
   weight = '400',
   style = 'normal',
-): { lines: string[]; fontSize: number; lineHeight: number } {
-  let fontSize = startSize;
+): { lines: string[]; fontSize: number; lineHeight: number; truncated: boolean } {
   const fontFor = (size: number) =>
     style !== 'normal' ? `${style} ${weight} ${size}px ${family}` : `${weight} ${size}px ${family}`;
 
-  let lines: string[] = [];
-  while (fontSize >= minSize) {
+  const buildLines = (fontSize: number): { lines: string[]; dropped: boolean } => {
     ctx.font = fontFor(fontSize);
     const words = text.split(/\s+/).filter(Boolean);
-    lines = [];
+    const lines: string[] = [];
     let current = '';
-    let truncated = false;
-    for (const word of words) {
+    let dropped = false;
+
+    for (let i = 0; i < words.length; i += 1) {
+      const word = words[i];
       const candidate = current ? `${current} ${word}` : word;
       if (measureText(ctx, candidate) <= maxWidth) {
         current = candidate;
-      } else if (!current) {
-        // Single word longer than the line: shrink instead of overflowing.
-        lines.push(word);
-        current = '';
-        truncated = true;
-      } else {
+        continue;
+      }
+      if (current) {
         lines.push(current);
         current = word;
+      } else {
+        // Single word longer than the line: place it; the ellipsize pass trims it.
+        lines.push(word);
+        current = '';
       }
       if (lines.length >= maxLines) {
-        // Check whether any words remain unwrapped.
-        const remaining = words.slice(words.indexOf(current) + 1);
-        if (current && remaining.length === 0 && lines[lines.length - 1] === current) {
-          truncated = false;
-        }
+        if (i < words.length - 1 || current) dropped = true;
         break;
       }
     }
-    if (current && lines.length < maxLines) lines.push(current);
-    if (!truncated && lines.length <= maxLines) {
-      // Verify nothing was dropped by measuring the join against the original.
-      const rejoined = lines.join(' ');
-      if (rejoined.replace(/\s+/g, ' ') === text.trim().replace(/\s+/g, ' ')) break;
-    }
+    if (!dropped && current) lines.push(current);
+    return { lines, dropped };
+  };
+
+  let fontSize = startSize;
+  let { lines, dropped } = buildLines(fontSize);
+  while (dropped && fontSize > minSize) {
     fontSize -= 1;
+    ({ lines, dropped } = buildLines(fontSize));
   }
 
+  // Fit-or-ellipsize: never silently drop words from the artwork.
   ctx.font = fontFor(fontSize);
-  return { lines: lines.slice(0, maxLines), fontSize, lineHeight: Math.round(fontSize * 1.4) };
+  const ellipsize = (index: number): void => {
+    let trimmed = lines[index];
+    while (trimmed.length > 0 && measureText(ctx, `${trimmed}…`) > maxWidth) {
+      trimmed = trimmed.slice(0, -1);
+    }
+    lines[index] = `${trimmed}…`;
+  };
+  for (let i = 0; i < lines.length; i += 1) {
+    if (measureText(ctx, lines[i]) > maxWidth) {
+      ellipsize(i);
+      dropped = true;
+    }
+  }
+  if (dropped && lines.length > 0) {
+    const lastIndex = lines.length - 1;
+    if (!lines[lastIndex].endsWith('…')) ellipsize(lastIndex);
+  }
+
+  return { lines, fontSize, lineHeight: Math.round(fontSize * 1.4), truncated: dropped };
+}
+
+/**
+ * Shrinks the QR card in fixed steps until the legal-copy band fits between
+ * the content and the footer. Returns the minimum size when even that cannot
+ * fit; the caller must then shrink the legal font and fail the render rather
+ * than emit a certificate missing its legal copy.
+ */
+export function resolveGiftCertificateQrCardSize(input: {
+  contentBottomY: number;
+  legalHeight: number;
+  footerTop: number;
+  gap?: number;
+  maxSize?: number;
+  minSize?: number;
+  step?: number;
+}): number {
+  const { contentBottomY, legalHeight, footerTop } = input;
+  const gap = input.gap ?? 30;
+  const maxSize = input.maxSize ?? 380;
+  const minSize = input.minSize ?? 280;
+  const step = input.step ?? 20;
+  const legalBudgetTop = footerTop - 20;
+
+  let size = maxSize;
+  while (contentBottomY + size + gap + legalHeight > legalBudgetTop && size > minSize) {
+    size -= step;
+  }
+  return size;
 }
 
 function drawCenteredLine(
@@ -303,8 +356,8 @@ function drawQrCard(
   qrImage: HTMLImageElement | null,
   centerX: number,
   topY: number,
+  cardSize: number,
 ): number {
-  const cardSize = 380;
   const quietZone = 24;
   const left = centerX - cardSize / 2;
 
@@ -464,32 +517,49 @@ export async function renderGiftCertificate(
   drawCenteredLine(ctx, `Válida hasta: ${model.expiresDateText}`, centerX, cursorY, TEXT_MUTED, metaFont);
   cursorY += 38 + 28;
 
-  cursorY += drawQrCard(ctx, model, qrImage, centerX, cursorY) + 30;
-
+  // Reserve a guaranteed legal-copy band above the footer: compress the QR
+  // card first, then the legal font. Fail the render rather than emit a
+  // certificate missing its exact legal copy.
   const footerTop = GIFT_CERTIFICATE_HEIGHT - SAFE_INSET - 96;
-  const legalSpace = Math.max(0, footerTop - 24 - cursorY);
-  if (legalSpace > 40) {
-    const legal = wrapTextSimple(
+  const legalBudgetTop = footerTop - 20;
+  let legal = wrapTextSimple(ctx, model.legalCopy, CONTENT_WIDTH - 90, 6, 23, 14, UI_FONT);
+  let legalHeight = legal.lines.length * legal.lineHeight;
+
+  const qrCardSize = resolveGiftCertificateQrCardSize({
+    contentBottomY: cursorY,
+    legalHeight,
+    footerTop,
+  });
+
+  while (
+    cursorY + qrCardSize + 30 + legalHeight > legalBudgetTop &&
+    legal.fontSize > 14
+  ) {
+    legal = wrapTextSimple(
       ctx,
       model.legalCopy,
       CONTENT_WIDTH - 90,
       6,
-      23,
-      16,
+      legal.fontSize - 2,
+      14,
       UI_FONT,
-      '400',
     );
-    const legalHeight = legal.lines.length * legal.lineHeight;
-    if (legalHeight <= legalSpace) {
-      ctx.textAlign = 'center';
-      ctx.fillStyle = TEXT_MUTED;
-      ctx.font = `400 ${legal.fontSize}px ${UI_FONT}`;
-      let legalY = cursorY;
-      for (const line of legal.lines) {
-        legalY += legal.lineHeight;
-        ctx.fillText(line, centerX, legalY);
-      }
-    }
+    legalHeight = legal.lines.length * legal.lineHeight;
+  }
+
+  if (legal.truncated || cursorY + qrCardSize + 30 + legalHeight > legalBudgetTop) {
+    throw new Error('Gift certificate artwork could not fit the legal copy');
+  }
+
+  cursorY += drawQrCard(ctx, model, qrImage, centerX, cursorY, qrCardSize) + 30;
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = TEXT_MUTED;
+  ctx.font = `400 ${legal.fontSize}px ${UI_FONT}`;
+  let legalY = cursorY;
+  for (const line of legal.lines) {
+    legalY += legal.lineHeight;
+    ctx.fillText(line, centerX, legalY);
   }
 
   drawCenteredLine(ctx, model.footer, centerX, footerTop, 'rgba(255, 255, 255, 0.8)', `600 24px ${UI_FONT}`);
