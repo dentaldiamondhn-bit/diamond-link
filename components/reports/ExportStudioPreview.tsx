@@ -8,12 +8,18 @@ import {
   type ExportCurrencyMode,
   type StudioKpi,
 } from '@/lib/reports/exportStudio';
-import type { ReportExportSheet } from '@/lib/utils/exportReportToExcel';
+import type {
+  ReportExportCellFormat,
+  ReportExportChart,
+  ReportExportColumn,
+  ReportExportSheet,
+} from '@/lib/utils/exportReportToExcel';
 
 export interface ExportStudioPreviewSection {
   label: string;
   kpis: StudioKpi[];
   sheets: ReportExportSheet[];
+  charts?: readonly ReportExportChart[];
 }
 
 interface ExportStudioPreviewProps {
@@ -25,6 +31,15 @@ interface ExportStudioPreviewProps {
   currencyMode: ExportCurrencyMode;
   zoom: number;
   loading?: boolean;
+  logoBase64?: string;
+}
+
+function isPreviewCellNumeric(
+  column: ReportExportColumn,
+  rowFormat?: ReportExportCellFormat,
+): boolean {
+  if (rowFormat) return rowFormat !== 'text';
+  return Boolean(column.currency || column.percent);
 }
 
 function PreviewTable({ sheet }: { sheet: ReportExportSheet }) {
@@ -53,21 +68,27 @@ function PreviewTable({ sheet }: { sheet: ReportExportSheet }) {
                 </td>
               </tr>
             )}
-            {sheet.rows.map((row, rowIndex) => (
-              <tr key={rowIndex} className={rowIndex % 2 === 1 ? 'bg-slate-50' : 'bg-white'}>
-                {sheet.columns.map((column) => (
-                  <td
-                    key={column.key}
-                    className={cn(
-                      'border border-slate-200 px-1.5 py-1 text-slate-700',
-                      (column.currency || column.percent) && 'text-right tabular-nums',
-                    )}
-                  >
-                    {formatSheetCellText(column, row[column.key])}
-                  </td>
-                ))}
-              </tr>
-            ))}
+            {sheet.rows.map((row, rowIndex) => {
+              const rowFormatMap = sheet.rowFormats?.[rowIndex];
+              return (
+                <tr key={rowIndex} className={rowIndex % 2 === 1 ? 'bg-slate-50' : 'bg-white'}>
+                  {sheet.columns.map((column) => {
+                    const rowFormat = rowFormatMap?.[column.key];
+                    return (
+                      <td
+                        key={column.key}
+                        className={cn(
+                          'border border-slate-200 px-1.5 py-1 text-slate-700',
+                          isPreviewCellNumeric(column, rowFormat) && 'text-right tabular-nums',
+                        )}
+                      >
+                        {formatSheetCellText(column, row[column.key], rowFormat)}
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
             {sheet.totals && (
               <tr className="bg-slate-100">
                 {sheet.columns.map((column, columnIndex) => (
@@ -106,6 +127,7 @@ export function ExportStudioPreview({
   currencyMode,
   zoom,
   loading = false,
+  logoBase64,
 }: ExportStudioPreviewProps) {
   return (
     <div
@@ -126,9 +148,18 @@ export function ExportStudioPreview({
           <p className="text-lg font-bold leading-tight text-slate-900">Clínica Dental Diamond</p>
           <p className="mt-0.5 text-[10px] text-slate-500">San Pedro Sula, Honduras</p>
         </div>
-        <div className="min-w-0 break-words text-right text-[10px] leading-relaxed text-slate-500">
-          <p className="font-semibold text-slate-700">+504 9498-5346</p>
-          <p>Reporte del sistema de gestión clínica</p>
+        <div className="flex min-w-0 items-center justify-end gap-3 text-right text-[10px] leading-relaxed text-slate-500">
+          {logoBase64 && (
+            <img
+              src={logoBase64}
+              alt="Clínica Dental Diamond"
+              className="h-9 w-9 shrink-0 object-contain"
+            />
+          )}
+          <div className="min-w-0 break-words">
+            <p className="font-semibold text-slate-700">+504 9498-5346</p>
+            <p>Reporte del sistema de gestión clínica</p>
+          </div>
         </div>
       </div>
       <div className="mb-4 text-[11px] text-slate-600">
@@ -159,6 +190,18 @@ export function ExportStudioPreview({
                       {formatKpiValue(kpi, currencyMode)}
                     </p>
                   </div>
+                ))}
+              </div>
+            )}
+            {section.charts && section.charts.length > 0 && (
+              <div className="mb-3 grid grid-cols-1 gap-2">
+                {section.charts.map((chart) => (
+                  <figure
+                    key={chart.title}
+                    className="m-0 rounded-md border border-slate-200 bg-white p-1.5"
+                  >
+                    <img src={chart.base64Png} alt={chart.title} className="block w-full" />
+                  </figure>
                 ))}
               </div>
             )}

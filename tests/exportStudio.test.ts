@@ -86,6 +86,49 @@ describe('applyExportCurrencyMode', () => {
     const sheet = sampleSheet();
     assert.equal(applyExportCurrencyMode(sheet, 'hnl'), sheet);
   });
+
+  test('usd converts only row-format currency cells and marks them usd', () => {
+    const sheet: ReportExportSheet = {
+      name: 'Resumen',
+      columns: [
+        { header: 'Indicador', key: 'indicador' },
+        { header: 'Valor', key: 'valor' },
+      ],
+      rows: [
+        { indicador: 'Ingresos (L.)', valor: 2683 },
+        { indicador: 'Pacientes', valor: 10 },
+      ],
+      rowFormats: [{ valor: 'currency' }, { valor: 'integer' }],
+    };
+    const out = applyExportCurrencyMode(sheet, 'usd', 26.83);
+    assert.equal(out.rows[0].valor, 100);
+    assert.equal(out.rows[1].valor, 10);
+    assert.equal(out.rowFormats?.[0]?.valor, 'usd');
+    assert.equal(out.rowFormats?.[1]?.valor, 'integer');
+  });
+
+  test('dual duplicates mixed row-format columns with USD values only for currency rows', () => {
+    const sheet: ReportExportSheet = {
+      name: 'Resumen',
+      columns: [
+        { header: 'Indicador', key: 'indicador' },
+        { header: 'Valor', key: 'valor' },
+      ],
+      rows: [
+        { indicador: 'Ingresos (L.)', valor: 2683 },
+        { indicador: 'Pacientes', valor: 10 },
+      ],
+      rowFormats: [{ valor: 'currency' }, { valor: 'integer' }],
+    };
+    const out = applyExportCurrencyMode(sheet, 'dual', 10);
+    assert.deepEqual(out.columns.map((column) => column.key), ['indicador', 'valor', 'valor__usd']);
+    assert.equal(out.columns[2].header, 'Valor (USD)');
+    assert.equal(out.columns[2].currency, true);
+    assert.equal(out.rows[0].valor, 2683);
+    assert.equal(out.rows[0].valor__usd, 268.3);
+    assert.equal(out.rows[1].valor, 10);
+    assert.equal(out.rows[1].valor__usd, undefined);
+  });
 });
 
 describe('withSheetTotals', () => {
@@ -199,6 +242,14 @@ describe('formatSheetCellText', () => {
     assert.equal(formatSheetCellText({ header: 'Nombre', key: 'n' }, 'Ana'), 'Ana');
     assert.equal(formatSheetCellText({ header: 'Nombre', key: 'n' }, null), '');
   });
+
+  test('honors per-row currency, usd, integer and text overrides', () => {
+    const column = { header: 'Valor', key: 'valor' };
+    assert.equal(formatSheetCellText(column, 1135593.25, 'currency'), 'L 1,135,593.25');
+    assert.equal(formatSheetCellText(column, 100, 'usd'), '$ 100.00');
+    assert.equal(formatSheetCellText(column, 7650, 'integer'), '7,650');
+    assert.equal(formatSheetCellText(column, 1234.5, 'text'), '1234.5');
+  });
 });
 
 describe('buildPrintHtml', () => {
@@ -227,6 +278,48 @@ describe('buildPrintHtml', () => {
     assert.match(html, /class="audit"/);
     assert.match(html, /class="totals"/);
     assert.match(html, /#1e293b/);
+  });
+
+  test('renders row formats, chart figures and the optional clinic logo', () => {
+    const chart = {
+      title: 'Serie <Diaria>',
+      base64Png: 'data:image/png;base64,AAAA',
+      width: 720,
+      height: 260,
+    };
+    const html = buildPrintHtml({
+      sections: [
+        {
+          section: 'overview',
+          label: 'Resumen General',
+          kpis: [],
+          charts: [chart],
+          sheets: [
+            {
+              name: 'Resumen',
+              columns: [
+                { header: 'Indicador', key: 'indicador' },
+                { header: 'Valor', key: 'valor' },
+              ],
+              rows: [
+                { indicador: 'Ingresos (L.)', valor: 1135593.25 },
+                { indicador: 'Pacientes', valor: 87 },
+              ],
+              rowFormats: [{ valor: 'currency' }, { valor: 'integer' }],
+            },
+          ],
+        },
+      ],
+      rangeLabel: '01/12/2026 – 18/12/2026',
+      generatedAt: '18/12/2026, 10:00',
+      auditLine: 'Generado por Admin · Clínica Dental Diamond',
+      logoBase64: 'data:image/png;base64,BBBB',
+    });
+
+    assert.match(html, /<img class="logo" src="data:image\/png;base64,BBBB"/);
+    assert.match(html, /<figure class="chart"><img src="data:image\/png;base64,AAAA" alt="Serie &lt;Diaria&gt;" \/><\/figure>/);
+    assert.match(html, /<td class="num">L 1,135,593\.25<\/td>/);
+    assert.match(html, /<td class="num">87<\/td>/);
   });
 });
 
@@ -370,5 +463,56 @@ describe('buildReportExcelBlob', () => {
       worksheet.getCell('A9').value,
       'Generado por Admin (admin@dental.diamond) · Clínica Dental Diamond · 18/12/2026, 10:00',
     );
+  });
+
+  test('applies mixed row-format overrides to Resumen values', async () => {
+    const sheet: ReportExportSheet = {
+      name: 'Resumen',
+      columns: [
+        { header: 'Indicador', key: 'indicador' },
+        { header: 'Valor', key: 'valor' },
+      ],
+      rows: [
+        { indicador: 'Ingresos (L.)', valor: 1135593.25 },
+        { indicador: 'Pacientes', valor: 87 },
+      ],
+      rowFormats: [{ valor: 'currency' }, { valor: 'integer' }],
+    };
+    const worksheet = await loadWorkbook(sheet, {
+      rangeLabel: '01/12/2026 – 18/12/2026',
+      generatedAt: '18/12/2026, 10:00',
+      userName: 'Admin',
+      userEmail: 'admin@dental.diamond',
+    });
+
+    assert.equal(worksheet.getCell('B6').numFmt, CURRENCY_FORMAT);
+    assert.equal(worksheet.getCell('B6').alignment?.horizontal, 'right');
+    assert.equal(worksheet.getCell('B7').numFmt, '#,##0');
+    assert.equal(worksheet.getCell('B7').alignment?.horizontal, 'right');
+  });
+
+  test('embeds chart PNGs above the table and the optional logo', async () => {
+    const png =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    const sheet: ReportExportSheet = {
+      name: 'Graficos',
+      columns: [{ header: 'Paciente', key: 'paciente' }],
+      rows: [{ paciente: 'Ana' }],
+      charts: [{ title: 'Serie Diaria', base64Png: png, width: 720, height: 260 }],
+    };
+    const blob = await buildReportExcelBlob([sheet], {
+      rangeLabel: '01/12/2026 – 18/12/2026',
+      generatedAt: '18/12/2026, 10:00',
+      userName: 'Admin',
+      userEmail: 'admin@dental.diamond',
+      logoBase64: png,
+    });
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(await blob.arrayBuffer());
+    const worksheet = workbook.getWorksheet('Graficos')!;
+
+    assert.equal(worksheet.getImages().length, 2, 'logo plus chart image');
+    assert.equal(worksheet.getCell('A19').value, 'Paciente');
+    assert.equal(worksheet.pageSetup.printTitlesRow, '19:19');
   });
 });

@@ -1,4 +1,4 @@
-import type { ReportExportSheet } from '../utils/exportReportToExcel.ts';
+import type { ReportExportCellFormat, ReportExportSheet } from '../utils/exportReportToExcel.ts';
 import { isCashFinancialTransaction } from './nonCash.ts';
 
 // ---------------------------------------------------------------------------
@@ -18,6 +18,8 @@ export interface PatientAnalyticsRow {
   paymentPercentage?: number | null;
   lastVisit?: string | null;
   status?: string | null;
+  edad?: number | null;
+  sexo?: string | null;
 }
 
 export type PatientFilterStatus =
@@ -232,18 +234,41 @@ function buildOverviewSheets(ctx: ReportExportContext): ReportExportSheet[] {
   const kpis = summary?.kpis;
   const balances = kpis?.outstandingBalances;
 
-  const kpiRows: Array<Record<string, unknown>> = kpis
-    ? [
-        { indicador: 'Ingresos (L.)', valor: kpis.ingresos?.value ?? 0, delta: kpis.ingresos?.deltaPercent ?? null },
-        { indicador: 'Pacientes', valor: kpis.pacientes?.value ?? 0, delta: kpis.pacientes?.deltaPercent ?? null },
-        { indicador: 'Tratamientos', valor: kpis.tratamientos?.value ?? 0, delta: kpis.tratamientos?.deltaPercent ?? null },
-        { indicador: 'Promedio por Tratamiento (L.)', valor: kpis.tratamientos?.promedio ?? 0, delta: null },
-      ]
-    : [];
+  const kpiRows: Array<Record<string, unknown>> = [];
+  const kpiRowFormats: Array<Partial<Record<string, ReportExportCellFormat>> | undefined> = [];
+  const pushKpiRow = (
+    row: Record<string, unknown>,
+    valueFormat: ReportExportCellFormat,
+  ) => {
+    kpiRows.push(row);
+    kpiRowFormats.push({ valor: valueFormat });
+  };
+  if (kpis) {
+    pushKpiRow(
+      { indicador: 'Ingresos (L.)', valor: kpis.ingresos?.value ?? 0, delta: kpis.ingresos?.deltaPercent ?? null },
+      'currency',
+    );
+    pushKpiRow(
+      { indicador: 'Pacientes', valor: kpis.pacientes?.value ?? 0, delta: kpis.pacientes?.deltaPercent ?? null },
+      'integer',
+    );
+    pushKpiRow(
+      { indicador: 'Tratamientos', valor: kpis.tratamientos?.value ?? 0, delta: kpis.tratamientos?.deltaPercent ?? null },
+      'integer',
+    );
+    pushKpiRow(
+      { indicador: 'Promedio por Tratamiento (L.)', valor: kpis.tratamientos?.promedio ?? 0, delta: null },
+      'currency',
+    );
+  }
   if (balances) {
-    kpiRows.push(
+    pushKpiRow(
       { indicador: 'Cuentas por Cobrar (L.)', valor: balances.value ?? 0, delta: null },
+      'currency',
+    );
+    pushKpiRow(
       { indicador: 'Pacientes con Saldo', valor: balances.patientsWithBalance ?? 0, delta: null },
+      'integer',
     );
   }
 
@@ -256,6 +281,7 @@ function buildOverviewSheets(ctx: ReportExportContext): ReportExportSheet[] {
         { header: 'Delta %', key: 'delta', percent: true },
       ],
       rows: kpiRows,
+      rowFormats: kpiRowFormats,
     },
     {
       name: 'Serie Diaria',

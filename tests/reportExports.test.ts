@@ -202,6 +202,27 @@ describe('buildReportExport', () => {
     assert.ok(empty.sheets.every((s) => s.rows.length === 0));
   });
 
+  test('overview Resumen flags mixed currency and integer row formats', () => {
+    const result = buildReportExport('overview', ctx);
+    assert.ok(result);
+    const resumen = result.sheets[0];
+    assert.deepEqual(
+      resumen.rows.map((row) => row.indicador),
+      [
+        'Ingresos (L.)',
+        'Pacientes',
+        'Tratamientos',
+        'Promedio por Tratamiento (L.)',
+        'Cuentas por Cobrar (L.)',
+        'Pacientes con Saldo',
+      ],
+    );
+    assert.deepEqual(
+      resumen.rowFormats?.map((rowFormat) => rowFormat?.valor),
+      ['currency', 'integer', 'integer', 'currency', 'currency', 'integer'],
+    );
+  });
+
   test('treatments export builds volume and popular-treatment sheets', () => {
     const result = buildReportExport('treatments', ctx);
     assert.ok(result);

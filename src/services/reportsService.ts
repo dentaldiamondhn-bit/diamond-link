@@ -217,6 +217,8 @@ export interface PatientAnalytics {
   pendingBudgets: number;
   acceptedBudgets: number;
   status: string;
+  edad?: number;
+  sexo?: string;
 }
 
 export interface TreatmentFinancialSummaryItem {
@@ -1462,7 +1464,7 @@ export class ReportsService {
     try {
       let patientsQuery = supabase
         .from('patients')
-        .select('paciente_id, nombre_completo, numero_identidad, telefono, doctor, fecha_inicio');
+        .select('paciente_id, nombre_completo, numero_identidad, telefono, doctor, fecha_inicio, edad, sexo');
 
       if (doctorEmail || doctorUserId) {
         const doctorName = await this.resolveDoctorName(doctorEmail, doctorUserId);
@@ -1548,7 +1550,9 @@ export class ReportsService {
           lastVisit: latestTreatment ? latestTreatment.toISOString().split('T')[0] : 'N/A',
           pendingBudgets: pendingBudgets.length,
           acceptedBudgets: acceptedBudgets.length,
-          status: outstandingBalance > 0 ? 'Con Saldo' : totalSpent > 0 ? 'Al Día' : 'Sin Tratamientos'
+          status: outstandingBalance > 0 ? 'Con Saldo' : totalSpent > 0 ? 'Al Día' : 'Sin Tratamientos',
+          edad: patient.edad,
+          sexo: patient.sexo,
         };
       }) || [];
 

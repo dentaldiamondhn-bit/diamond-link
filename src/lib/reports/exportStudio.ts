@@ -4,7 +4,12 @@
 // `node --test` (mirrors the convention in reportExports.ts).
 // ---------------------------------------------------------------------------
 
-import type { ReportExportColumn, ReportExportSheet } from '../utils/exportReportToExcel.ts';
+import type {
+  ReportExportCellFormat,
+  ReportExportChart,
+  ReportExportColumn,
+  ReportExportSheet,
+} from '../utils/exportReportToExcel.ts';
 import {
   buildReportExport,
   FILE_LABELS,
@@ -94,6 +99,31 @@ function hnlToUsd(value: number, rate: number): number {
   return rate > 0 ? value / rate : 0;
 }
 
+function isCurrencyCell(column: ReportExportColumn, rowFormat?: ReportExportCellFormat): boolean {
+  return rowFormat ? rowFormat === 'currency' : Boolean(column.currency);
+}
+
+function hasCurrencyCells(sheet: ReportExportSheet): boolean {
+  if (sheet.columns.some((column) => column.currency)) return true;
+  return Boolean(
+    sheet.rowFormats?.some((rowFormat) =>
+      rowFormat ? Object.values(rowFormat).some((format) => format === 'currency') : false,
+    ),
+  );
+}
+
+function rowFormatUsd(rowFormats: ReportExportSheet['rowFormats']): ReportExportSheet['rowFormats'] {
+  if (!rowFormats) return rowFormats;
+  return rowFormats.map((rowFormat) => {
+    if (!rowFormat) return rowFormat;
+    const next: Partial<Record<string, ReportExportCellFormat>> = {};
+    for (const [key, format] of Object.entries(rowFormat)) {
+      next[key] = format === 'currency' ? 'usd' : format;
+    }
+    return next;
+  });
+}
+
 function convertCurrencyRows(
   rows: ReadonlyArray<Record<string, unknown>>,
   columns: readonly ReportExportColumn[],
@@ -120,7 +150,7 @@ export function applyExportCurrencyMode(
   rate: number = USD_TO_HNL_FALLBACK_RATE,
 ): ReportExportSheet {
   if (mode === 'hnl') return sheet;
-  if (!sheet.columns.some((column) => column.currency)) return sheet;
+  if (!hasCurrencyCells(sheet)) return sheet;
 
   if (mode === 'usd') {
     const columns = sheet.columns.map((column) =>
@@ -132,17 +162,49 @@ export function applyExportCurrencyMode(
           }
         : column,
     );
-    const rows = convertCurrencyRows(sheet.rows, columns, rate);
+    const rows = sheet.rows.map((row, rowIndex) => {
+      const next: Record<string, unknown> = { ...row };
+      const rowFormatMap = sheet.rowFormats?.[rowIndex];
+      for (const column of sheet.columns) {
+        const rowFormat = rowFormatMap?.[column.key];
+        if (isCurrencyCell(column, rowFormat)) {
+          const rawValue = row[column.key];
+          if (!column.currency && (rawValue === null || rawValue === undefined || rawValue === '')) {
+            continue;
+          }
+          next[column.key] = hnlToUsd(Number(rawValue) || 0, rate);
+        }
+      }
+      return next;
+    });
     const totals = sheet.totals
       ? {
           label: sheet.totals.label,
-          values: convertCurrencyRows([sheet.totals.values], columns, rate)[0],
+          values: convertCurrencyRows(
+            [sheet.totals.values],
+            sheet.columns.filter((column) => column.currency),
+            rate,
+          )[0],
         }
       : sheet.totals;
-    return { ...sheet, columns, rows, totals };
+    return {
+      ...sheet,
+      columns,
+      rows,
+      totals,
+      rowFormats: rowFormatUsd(sheet.rowFormats),
+    };
   }
 
   // dual
+  const rowCurrencyKeys = new Set<string>();
+  for (const rowFormat of sheet.rowFormats ?? []) {
+    if (!rowFormat) continue;
+    for (const [key, format] of Object.entries(rowFormat)) {
+      if (format === 'currency') rowCurrencyKeys.add(key);
+    }
+  }
+
   const columns: ReportExportColumn[] = [];
   for (const column of sheet.columns) {
     columns.push(column);
@@ -153,13 +215,30 @@ export function applyExportCurrencyMode(
         key: `${column.key}__usd`,
         currencyFormat: USD_FORMAT,
       });
+    } else if (rowCurrencyKeys.has(column.key)) {
+      columns.push({
+        ...column,
+        header: column.header.includes('(L.)')
+          ? column.header.replace('(L.)', '(USD)')
+          : `${column.header} (USD)`,
+        key: `${column.key}__usd`,
+        currency: true,
+        currencyFormat: USD_FORMAT,
+      });
     }
   }
-  const rows = sheet.rows.map((row) => {
+  const rows = sheet.rows.map((row, rowIndex) => {
     const next: Record<string, unknown> = { ...row };
+    const rowFormatMap = sheet.rowFormats?.[rowIndex];
     for (const column of sheet.columns) {
+      const rowFormat = rowFormatMap?.[column.key];
       if (column.currency) {
         next[`${column.key}__usd`] = hnlToUsd(Number(row[column.key]) || 0, rate);
+      } else if (rowFormat === 'currency') {
+        const rawValue = row[column.key];
+        if (rawValue !== null && rawValue !== undefined && rawValue !== '') {
+          next[`${column.key}__usd`] = hnlToUsd(Number(rawValue) || 0, rate);
+        }
       }
     }
     return next;
@@ -338,18 +417,29 @@ function isUsdColumn(column: ReportExportColumn): boolean {
   return column.currencyFormat === USD_FORMAT || column.header.includes('(USD)');
 }
 
-/** Renders one cell for preview/print tables (currency, percent or raw). */
-export function formatSheetCellText(column: ReportExportColumn, value: unknown): string {
+export function formatStudioInteger(value: number): string {
+  return new Intl.NumberFormat('es-HN', { maximumFractionDigits: 0 }).format(Number(value) || 0);
+}
+
+/** Renders one cell for preview/print tables (row override, currency, percent, integer or raw). */
+export function formatSheetCellText(
+  column: ReportExportColumn,
+  value: unknown,
+  rowFormat?: ReportExportCellFormat,
+): string {
   if (value === null || value === undefined || value === '') return '';
-  if (column.currency) {
+  const format = rowFormat ?? (column.currency ? 'currency' : column.percent ? 'percent' : undefined);
+  if (format === 'currency') {
     const num = Number(value) || 0;
     // USD columns already hold converted values (see applyExportCurrencyMode).
     return isUsdColumn(column) ? formatUsdRaw(num) : formatStudioHnl(num);
   }
-  if (column.percent) {
+  if (format === 'usd') return formatUsdRaw(Number(value) || 0);
+  if (format === 'percent') {
     const num = Math.round((Number(value) || 0) * 10) / 10;
     return `${num}%`;
   }
+  if (format === 'integer') return formatStudioInteger(Number(value) || 0);
   return String(value);
 }
 
@@ -466,6 +556,7 @@ export interface StudioPrintSection {
   label: string;
   kpis: StudioKpi[];
   sheets: ReportExportSheet[];
+  charts?: readonly ReportExportChart[];
 }
 
 export interface StudioPrintParams {
@@ -475,6 +566,7 @@ export interface StudioPrintParams {
   auditLine: string;
   currencyMode?: ExportCurrencyMode;
   usdToHnlRate?: number;
+  logoBase64?: string;
 }
 
 function escapeHtml(value: unknown): string {
@@ -486,23 +578,32 @@ function escapeHtml(value: unknown): string {
     .replace(/'/g, '&#39;');
 }
 
+function printCellIsNumeric(
+  column: ReportExportColumn,
+  rowFormat?: ReportExportCellFormat,
+): boolean {
+  if (rowFormat) return rowFormat !== 'text';
+  return Boolean(column.currency || column.percent);
+}
+
 function printSheetTable(sheet: ReportExportSheet): string {
   const head = sheet.columns.map((column) => `<th>${escapeHtml(column.header)}</th>`).join('');
   const bodyRows = sheet.rows
-    .map(
-      (row) =>
-        `<tr>${sheet.columns
-          .map((column) => {
-            const numeric = column.currency || column.percent ? ' class="num"' : '';
-            return `<td${numeric}>${escapeHtml(formatSheetCellText(column, row[column.key]))}</td>`;
-          })
-          .join('')}</tr>`,
-    )
+    .map((row, rowIndex) => {
+      const rowFormatMap = sheet.rowFormats?.[rowIndex];
+      return `<tr>${sheet.columns
+        .map((column) => {
+          const rowFormat = rowFormatMap?.[column.key];
+          const numeric = printCellIsNumeric(column, rowFormat) ? ' class="num"' : '';
+          return `<td${numeric}>${escapeHtml(formatSheetCellText(column, row[column.key], rowFormat))}</td>`;
+        })
+        .join('')}</tr>`;
+    })
     .join('');
   const totalsRow = sheet.totals
     ? `<tr class="totals">${sheet.columns
         .map((column, index) => {
-          const numeric = column.currency || column.percent ? ' class="num"' : '';
+          const numeric = printCellIsNumeric(column) ? ' class="num"' : '';
           const text = index === 0 ? sheet.totals!.label : formatSheetCellText(column, sheet.totals!.values[column.key]);
           return `<td${numeric}>${escapeHtml(text)}</td>`;
         })
@@ -532,12 +633,24 @@ export function buildPrintHtml(params: StudioPrintParams): string {
               )
               .join('')}</div>`
           : '';
+      const chartsHtml =
+        section.charts && section.charts.length > 0
+          ? `<div class="charts">${section.charts
+              .map(
+                (chart) =>
+                  `<figure class="chart"><img src="${escapeHtml(chart.base64Png)}" alt="${escapeHtml(chart.title)}" /></figure>`,
+              )
+              .join('')}</div>`
+          : '';
       const sheetsHtml = section.sheets
         .map((sheet) => `<div class="sheet-title">${escapeHtml(sheet.name)}</div>${printSheetTable(sheet)}`)
         .join('');
-      return `<div class="section"><h2>${escapeHtml(section.label)}</h2>${kpisHtml}${sheetsHtml}</div>`;
+      return `<div class="section"><h2>${escapeHtml(section.label)}</h2>${kpisHtml}${chartsHtml}${sheetsHtml}</div>`;
     })
     .join('');
+  const logoHtml = params.logoBase64
+    ? `<img class="logo" src="${escapeHtml(params.logoBase64)}" alt="Clínica Dental Diamond" />`
+    : '';
 
   return `<!DOCTYPE html>
 <html lang="es">
@@ -552,6 +665,8 @@ export function buildPrintHtml(params: StudioPrintParams): string {
   .brand h1 { font-size: 20px; margin: 0; }
   .brand .tagline { font-size: 10px; color: #475569; margin-top: 2px; }
   .brand .contact { font-size: 10px; color: #475569; text-align: right; }
+  .brand .brand-right { display: flex; align-items: center; gap: 10px; }
+  .brand .logo { width: 36px; height: 36px; object-fit: contain; }
   .doc-meta { font-size: 11px; color: #334155; margin-bottom: 12px; break-inside: avoid; }
   .section { margin-bottom: 16px; }
   .section > h2 { font-size: 14px; margin: 0 0 6px; color: #1e293b; break-after: avoid; }
@@ -559,6 +674,9 @@ export function buildPrintHtml(params: StudioPrintParams): string {
   .kpi { border: 1px solid #e2e8f0; border-radius: 8px; padding: 6px 10px; min-width: 118px; }
   .kpi .label { font-size: 9px; text-transform: uppercase; letter-spacing: 0.04em; color: #64748b; }
   .kpi .value { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .charts { display: grid; grid-template-columns: 1fr; gap: 8px; margin-bottom: 8px; }
+  .chart { margin: 0; border: 1px solid #e2e8f0; border-radius: 8px; padding: 6px; break-inside: avoid; }
+  .chart img { display: block; width: 100%; height: auto; }
   .sheet-title { font-size: 11px; font-weight: 700; color: #334155; margin: 8px 0 4px; break-after: avoid; }
   table { width: 100%; border-collapse: collapse; font-size: 10px; }
   thead { display: table-header-group; }
@@ -577,7 +695,10 @@ export function buildPrintHtml(params: StudioPrintParams): string {
     <h1>Clínica Dental Diamond</h1>
     <div class="tagline">San Pedro Sula, Honduras</div>
   </div>
-  <div class="contact">+504 9498-5346<br />Reporte del sistema de gestión clínica</div>
+  <div class="brand-right">
+    ${logoHtml}
+    <div class="contact">+504 9498-5346<br />Reporte del sistema de gestión clínica</div>
+  </div>
 </div>
 <div class="doc-meta"><strong>${escapeHtml(params.sections.map((s) => s.label).join(' + ') || 'Reporte')}</strong> · Periodo: ${escapeHtml(params.rangeLabel)} · Generado: ${escapeHtml(params.generatedAt)}</div>
 ${sectionsHtml}

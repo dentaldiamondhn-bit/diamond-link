@@ -50,7 +50,9 @@ import {
   buildReportExcelBlob,
   exportReportToExcel,
   type ReportExcelExportOptions,
+  type ReportExportChart,
 } from '@/lib/utils/exportReportToExcel';
+import { loadClinicLogoPng, renderExportCharts } from '@/lib/reports/exportChartImages';
 import { ExportStudioPreview } from './ExportStudioPreview';
 
 export interface ExportStudioUser {
@@ -244,6 +246,10 @@ export function ExportReportStudioModal({
   const [exportError, setExportError] = useState<string | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [logoBase64, setLogoBase64] = useState<string | null>(null);
+  const [chartsBySection, setChartsBySection] = useState<
+    Partial<Record<ExportSectionId, ReportExportChart[]>>
+  >({});
 
   const [previewData, setPreviewData] = useState(() => ({
     overviewSummary: datasets.overviewSummary ?? null,
@@ -304,15 +310,46 @@ export function ExportReportStudioModal({
     [hidePii, hideMargins, currencyMode],
   );
 
+  useEffect(() => {
+    let cancelled = false;
+    loadClinicLogoPng().then((logo) => {
+      if (!cancelled && logo) setLogoBase64(logo);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const next: Partial<Record<ExportSectionId, ReportExportChart[]>> = {};
+    for (const section of sections) {
+      next[section] = renderExportCharts(section, exportCtx, { currencyMode });
+    }
+    if (!cancelled) setChartsBySection(next);
+    return () => {
+      cancelled = true;
+    };
+  }, [sections, exportCtx, currencyMode]);
+
   const studioSections = useMemo(
     () =>
       buildStudioSheetsBySection(sections, exportCtx, studioOptions).map((group) => ({
         ...group,
         kpis: getSectionKpis(group.section, exportCtx),
+        charts: chartsBySection[group.section] ?? [],
       })),
-    [sections, exportCtx, studioOptions],
+    [sections, exportCtx, studioOptions, chartsBySection],
   );
-  const allSheets = useMemo(() => studioSections.flatMap((group) => group.sheets), [studioSections]);
+  const allSheets = useMemo(
+    () =>
+      studioSections.flatMap((group) =>
+        group.sheets.map((sheet, index) =>
+          index === 0 && group.charts.length > 0 ? { ...sheet, charts: group.charts } : sheet,
+        ),
+      ),
+    [studioSections],
+  );
   const totalRows = useMemo(() => countStudioRows(allSheets), [allSheets]);
 
   // Fetch preview data for the modal's own range without mutating the dashboard.
@@ -433,6 +470,7 @@ export function ExportReportStudioModal({
     generatedAt: stamp,
     auditLine: `Generado por ${user.name || 'Usuario'} (${user.email || 'sin correo'}) · Clínica Dental Diamond · ${stamp}`,
     currencyMode,
+    logoBase64: logoBase64 ?? undefined,
   });
 
   const buildExcelExportOptions = (stamp: string): ReportExcelExportOptions => {
@@ -451,6 +489,7 @@ export function ExportReportStudioModal({
       generatedAt: stamp,
       userName: user.name || 'Usuario',
       userEmail: user.email || 'sin correo',
+      logoBase64: logoBase64 ?? undefined,
       sheetMetadata,
     };
   };
@@ -755,6 +794,7 @@ export function ExportReportStudioModal({
                 currencyMode={currencyMode}
                 zoom={zoom}
                 loading={previewLoading}
+                logoBase64={logoBase64 ?? undefined}
               />
             </div>
           </div>

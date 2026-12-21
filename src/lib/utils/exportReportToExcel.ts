@@ -1,8 +1,17 @@
 import ExcelJS from 'exceljs';
-import type { Cell, CellValue, Fill, PaperSize, Worksheet } from 'exceljs';
+import type { Cell, CellValue, Fill, PaperSize, Workbook as ExcelWorkbook, Worksheet } from 'exceljs';
 import saveAs from 'file-saver';
 
 const { Workbook } = ExcelJS;
+
+export type ReportExportCellFormat = 'currency' | 'usd' | 'integer' | 'percent' | 'text';
+
+export interface ReportExportChart {
+  title: string;
+  base64Png: string;
+  width: number;
+  height: number;
+}
 
 export interface ReportExportColumn {
   header: string;
@@ -40,11 +49,14 @@ export interface ReportExportMetadata {
   userEmail?: string;
   auditLine?: string;
   kpis?: readonly ReportExportKpi[];
+  charts?: readonly ReportExportChart[];
 }
 
 export interface ReportExcelExportOptions extends ReportExportMetadata {
   /** Per-worksheet metadata keyed by worksheet name (overrides top-level options). */
   sheetMetadata?: Record<string, Partial<ReportExportMetadata>>;
+  /** Optional PNG data URL for the Clínica Dental Diamond mark. */
+  logoBase64?: string;
 }
 
 export interface ReportExportSheet {
@@ -54,6 +66,10 @@ export interface ReportExportSheet {
   totals?: ReportExportSheetTotals | null;
   sectionTitle?: string;
   kpis?: readonly ReportExportKpi[];
+  /** Optional per-row cell format overrides (e.g. mixed currency/count tables). */
+  rowFormats?: Array<Partial<Record<string, ReportExportCellFormat>> | undefined>;
+  /** Optional high-DPI chart PNGs embedded above the data table. */
+  charts?: readonly ReportExportChart[];
 }
 
 export const CURRENCY_FORMAT = '"L "#,##0.00';
@@ -108,6 +124,7 @@ function resolveSheetMetadata(
     options.auditLine ??
     `Generado por ${userName} (${userEmail}) · Clínica Dental Diamond · ${generatedAt}`;
   const kpis = sheetMeta.kpis ?? sheet.kpis ?? options.kpis ?? [];
+  const charts = sheet.charts ?? sheetMeta.charts ?? options.charts ?? [];
 
   return {
     sectionTitle,
@@ -116,6 +133,7 @@ function resolveSheetMetadata(
     generatedAt,
     auditLine,
     kpis,
+    charts,
   };
 }
 
@@ -130,8 +148,14 @@ function effectiveTotals(sheet: ReportExportSheet): ReportExportSheetTotals | nu
   return { label: 'TOTAL', values };
 }
 
-function estimatedTextLength(column: ReportExportColumn, value: unknown): number {
+function estimatedTextLength(
+  column: ReportExportColumn,
+  value: unknown,
+  format?: ReportExportCellFormat,
+): number {
   if (value === null || value === undefined) return 0;
+  if (format === 'currency' || format === 'usd') return String(value).length + 6;
+  if (format === 'percent') return String(value).length + 2;
   if (column.currency && typeof value === 'number') return String(value).length + 6;
   if (column.percent && typeof value === 'number') return String(value).length + 2;
   return String(value).length;
@@ -143,6 +167,7 @@ function currencyFormatFor(column: ReportExportColumn): string {
 }
 
 function renderWorksheet(
+  workbook: ExcelWorkbook,
   worksheet: Worksheet,
   sheet: ReportExportSheet,
   options: ReportExcelExportOptions,
@@ -196,6 +221,20 @@ function renderWorksheet(
   // Row 4: blank spacer.
   worksheet.getRow(4).height = 6;
 
+  // Optional clinic mark anchored in the top-right of the banner.
+  if (options.logoBase64) {
+    try {
+      const logoId = workbook.addImage({ base64: options.logoBase64, extension: 'png' });
+      worksheet.addImage(logoId, {
+        tl: { col: Math.max(0, lastCol - 1), row: 0 },
+        ext: { width: 28, height: 28 },
+      });
+      worksheet.getRow(1).height = Math.max(Number(worksheet.getRow(1).height) || 24, 30);
+    } catch {
+      // Invalid logo data should not prevent the workbook from exporting.
+    }
+  }
+
   let nextRow = 5;
 
   // Optional 2-row KPI strip.
@@ -227,6 +266,23 @@ function renderWorksheet(
     nextRow = 8;
   }
 
+  // Optional high-DPI chart PNGs embedded above the data table.
+  for (const chart of meta.charts) {
+    if (!chart.base64Png) continue;
+    try {
+      const imageId = workbook.addImage({ base64: chart.base64Png, extension: 'png' });
+      const width = Number(chart.width) || 720;
+      const height = Number(chart.height) || 260;
+      worksheet.addImage(imageId, {
+        tl: { col: 0, row: nextRow - 1 },
+        ext: { width, height },
+      });
+      nextRow += Math.ceil(height / 20) + 1;
+    } catch {
+      // A malformed chart image should not prevent the table from rendering.
+    }
+  }
+
   // Data table header row (printed on every page via printTitlesRow).
   const tableHeaderRow = nextRow;
   const headerRow = worksheet.getRow(tableHeaderRow);
@@ -251,12 +307,30 @@ function renderWorksheet(
     if (hasNumber) numericColumns.add(column.key);
   }
 
-  const applyNumericFormat = (cell: Cell, column: ReportExportColumn) => {
-    if (column.currency) {
-      cell.numFmt = currencyFormatFor(column);
-    } else if (column.percent) {
+  const formatForCell = (
+    column: ReportExportColumn,
+    rowFormat?: ReportExportCellFormat,
+  ): ReportExportCellFormat | undefined => {
+    if (rowFormat) return rowFormat;
+    if (column.currency) return 'currency';
+    if (column.percent) return 'percent';
+    if (numericColumns.has(column.key)) return 'integer';
+    return undefined;
+  };
+
+  const applyNumericFormat = (
+    cell: Cell,
+    column: ReportExportColumn,
+    rowFormat?: ReportExportCellFormat,
+  ) => {
+    const format = formatForCell(column, rowFormat);
+    if (format === 'currency') {
+      cell.numFmt = column.currency ? currencyFormatFor(column) : CURRENCY_FORMAT;
+    } else if (format === 'usd') {
+      cell.numFmt = column.currencyFormat ?? USD_CURRENCY_FORMAT;
+    } else if (format === 'percent') {
       cell.numFmt = PERCENT_FORMAT;
-    } else if (numericColumns.has(column.key)) {
+    } else if (format === 'integer') {
       cell.numFmt = INTEGER_FORMAT;
     }
   };
@@ -264,6 +338,7 @@ function renderWorksheet(
   // Data rows with zebra fill and thin horizontal separators.
   for (let rowIndex = 0; rowIndex < sheet.rows.length; rowIndex++) {
     const sourceRow = sheet.rows[rowIndex];
+    const rowFormatMap = sheet.rowFormats?.[rowIndex];
     const row = worksheet.getRow(nextRow);
     row.height = 18;
     const rowFill = rowIndex % 2 === 1 ? COLORS.zebra : COLORS.white;
@@ -271,13 +346,14 @@ function renderWorksheet(
       const column = columns[colIndex];
       const cell = row.getCell(colIndex + 1);
       const rawValue = sourceRow[column.key];
+      const rowFormat = rowFormatMap?.[column.key];
       cell.value = (rawValue ?? null) as CellValue;
       cell.font = { name: 'Calibri', size: 10, color: { argb: COLORS.ink } };
-      const numeric = column.currency || column.percent || numericColumns.has(column.key);
+      const numeric = Boolean(formatForCell(column, rowFormat));
       cell.alignment = { vertical: 'middle', horizontal: numeric ? 'right' : 'left' };
       cell.fill = solidFill(rowFill);
       cell.border = { bottom: { style: 'thin', color: { argb: COLORS.border } } };
-      applyNumericFormat(cell, column);
+      applyNumericFormat(cell, column, rowFormat);
     }
     nextRow++;
   }
@@ -301,8 +377,7 @@ function renderWorksheet(
         top: { style: 'medium', color: { argb: COLORS.totalsBorder } },
         bottom: { style: 'thin', color: { argb: COLORS.border } },
       };
-      const numeric =
-        colIndex > 0 && (column.currency || column.percent || numericColumns.has(column.key));
+      const numeric = colIndex > 0 && Boolean(formatForCell(column));
       cell.alignment = { vertical: 'middle', horizontal: numeric ? 'right' : 'left' };
       applyNumericFormat(cell, column);
     }
@@ -325,8 +400,12 @@ function renderWorksheet(
     const column = columns[index];
     if (column) {
       maxLen = Math.max(maxLen, column.header.length);
-      for (const row of sheet.rows) {
-        maxLen = Math.max(maxLen, estimatedTextLength(column, row[column.key]));
+      for (let rowIndex = 0; rowIndex < sheet.rows.length; rowIndex++) {
+        const rowFormat = sheet.rowFormats?.[rowIndex]?.[column.key];
+        maxLen = Math.max(
+          maxLen,
+          estimatedTextLength(column, sheet.rows[rowIndex][column.key], rowFormat),
+        );
       }
       if (totals) {
         maxLen = Math.max(maxLen, estimatedTextLength(column, totals.values[column.key]));
@@ -372,7 +451,7 @@ export async function buildReportExcelBlob(
 
   for (const sheet of sheets) {
     const worksheet = workbook.addWorksheet(sheet.name);
-    renderWorksheet(worksheet, sheet, options, fallbackGeneratedAt);
+    renderWorksheet(workbook, worksheet, sheet, options, fallbackGeneratedAt);
   }
 
   const buffer = await workbook.xlsx.writeBuffer();
