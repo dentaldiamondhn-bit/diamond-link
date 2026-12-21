@@ -75,12 +75,12 @@ export default function GiftCertificateTermsPage() {
           <img
             src="/Logo-light.svg"
             alt="Clínica Dental Diamond"
-            className="mx-auto block h-12 w-auto object-contain dark:hidden"
+            className="mx-auto block h-[60px] w-auto object-contain dark:hidden"
           />
           <img
             src="/Logo.svg"
             alt="Clínica Dental Diamond"
-            className="mx-auto hidden h-12 w-auto object-contain dark:block"
+            className="mx-auto hidden h-[60px] w-auto object-contain dark:block"
           />
         </div>
 

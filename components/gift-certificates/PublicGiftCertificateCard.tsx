@@ -1,6 +1,5 @@
 import Link from 'next/link';
 import { AlarmClock, CalendarCheck, CheckCircle2, Gift, MessageCircle, XCircle } from 'lucide-react';
-import { GIFT_CERTIFICATE_LEGAL_COPY } from '@/lib/giftCertificates/constants';
 import { formatGiftAmount, formatGiftCertificateDate } from '@/lib/giftCertificates/domain';
 import type { GiftCertificateStatus, PublicGiftCertificate } from '@/lib/giftCertificates/types';
 
@@ -40,12 +39,12 @@ export function PublicGiftCertificateCard({ certificate }: PublicGiftCertificate
         <img
           src="/Logo-light.svg"
           alt="Clínica Dental Diamond"
-          className="mx-auto block h-12 w-auto object-contain dark:hidden"
+          className="mx-auto block h-[60px] w-auto object-contain dark:hidden"
         />
         <img
           src="/Logo.svg"
           alt="Clínica Dental Diamond"
-          className="mx-auto hidden h-12 w-auto object-contain dark:block"
+          className="mx-auto hidden h-[60px] w-auto object-contain dark:block"
         />
         <h1 className="mt-4 text-xl font-semibold text-slate-900 dark:text-slate-100 sm:text-2xl">
           Verificación de Tarjeta de Regalo
@@ -178,9 +177,6 @@ export function PublicGiftCertificateCard({ certificate }: PublicGiftCertificate
           </Link>
         </section>
 
-        <p className="mt-6 border-t border-slate-200 pt-4 text-xs leading-relaxed text-slate-500 dark:border-white/[0.08] dark:text-slate-400">
-          {GIFT_CERTIFICATE_LEGAL_COPY}
-        </p>
       </div>
     </main>
   );
