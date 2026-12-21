@@ -3,7 +3,7 @@
 
 import { useUser } from '@clerk/nextjs';
 import Link from 'next/link';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef, type KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Users,
@@ -28,6 +28,7 @@ import { MicroSparkline } from '@/components/ui/MicroSparkline';
 import { CashFlowChart, type DashboardChartPoint, type AdminProductionChartPoint } from '@/components/ui/CashFlowChart';
 import { ChairOccupancyAlerts } from '@/components/ui/ChairOccupancyAlerts';
 import { AdminOperationalPanel } from '@/components/ui/AdminOperationalPanel';
+import { GiftCertificatesPanel } from '@/components/gift-certificates/GiftCertificatesPanel';
 import { cn } from '@/lib/utils';
 import { PatientService } from '../../../services/patientService';
 import { CompletedTreatmentService } from '../../../services/completedTreatmentService';
@@ -373,6 +374,27 @@ export default function DashboardPage() {
   const { user } = useUser();
   const { userRole } = useRoleBasedAccess();
   const router = useRouter();
+
+  const [dashboardTab, setDashboardTab] = useState<'overview' | 'gift-certificates'>('overview');
+  const overviewTabRef = useRef<HTMLButtonElement | null>(null);
+  const giftCertificatesTabRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (userRole !== 'admin' && dashboardTab !== 'overview') {
+      setDashboardTab('overview');
+    }
+  }, [userRole, dashboardTab]);
+
+  const handleDashboardTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    const nextTab = dashboardTab === 'overview' ? 'gift-certificates' : 'overview';
+    setDashboardTab(nextTab);
+    requestAnimationFrame(() => {
+      (nextTab === 'overview' ? overviewTabRef : giftCertificatesTabRef).current?.focus();
+    });
+  };
+
   const [patientCount, setPatientCount] = useState<number>(0);
   const [treatmentCount, setTreatmentCount] = useState<number>(0);
   const [individualTreatmentCount, setIndividualTreatmentCount] = useState<number>(0);
@@ -774,13 +796,66 @@ export default function DashboardPage() {
     <>
       <div className="pt-4 pb-8">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {/* Welcome header - compact */}
-          <div className="flex items-center justify-between gap-4 sm:flex-row sm:items-center mb-4">
-            <div className="flex flex-col gap-1">
-              <p className="text-xs font-medium text-slate-600 dark:text-slate-400 uppercase tracking-tight">{todayLabel}</p>
-            </div>
+          {/* Welcome header - compact, with the admin tab switcher far right */}
+          <div className="flex flex-wrap items-center justify-between gap-4 sm:flex-row sm:items-center mb-4">
+            {dashboardTab !== 'gift-certificates' && (
+              <div className="flex flex-col gap-1">
+                <p className="text-xs font-medium text-slate-600 dark:text-slate-400 uppercase tracking-tight">{todayLabel}</p>
+              </div>
+            )}
+            {userRole === 'admin' && (
+              <div
+                role="tablist"
+                aria-label="Secciones del panel"
+                className="ml-auto inline-flex items-center gap-0.5 rounded-full border border-slate-200/80 bg-white/70 p-1 shadow-sm backdrop-blur-md dark:border-white/[0.1] dark:bg-slate-900/60"
+                onKeyDown={handleDashboardTabKeyDown}
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  id="dashboard-tab-overview"
+                  aria-selected={dashboardTab === 'overview'}
+                  aria-controls="dashboard-panel-overview"
+                  tabIndex={dashboardTab === 'overview' ? 0 : -1}
+                  ref={overviewTabRef}
+                  onClick={() => setDashboardTab('overview')}
+                  className={cn(
+                    'h-9 rounded-full px-4 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500',
+                    dashboardTab === 'overview'
+                      ? 'bg-teal-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:bg-slate-100/80 dark:text-slate-300 dark:hover:bg-slate-800/70',
+                  )}
+                >
+                  Resumen
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  id="dashboard-tab-gift-certificates"
+                  aria-selected={dashboardTab === 'gift-certificates'}
+                  aria-controls="dashboard-panel-gift-certificates"
+                  tabIndex={dashboardTab === 'gift-certificates' ? 0 : -1}
+                  ref={giftCertificatesTabRef}
+                  onClick={() => setDashboardTab('gift-certificates')}
+                  className={cn(
+                    'h-9 rounded-full px-4 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500',
+                    dashboardTab === 'gift-certificates'
+                      ? 'bg-teal-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:bg-slate-100/80 dark:text-slate-300 dark:hover:bg-slate-800/70',
+                  )}
+                >
+                  Tarjetas de Regalo
+                </button>
+              </div>
+            )}
           </div>
 
+          {(userRole !== 'admin' || dashboardTab === 'overview') && (
+            <div
+              id={userRole === 'admin' ? 'dashboard-panel-overview' : undefined}
+              role={userRole === 'admin' ? 'tabpanel' : undefined}
+              aria-labelledby={userRole === 'admin' ? 'dashboard-tab-overview' : undefined}
+            >
           {/* Statistics */}
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-5 mt-6 mb-8">
             {userRole === 'doctor' ? (
@@ -1201,6 +1276,18 @@ export default function DashboardPage() {
             </div>
           </div>
         </div>
+            </div>
+          )}
+
+          {userRole === 'admin' && dashboardTab === 'gift-certificates' && (
+            <div
+              role="tabpanel"
+              id="dashboard-panel-gift-certificates"
+              aria-labelledby="dashboard-tab-gift-certificates"
+            >
+              <GiftCertificatesPanel />
+            </div>
+          )}
       </div>
     </div>
     {showPatientsModal && (

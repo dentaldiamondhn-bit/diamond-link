@@ -8,6 +8,7 @@ const isPublicRoute = createRouteMatcher([
   '/post-sign-in',
   '/privacy',
   '/terms',
+  '/verificar/(.*)',
   '/api/(.*)',
   '/api/terminal/(.*)',
   '/api/tickets/(.*)',

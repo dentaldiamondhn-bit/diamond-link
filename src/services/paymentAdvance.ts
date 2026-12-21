@@ -1,3 +1,5 @@
+import { GIFT_CERTIFICATE_REDEMPTION_METHOD } from '../lib/giftCertificates/constants.ts';
+
 export type PaymentProcessingMode = 'cash' | 'advance';
 
 export interface TreatmentLedger {
@@ -122,6 +124,22 @@ export function isSaldoPositivoEntry(entry: CashLedgerEntry | null | undefined):
   return method === SALDO_POSITIVO_METHOD;
 }
 
+export function isGiftCertificateSettlementEntry(entry: CashLedgerEntry | null | undefined): boolean {
+  if (!entry) return false;
+  const method = String(entry.metodo_pago || '').toLowerCase();
+  return method === GIFT_CERTIFICATE_REDEMPTION_METHOD;
+}
+
+/**
+ * Non-cash settlement references: a saldo_positivo credit application and a
+ * gift-certificate settlement both represent stored value that was already
+ * counted as clinic cash when it entered the clinic. They are paid value for
+ * treatment balances but must never be aggregated as new cash income.
+ */
+export function isNonCashSettlementEntry(entry: CashLedgerEntry | null | undefined): boolean {
+  return isSaldoPositivoEntry(entry) || isGiftCertificateSettlementEntry(entry);
+}
+
 export function isAdvanceConceptEntry(entry: CashLedgerEntry | null | undefined): boolean {
   if (!entry) return false;
   if (entry.es_adelanto === true) return true;
@@ -137,7 +155,7 @@ export function isCashLedgerEntry(entry: CashLedgerEntry | null | undefined): bo
   if (!entry) return false;
   if (entry.verificado === false) return false;
   if (isAdvanceConceptEntry(entry)) return false;
-  if (isSaldoPositivoEntry(entry)) return false;
+  if (isNonCashSettlementEntry(entry)) return false;
   return true;
 }
 
