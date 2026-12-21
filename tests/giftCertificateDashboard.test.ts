@@ -18,6 +18,7 @@ const base: GiftCertificateRecord = {
   coverage_amount_hnl: 1000,
   beneficiary_name: 'María López',
   purchaser_name: 'Juan Pérez',
+  purchaser_phone: null,
   dedication: null,
   payment_method: 'efectivo',
   issued_at: '2026-12-20T18:00:00.000Z',

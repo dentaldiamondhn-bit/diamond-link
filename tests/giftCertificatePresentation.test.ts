@@ -19,6 +19,7 @@ const record = {
   coverage_amount_hnl: 2000,
   beneficiary_name: 'María López',
   purchaser_name: 'Juan Pérez',
+  purchaser_phone: null,
   dedication: 'Feliz cumpleaños',
   payment_method: 'efectivo' as const,
   issued_at: '2026-12-20T18:00:00.000Z',
@@ -93,5 +94,18 @@ describe('gift certificate presentation', () => {
     assert.equal(buildGiftWhatsAppShareUrl(message), `https://wa.me/?text=${encodeURIComponent(message)}`);
     assert.equal(buildGiftCertificateFilename('CDD-GIFT-2026-0007', 'jpg'), 'tarjeta-regalo-CDD-GIFT-2026-0007.jpg');
     assert.equal(buildGiftCertificateFilename('bad/../folio', 'pdf'), 'tarjeta-regalo-bad-folio.pdf');
+  });
+
+  test('prefills the WhatsApp recipient from the purchaser phone when present', () => {
+    const message = 'Hola';
+    const text = encodeURIComponent(message);
+    assert.equal(buildGiftWhatsAppShareUrl(message, '+504 9999-9999'), `https://wa.me/50499999999?text=${text}`);
+    assert.equal(buildGiftWhatsAppShareUrl(message, '+50499999999'), `https://wa.me/50499999999?text=${text}`);
+    // No usable number: fall back to the phone-less share link.
+    assert.equal(buildGiftWhatsAppShareUrl(message), `https://wa.me/?text=${text}`);
+    assert.equal(buildGiftWhatsAppShareUrl(message, ''), `https://wa.me/?text=${text}`);
+    assert.equal(buildGiftWhatsAppShareUrl(message, null), `https://wa.me/?text=${text}`);
+    assert.equal(buildGiftWhatsAppShareUrl(message, 'abc'), `https://wa.me/?text=${text}`);
+    assert.equal(buildGiftWhatsAppShareUrl(message, '12345'), `https://wa.me/?text=${text}`);
   });
 });

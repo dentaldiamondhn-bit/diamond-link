@@ -24,10 +24,10 @@ function StatCard({ label, value, hint, icon, iconClassName, loading }: StatCard
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-white/[0.08] dark:bg-slate-900/50">
       <div className="flex items-center gap-2">
-        <span className={cn('flex h-8 w-8 items-center justify-center rounded-xl', iconClassName)}>
+        <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-xl', iconClassName)}>
           {icon}
         </span>
-        <span className="text-xs font-medium uppercase tracking-tight text-slate-500 dark:text-slate-400">
+        <span className="whitespace-nowrap text-xs font-medium uppercase tracking-tight text-slate-500 dark:text-slate-400">
           {label}
         </span>
       </div>
@@ -84,7 +84,8 @@ export function GiftCertificateStats({ summary, loading, className }: GiftCertif
         loading={loading}
       />
       <StatCard
-        label="Por vencer (7 días)"
+        label="Por vencer"
+        hint={loading ? undefined : 'Próx. 7 días'}
         value={String(summary.expiringSoonCount)}
         icon={<AlarmClock size={16} />}
         iconClassName="bg-teal-100 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300"

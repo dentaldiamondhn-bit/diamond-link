@@ -15,6 +15,7 @@ export interface GiftCertificateRecord {
   coverage_amount_hnl: number;
   beneficiary_name: string;
   purchaser_name: string;
+  purchaser_phone: string | null;
   dedication: string | null;
   payment_method: GiftCertificatePaymentMethod;
   issued_at: string;

@@ -15,6 +15,16 @@ const dedicationSchema = z
 
 const paymentMethodSchema = z.enum(GIFT_CERTIFICATE_PAYMENT_METHODS);
 
+const purchaserPhoneSchema = z
+  .string()
+  .trim()
+  .max(20)
+  .refine((value) => value === '' || /^\+[1-9]\d{6,14}$/.test(value), {
+    message: 'Phone must be a valid E.164 international number',
+  })
+  .transform((value) => (value ? value : undefined))
+  .optional();
+
 const amountHnlSchema = z
   .number()
   .finite()
@@ -29,6 +39,7 @@ const treatmentGiftCertificateSchema = z.strictObject({
   treatmentId: z.number().int().positive(),
   beneficiaryName: nameSchema,
   purchaserName: nameSchema,
+  purchaserPhone: purchaserPhoneSchema,
   dedication: dedicationSchema,
   paymentMethod: paymentMethodSchema,
 });
@@ -38,6 +49,7 @@ const fixedAmountGiftCertificateSchema = z.strictObject({
   amountHnl: amountHnlSchema,
   beneficiaryName: nameSchema,
   purchaserName: nameSchema,
+  purchaserPhone: purchaserPhoneSchema,
   dedication: dedicationSchema,
   paymentMethod: paymentMethodSchema,
 });

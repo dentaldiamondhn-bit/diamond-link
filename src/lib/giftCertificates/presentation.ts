@@ -104,8 +104,18 @@ export function buildGiftWhatsAppMessage(record: GiftCertificateRecord, verifica
   return lines.join('\n');
 }
 
-export function buildGiftWhatsAppShareUrl(message: string): string {
-  return `https://wa.me/?text=${encodeURIComponent(message)}`;
+/**
+ * WhatsApp share link. When the purchaser phone is present and usable
+ * (at least 6 digits after stripping formatting), pre-fill the recipient;
+ * otherwise fall back to the phone-less picker.
+ */
+export function buildGiftWhatsAppShareUrl(message: string, phone?: string | null): string {
+  const text = encodeURIComponent(message);
+  const digits = (phone ?? '').replace(/\D/g, '');
+  if (digits.length >= 6) {
+    return `https://wa.me/${digits}?text=${text}`;
+  }
+  return `https://wa.me/?text=${text}`;
 }
 
 export function buildGiftCertificateFilename(folio: string, extension: 'jpg' | 'pdf'): string {

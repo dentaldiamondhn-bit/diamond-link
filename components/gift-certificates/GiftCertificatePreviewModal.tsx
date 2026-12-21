@@ -120,7 +120,7 @@ export function GiftCertificatePreviewModal({ record, onClose }: GiftCertificate
   const downloadsEnabled = Boolean(record) && qrState === 'ready' && renderReady && Boolean(qrDataUrl);
 
   const whatsappMessage = record ? buildGiftWhatsAppMessage(record, verificationUrl) : '';
-  const whatsappUrl = record ? buildGiftWhatsAppShareUrl(whatsappMessage) : '#';
+  const whatsappUrl = record ? buildGiftWhatsAppShareUrl(whatsappMessage, record.purchaser_phone) : '#';
 
   return (
     <Dialog.Root open={Boolean(record)} onOpenChange={(open) => { if (!open) onClose(); }}>

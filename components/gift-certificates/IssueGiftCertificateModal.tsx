@@ -9,8 +9,19 @@ import { buildDraftGiftCertificateRenderModel } from '@/lib/giftCertificates/pre
 import { GIFT_CERTIFICATE_PAYMENT_METHODS } from '@/lib/giftCertificates/constants';
 import { GiftCertificateService } from '@/services/giftCertificateService';
 import { TreatmentService } from '@/services/treatmentService';
+import { currencyConversionService } from '@/services/currencyConversionService';
+import { buildE164, splitStoredPhone, validatePhoneNumber } from '@/lib/contacts/phoneUtils';
 import { GiftCertificateCanvas } from '@/components/gift-certificates/GiftCertificateCanvas';
-import type { Treatment } from '@/types/treatment';
+import { PatientSearchInput, type PatientSearchPick } from '@/components/gift-certificates/PatientSearchInput';
+import { PhoneField, type PhoneFieldValue } from '@/components/gift-certificates/PhoneField';
+import {
+  CatalogCombobox,
+  CATALOG_KIND_LABELS,
+  catalogItemKey,
+  type CatalogItem,
+} from '@/components/gift-certificates/CatalogCombobox';
+import type { Treatment, Promotion } from '@/types/treatment';
+import type { Paquete } from '@/types/paquete';
 import type { GiftCertificateRecord } from '@/lib/giftCertificates/types';
 
 const PAYMENT_METHOD_LABELS: Record<(typeof GIFT_CERTIFICATE_PAYMENT_METHODS)[number], string> = {
@@ -23,8 +34,9 @@ const FIELD_ERROR_MESSAGES: Record<string, string> = {
   coverageType: 'Selecciona el tipo de cobertura.',
   beneficiaryName: 'Ingresa el nombre del beneficiario (1-120 caracteres).',
   purchaserName: 'Ingresa el nombre del comprador (1-120 caracteres).',
+  purchaserPhone: 'Ingresa un teléfono válido para el país seleccionado.',
   amountHnl: 'Ingresa un monto válido en Lempiras (mayor a 0, hasta 2 decimales).',
-  treatmentId: 'Selecciona un tratamiento activo.',
+  treatmentId: 'Selecciona un tratamiento del catálogo.',
   dedication: 'La dedicatoria debe tener como máximo 240 caracteres.',
   paymentMethod: 'Selecciona un método de pago válido.',
 };
@@ -32,12 +44,22 @@ const FIELD_ERROR_MESSAGES: Record<string, string> = {
 const DIALOG_CONTENT_CLASS =
   'fixed left-1/2 top-1/2 z-50 max-h-[92vh] w-[min(100vw-2rem,1040px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl focus:outline-none dark:border-white/[0.08] dark:bg-slate-900 sm:p-6';
 
-const FIELD_CLASS =
-  'min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 shadow-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100';
-
-const FIELD_ERROR_CLASS = 'border-rose-400 dark:border-rose-600';
-
 const LABEL_CLASS = 'mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300';
+
+const KIND_ORDER: Record<CatalogItem['kind'], number> = { tratamiento: 0, promocion: 1, paquete: 2 };
+
+const round2 = (value: number): number => Math.round(value * 100) / 100;
+
+async function resolveUsdToHnlRate(): Promise<number> {
+  try {
+    const conversion = await currencyConversionService.convertAmount(1, 'USD', 'HNL');
+    return Number.isFinite(conversion.convertedAmount) && conversion.convertedAmount > 0
+      ? conversion.convertedAmount
+      : 24.5;
+  } catch {
+    return 24.5;
+  }
+}
 
 interface IssueGiftCertificateModalProps {
   open: boolean;
@@ -48,13 +70,17 @@ interface IssueGiftCertificateModalProps {
 export function IssueGiftCertificateModal({ open, onClose, onIssued }: IssueGiftCertificateModalProps) {
   const [beneficiaryName, setBeneficiaryName] = useState('');
   const [purchaserName, setPurchaserName] = useState('');
+  const [purchaserPhone, setPurchaserPhone] = useState<PhoneFieldValue>({ country: '504', national: '' });
   const [dedication, setDedication] = useState('');
   const [coverageType, setCoverageType] = useState<'fixed_amount' | 'treatment'>('fixed_amount');
   const [amountText, setAmountText] = useState('');
   const [treatmentId, setTreatmentId] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<(typeof GIFT_CERTIFICATE_PAYMENT_METHODS)[number]>('efectivo');
-  const [treatments, setTreatments] = useState<Treatment[]>([]);
-  const [treatmentsError, setTreatmentsError] = useState<string | null>(null);
+  const [catalogItems, setCatalogItems] = useState<CatalogItem[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [selectedCatalogKey, setSelectedCatalogKey] = useState<string | null>(null);
+  const [amountSourceName, setAmountSourceName] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -64,26 +90,120 @@ export function IssueGiftCertificateModal({ open, onClose, onIssued }: IssueGift
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    setTreatmentsError(null);
-    TreatmentService.getTreatments()
-      .then((rows) => {
+    setCatalogLoading(true);
+    setCatalogError(null);
+
+    void (async () => {
+      try {
+        const [treatmentRows, promoRows, paqueteRows] = await Promise.all([
+          TreatmentService.getTreatments() as Promise<Treatment[]>,
+          TreatmentService.getPromotions() as Promise<Promotion[]>,
+          TreatmentService.getPaquetes(),
+        ]);
         if (cancelled) return;
-        setTreatments(((rows as Treatment[]) || []).filter((treatment) => treatment.activo !== false));
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setTreatments([]);
-        setTreatmentsError('No se pudieron cargar los tratamientos.');
-      });
+
+        const usdRate = await resolveUsdToHnlRate();
+        const toHnl = (price: number, currency: string) =>
+          round2((currency ?? 'HNL') === 'HNL' ? Number(price) : Number(price) * usdRate);
+
+        const items: CatalogItem[] = [];
+        for (const treatment of treatmentRows ?? []) {
+          if (treatment.activo === false || treatment.id === undefined) continue;
+          items.push({
+            kind: 'tratamiento',
+            id: Number(treatment.id),
+            codigo: treatment.codigo,
+            nombre: treatment.nombre,
+            amountHnl: toHnl(Number(treatment.precio), treatment.moneda),
+          });
+        }
+        for (const promo of promoRows ?? []) {
+          if (promo.activo === false || promo.id === undefined) continue;
+          items.push({
+            kind: 'promocion',
+            id: Number(promo.id),
+            codigo: promo.codigo,
+            nombre: promo.nombre,
+            amountHnl: toHnl(Number(promo.precio_promocional), promo.moneda),
+          });
+        }
+        for (const paquete of paqueteRows ?? []) {
+          if (paquete.activo === false || paquete.id === undefined) continue;
+          items.push({
+            kind: 'paquete',
+            id: Number(paquete.id),
+            codigo: paquete.codigo,
+            nombre: paquete.nombre,
+            amountHnl: toHnl(Number(paquete.precio_total), paquete.moneda),
+          });
+        }
+
+        items.sort(
+          (a, b) =>
+            KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.nombre.localeCompare(b.nombre, 'es'),
+        );
+        if (!cancelled) setCatalogItems(items);
+      } catch {
+        if (!cancelled) {
+          setCatalogItems([]);
+          setCatalogError('No se pudo cargar el catálogo.');
+        }
+      } finally {
+        if (!cancelled) setCatalogLoading(false);
+      }
+    })();
+
     return () => {
       cancelled = true;
     };
   }, [open]);
 
-  const selectedTreatment = useMemo(
-    () => treatments.find((treatment) => String(treatment.id) === treatmentId) ?? null,
-    [treatments, treatmentId],
-  );
+  const clearFieldError = (field: string) => {
+    setFieldErrors((errors) => {
+      if (!(field in errors)) return errors;
+      const next = { ...errors };
+      delete next[field];
+      return next;
+    });
+  };
+
+  const handleCoverageRadio = (next: 'fixed_amount' | 'treatment') => {
+    setCoverageType(next);
+    setSelectedCatalogKey(null);
+    setTreatmentId('');
+    setAmountSourceName(null);
+    clearFieldError('coverageType');
+  };
+
+  // Promotions and packages have no tratamientos FK; issuing one switches the
+  // gift to fixed_amount prefilled with its normalized HNL price.
+  const handleCatalogSelect = (item: CatalogItem) => {
+    setSelectedCatalogKey(catalogItemKey(item));
+    setAmountSourceName(null);
+    if (item.kind === 'tratamiento') {
+      setTreatmentId(String(item.id));
+      clearFieldError('treatmentId');
+      return;
+    }
+    setCoverageType('fixed_amount');
+    setAmountText(String(item.amountHnl));
+    setAmountSourceName(`${CATALOG_KIND_LABELS[item.kind]} «${item.nombre}»`);
+    clearFieldError('amountHnl');
+    clearFieldError('treatmentId');
+  };
+
+  const handlePatientPick = (patient: PatientSearchPick) => {
+    if (!patient.telefono) return;
+    const { country, national } = splitStoredPhone(patient.telefono, patient.codigopais);
+    setPurchaserPhone({ country, national });
+    clearFieldError('purchaserPhone');
+  };
+
+  const selectedTreatmentName = useMemo(() => {
+    if (!selectedCatalogKey) return null;
+    const selected = catalogItems.find((item) => catalogItemKey(item) === selectedCatalogKey);
+    return selected?.kind === 'tratamiento' ? selected.nombre : null;
+  }, [catalogItems, selectedCatalogKey]);
 
   const draftModel = useMemo(
     () =>
@@ -91,7 +211,7 @@ export function IssueGiftCertificateModal({ open, onClose, onIssued }: IssueGift
         {
           beneficiaryName: beneficiaryName.trim() || undefined,
           purchaserName: purchaserName.trim() || undefined,
-          coverageName: coverageType === 'treatment' ? selectedTreatment?.nombre ?? null : null,
+          coverageName: coverageType === 'treatment' ? selectedTreatmentName : null,
           amountHnl:
             coverageType === 'fixed_amount' && amountText.trim() !== '' && Number.isFinite(Number(amountText)) && Number(amountText) > 0
               ? Number(amountText)
@@ -100,17 +220,20 @@ export function IssueGiftCertificateModal({ open, onClose, onIssued }: IssueGift
         },
         draftNowRef.current,
       ),
-    [beneficiaryName, purchaserName, coverageType, selectedTreatment, amountText, dedication],
+    [beneficiaryName, purchaserName, coverageType, selectedTreatmentName, amountText, dedication],
   );
 
   const resetForm = () => {
     setBeneficiaryName('');
     setPurchaserName('');
+    setPurchaserPhone({ country: '504', national: '' });
     setDedication('');
     setCoverageType('fixed_amount');
     setAmountText('');
     setTreatmentId('');
     setPaymentMethod('efectivo');
+    setSelectedCatalogKey(null);
+    setAmountSourceName(null);
     setFieldErrors({});
     setSubmitError(null);
   };
@@ -125,6 +248,12 @@ export function IssueGiftCertificateModal({ open, onClose, onIssued }: IssueGift
     event.preventDefault();
     if (savingRef.current) return;
 
+    const nextErrors: Record<string, string> = {};
+    const purchaserPhoneE164 = buildE164(purchaserPhone.national, purchaserPhone.country);
+    if (purchaserPhone.national.trim() !== '' && !validatePhoneNumber(purchaserPhone.national, purchaserPhone.country)) {
+      nextErrors.purchaserPhone = FIELD_ERROR_MESSAGES.purchaserPhone;
+    }
+
     const amountValue = amountText.trim() === '' ? Number.NaN : Number(amountText);
     const treatmentValue = treatmentId === '' ? Number.NaN : Number(treatmentId);
 
@@ -135,6 +264,7 @@ export function IssueGiftCertificateModal({ open, onClose, onIssued }: IssueGift
             treatmentId: treatmentValue,
             beneficiaryName,
             purchaserName,
+            purchaserPhone: purchaserPhoneE164,
             dedication: dedication.trim() || undefined,
             paymentMethod,
           }
@@ -143,13 +273,13 @@ export function IssueGiftCertificateModal({ open, onClose, onIssued }: IssueGift
             amountHnl: amountValue,
             beneficiaryName,
             purchaserName,
+            purchaserPhone: purchaserPhoneE164,
             dedication: dedication.trim() || undefined,
             paymentMethod,
           };
 
     const parsed = issueGiftCertificateSchema.safeParse(payload);
     if (!parsed.success) {
-      const nextErrors: Record<string, string> = {};
       for (const issue of parsed.error.issues) {
         const field = String(issue.path[0] ?? '');
         if (!nextErrors[field]) {
@@ -209,47 +339,47 @@ export function IssueGiftCertificateModal({ open, onClose, onIssued }: IssueGift
 
           <form onSubmit={handleSubmit} className="mt-5 grid gap-6 lg:grid-cols-2" noValidate>
             <div className="space-y-4">
-              <div>
-                <label htmlFor="gift-beneficiary" className={LABEL_CLASS}>
-                  Beneficiario
-                </label>
-                <input
-                  id="gift-beneficiary"
-                  className={cn(FIELD_CLASS, fieldError('beneficiaryName') && FIELD_ERROR_CLASS)}
-                  value={beneficiaryName}
-                  maxLength={120}
-                  onChange={(event) => setBeneficiaryName(event.target.value)}
-                  aria-invalid={Boolean(fieldError('beneficiaryName'))}
-                  aria-describedby={fieldError('beneficiaryName') ? 'gift-beneficiary-error' : undefined}
-                  required
-                />
-                {fieldError('beneficiaryName') && (
-                  <p id="gift-beneficiary-error" className="mt-1 text-sm text-rose-600 dark:text-rose-400">
-                    {fieldError('beneficiaryName')}
-                  </p>
-                )}
-              </div>
+              <PatientSearchInput
+                id="gift-beneficiary"
+                label="Beneficiario"
+                value={beneficiaryName}
+                onChange={(value) => {
+                  setBeneficiaryName(value);
+                  clearFieldError('beneficiaryName');
+                }}
+                onPick={() => undefined}
+                error={fieldError('beneficiaryName')}
+                invalid={Boolean(fieldError('beneficiaryName'))}
+                describedBy="gift-beneficiary-error"
+                maxLength={120}
+              />
 
-              <div>
-                <label htmlFor="gift-purchaser" className={LABEL_CLASS}>
-                  Comprador
-                </label>
-                <input
-                  id="gift-purchaser"
-                  className={cn(FIELD_CLASS, fieldError('purchaserName') && FIELD_ERROR_CLASS)}
-                  value={purchaserName}
-                  maxLength={120}
-                  onChange={(event) => setPurchaserName(event.target.value)}
-                  aria-invalid={Boolean(fieldError('purchaserName'))}
-                  aria-describedby={fieldError('purchaserName') ? 'gift-purchaser-error' : undefined}
-                  required
-                />
-                {fieldError('purchaserName') && (
-                  <p id="gift-purchaser-error" className="mt-1 text-sm text-rose-600 dark:text-rose-400">
-                    {fieldError('purchaserName')}
-                  </p>
-                )}
-              </div>
+              <PatientSearchInput
+                id="gift-purchaser"
+                label="Comprador"
+                value={purchaserName}
+                onChange={(value) => {
+                  setPurchaserName(value);
+                  clearFieldError('purchaserName');
+                }}
+                onPick={handlePatientPick}
+                error={fieldError('purchaserName')}
+                invalid={Boolean(fieldError('purchaserName'))}
+                describedBy="gift-purchaser-error"
+                maxLength={120}
+              />
+
+              <PhoneField
+                id="gift-purchaser-phone"
+                label="Teléfono del comprador (opcional)"
+                value={purchaserPhone}
+                onChange={(value) => {
+                  setPurchaserPhone(value);
+                  clearFieldError('purchaserPhone');
+                }}
+                error={fieldError('purchaserPhone')}
+                describedBy="gift-purchaser-phone-error"
+              />
 
               <fieldset>
                 <legend className={LABEL_CLASS}>Cobertura</legend>
@@ -267,7 +397,7 @@ export function IssueGiftCertificateModal({ open, onClose, onIssued }: IssueGift
                       name="gift-coverage"
                       className="h-4 w-4 accent-teal-600"
                       checked={coverageType === 'fixed_amount'}
-                      onChange={() => setCoverageType('fixed_amount')}
+                      onChange={() => handleCoverageRadio('fixed_amount')}
                     />
                     Monto fijo
                   </label>
@@ -284,7 +414,7 @@ export function IssueGiftCertificateModal({ open, onClose, onIssued }: IssueGift
                       name="gift-coverage"
                       className="h-4 w-4 accent-teal-600"
                       checked={coverageType === 'treatment'}
-                      onChange={() => setCoverageType('treatment')}
+                      onChange={() => handleCoverageRadio('treatment')}
                     />
                     Tratamiento
                   </label>
@@ -305,13 +435,25 @@ export function IssueGiftCertificateModal({ open, onClose, onIssued }: IssueGift
                     inputMode="decimal"
                     step="0.01"
                     min="0.01"
-                    className={cn(FIELD_CLASS, fieldError('amountHnl') && FIELD_ERROR_CLASS)}
+                    className={cn(
+                      'min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 shadow-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100',
+                      fieldError('amountHnl') && 'border-rose-400 dark:border-rose-600',
+                    )}
                     value={amountText}
-                    onChange={(event) => setAmountText(event.target.value)}
+                    onChange={(event) => {
+                      setAmountText(event.target.value);
+                      setAmountSourceName(null);
+                      clearFieldError('amountHnl');
+                    }}
                     aria-invalid={Boolean(fieldError('amountHnl'))}
                     aria-describedby={fieldError('amountHnl') ? 'gift-amount-error' : undefined}
                     required
                   />
+                  {amountSourceName && (
+                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                      Importe tomado de {amountSourceName} — ajústalo si hace falta.
+                    </p>
+                  )}
                   {fieldError('amountHnl') && (
                     <p id="gift-amount-error" className="mt-1 text-sm text-rose-600 dark:text-rose-400">
                       {fieldError('amountHnl')}
@@ -323,25 +465,19 @@ export function IssueGiftCertificateModal({ open, onClose, onIssued }: IssueGift
                   <label htmlFor="gift-treatment" className={LABEL_CLASS}>
                     Tratamiento
                   </label>
-                  <select
+                  <CatalogCombobox
                     id="gift-treatment"
-                    className={cn(FIELD_CLASS, fieldError('treatmentId') && FIELD_ERROR_CLASS)}
-                    value={treatmentId}
-                    onChange={(event) => setTreatmentId(event.target.value)}
-                    aria-invalid={Boolean(fieldError('treatmentId'))}
-                    aria-describedby={fieldError('treatmentId') ? 'gift-treatment-error' : undefined}
-                    required
-                  >
-                    <option value="">Selecciona un tratamiento…</option>
-                    {treatments.map((treatment) => (
-                      <option key={treatment.id} value={String(treatment.id)}>
-                        {treatment.nombre} — {treatment.precio} {treatment.moneda}
-                      </option>
-                    ))}
-                  </select>
-                  {treatmentsError && (
-                    <p className="mt-1 text-sm text-amber-600 dark:text-amber-400">{treatmentsError}</p>
-                  )}
+                    items={catalogItems}
+                    loading={catalogLoading}
+                    error={catalogError}
+                    selectedKey={selectedCatalogKey}
+                    onSelect={handleCatalogSelect}
+                    invalid={Boolean(fieldError('treatmentId'))}
+                    describedBy="gift-treatment-error"
+                  />
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                    Las promociones y los paquetes se emiten como monto fijo con su precio en Lempiras.
+                  </p>
                   {fieldError('treatmentId') && (
                     <p id="gift-treatment-error" className="mt-1 text-sm text-rose-600 dark:text-rose-400">
                       {fieldError('treatmentId')}
@@ -356,10 +492,16 @@ export function IssueGiftCertificateModal({ open, onClose, onIssued }: IssueGift
                 </label>
                 <textarea
                   id="gift-dedication"
-                  className={cn(FIELD_CLASS, 'min-h-20 py-2', fieldError('dedication') && FIELD_ERROR_CLASS)}
+                  className={cn(
+                    'min-h-20 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100',
+                    fieldError('dedication') && 'border-rose-400 dark:border-rose-600',
+                  )}
                   value={dedication}
                   maxLength={240}
-                  onChange={(event) => setDedication(event.target.value)}
+                  onChange={(event) => {
+                    setDedication(event.target.value);
+                    clearFieldError('dedication');
+                  }}
                   aria-invalid={Boolean(fieldError('dedication'))}
                   aria-describedby={fieldError('dedication') ? 'gift-dedication-error' : undefined}
                 />
@@ -388,7 +530,10 @@ export function IssueGiftCertificateModal({ open, onClose, onIssued }: IssueGift
                         name="gift-payment-method"
                         className="h-4 w-4 accent-teal-600"
                         checked={paymentMethod === method}
-                        onChange={() => setPaymentMethod(method)}
+                        onChange={() => {
+                          setPaymentMethod(method);
+                          clearFieldError('paymentMethod');
+                        }}
                       />
                       {PAYMENT_METHOD_LABELS[method]}
                     </label>

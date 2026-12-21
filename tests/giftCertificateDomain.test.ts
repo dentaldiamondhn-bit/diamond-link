@@ -39,6 +39,7 @@ const record = {
   coverage_amount_hnl: 2000,
   beneficiary_name: 'María López',
   purchaser_name: 'Juan Pérez',
+  purchaser_phone: null,
   dedication: 'Feliz cumpleaños',
   payment_method: 'efectivo' as const,
   issued_at: '2026-12-20T18:00:00.000Z',
@@ -111,6 +112,40 @@ describe('gift certificate domain', () => {
     assert.equal(formatGiftCertificateDateShort('2026-12-20T18:00:00.000Z'), '20 dic 2026');
     assert.equal(formatGiftCertificateDateShort('2027-03-21T03:00:00Z'), '20 mar 2027');
     assert.equal(formatGiftCertificateDateShort('2027-01-01T05:00:00Z'), '31 dic 2026');
+  });
+
+  test('accepts an optional E.164 purchaser phone and rejects malformed ones', () => {
+    const base = {
+      coverageType: 'fixed_amount' as const,
+      amountHnl: 100,
+      beneficiaryName: 'María López',
+      purchaserName: 'Juan Pérez',
+      paymentMethod: 'efectivo' as const,
+    };
+    const withPhone = issueGiftCertificateSchema.safeParse({ ...base, purchaserPhone: '+50499999999' });
+    assert.equal(withPhone.success, true);
+    if (withPhone.success) assert.equal(withPhone.data.purchaserPhone, '+50499999999');
+
+    const empty = issueGiftCertificateSchema.safeParse({ ...base, purchaserPhone: '' });
+    assert.equal(empty.success, true);
+    if (empty.success) assert.equal(empty.data.purchaserPhone, undefined);
+
+    const absent = issueGiftCertificateSchema.safeParse(base);
+    assert.equal(absent.success, true);
+    if (absent.success) assert.equal(absent.data.purchaserPhone, undefined);
+
+    assert.equal(issueGiftCertificateSchema.safeParse({ ...base, purchaserPhone: '9999' }).success, false);
+    assert.equal(issueGiftCertificateSchema.safeParse({ ...base, purchaserPhone: 'teléfono' }).success, false);
+
+    const treatment = issueGiftCertificateSchema.safeParse({
+      coverageType: 'treatment',
+      treatmentId: 12,
+      beneficiaryName: 'María López',
+      purchaserName: 'Juan Pérez',
+      paymentMethod: 'efectivo',
+      purchaserPhone: '+50412345678',
+    });
+    assert.equal(treatment.success, true);
   });
 
   test('validates coverage discriminants, payment methods and bounded text', () => {

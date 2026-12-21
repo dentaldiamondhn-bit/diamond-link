@@ -105,7 +105,7 @@ export function GiftCertificatesPanel() {
 
   return (
     <section aria-label="Tarjetas de Regalo" className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-xl font-semibold text-slate-900 dark:text-slate-100">Tarjetas de Regalo</h2>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
@@ -115,9 +115,9 @@ export function GiftCertificatesPanel() {
         <button
           type="button"
           onClick={() => setIssueOpen(true)}
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500"
+          className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-teal-600 px-3.5 text-sm font-medium text-white transition-colors hover:bg-teal-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500"
         >
-          <Plus size={16} aria-hidden />
+          <Plus size={15} aria-hidden />
           Emitir tarjeta
         </button>
       </div>
