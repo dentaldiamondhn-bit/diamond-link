@@ -14,6 +14,7 @@ import {
   effectiveGiftCertificateStatus,
   formatGiftAmount,
   formatGiftCertificateDate,
+  formatGiftCertificateDateShort,
   formatGiftCertificateFolio,
   toPublicGiftCertificate,
 } from '../src/lib/giftCertificates/domain.ts';
@@ -104,6 +105,12 @@ describe('gift certificate domain', () => {
     assert.equal(clinicDateKeyFromInstant('2027-03-20T06:00:00.000Z'), '2027-03-20');
     assert.equal(formatGiftCertificateDate('2027-03-20T03:30:00.000Z'), '19 de marzo de 2027');
     assert.equal(formatGiftAmount(1234.5), 'L 1,234.50');
+  });
+
+  test('formats compact clinic-local dates for dense tables', () => {
+    assert.equal(formatGiftCertificateDateShort('2026-12-20T18:00:00.000Z'), '20 dic 2026');
+    assert.equal(formatGiftCertificateDateShort('2027-03-21T03:00:00Z'), '20 mar 2027');
+    assert.equal(formatGiftCertificateDateShort('2027-01-01T05:00:00Z'), '31 dic 2026');
   });
 
   test('validates coverage discriminants, payment methods and bounded text', () => {

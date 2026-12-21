@@ -27,6 +27,21 @@ const SPANISH_MONTHS = [
   'diciembre',
 ];
 
+const SPANISH_MONTHS_SHORT = [
+  'ene',
+  'feb',
+  'mar',
+  'abr',
+  'may',
+  'jun',
+  'jul',
+  'ago',
+  'sep',
+  'oct',
+  'nov',
+  'dic',
+];
+
 const clinicDateFormatter = new Intl.DateTimeFormat('en-CA', {
   timeZone: GIFT_CERTIFICATE_TIME_ZONE,
   year: 'numeric',
@@ -161,6 +176,21 @@ export function formatGiftCertificateDate(value: string | Date): string {
   }
 
   return `${Number(day)} de ${monthName} de ${year}`;
+}
+
+/**
+ * Compact clinic-local date for dense surfaces (tables): `20 dic 2026`.
+ * Full localized dates stay in preview and verification views.
+ */
+export function formatGiftCertificateDateShort(value: string | Date): string {
+  const [year, month, day] = clinicDateKeyFromInstant(value).split('-');
+  const monthName = SPANISH_MONTHS_SHORT[Number(month) - 1];
+
+  if (!monthName) {
+    throw new Error('Invalid gift certificate month');
+  }
+
+  return `${Number(day)} ${monthName} ${year}`;
 }
 
 export function formatGiftAmount(amountHnl: number): string {

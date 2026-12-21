@@ -65,20 +65,25 @@ export function GiftCertificatesPanel() {
 
   const handleIssued = useCallback((record: GiftCertificateRecord) => {
     setIssueOpen(false);
-    setActionMessage(`Tarjeta ${record.folio} emitida correctamente.`);
+    setActionMessage(`Tarjeta ${record.folio} emitida correctamente`);
     void loadList();
     setPreviewRecord(record);
   }, [loadList]);
 
   const handleRedeemed = useCallback(() => {
-    setActionMessage('Canje completado correctamente.');
+    setActionMessage('Canje completado correctamente');
     void loadList();
   }, [loadList]);
 
   const handleCancelled = useCallback(() => {
-    setActionMessage('Tarjeta cancelada correctamente.');
+    setActionMessage('Tarjeta cancelada correctamente');
     void loadList();
   }, [loadList]);
+
+  const dismissStatusMessage = () => {
+    setLoadError(null);
+    setActionMessage(null);
+  };
 
   const handleExtendConfirm = async () => {
     if (!extendRecord || extendingRef.current) return;
@@ -87,7 +92,7 @@ export function GiftCertificatesPanel() {
     setExtendError(null);
     try {
       await GiftCertificateService.extend(extendRecord.id);
-      setActionMessage(`Tarjeta ${extendRecord.folio} extendida por 30 días.`);
+      setActionMessage(`Tarjeta ${extendRecord.folio} extendida por 30 días`);
       setExtendRecord(null);
       void loadList();
     } catch (error) {
@@ -119,19 +124,28 @@ export function GiftCertificatesPanel() {
 
       <GiftCertificateStats summary={summary} loading={loading} />
 
-      <div
-        aria-live="polite"
-        className="empty:hidden"
-      >
-        {loadError && (
-          <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-300">
-            {loadError}
-          </p>
-        )}
-        {!loadError && actionMessage && (
-          <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300">
-            {actionMessage}
-          </p>
+      {/* Status pill floats over the content (fixed, dismissible) so it never
+          shifts the table; the live region itself stays mounted and empty. */}
+      <div aria-live={loadError ? 'assertive' : 'polite'} aria-atomic="true">
+        {(loadError || actionMessage) && (
+          <div
+            className={cn(
+              'fixed bottom-4 right-4 z-50 flex max-w-sm items-center gap-2 rounded-xl border bg-white px-3 py-2 text-sm shadow-lg dark:bg-slate-900 dark:shadow-black/30',
+              loadError
+                ? 'border-rose-200 text-rose-700 dark:border-rose-900/60 dark:text-rose-300'
+                : 'border-emerald-200 text-emerald-700 dark:border-emerald-900/60 dark:text-emerald-300',
+            )}
+          >
+            <p className="min-w-0 flex-1">{loadError ?? actionMessage}</p>
+            <button
+              type="button"
+              onClick={dismissStatusMessage}
+              aria-label="Cerrar mensaje"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-current opacity-60 transition-opacity hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-500"
+            >
+              <X size={16} aria-hidden />
+            </button>
+          </div>
         )}
       </div>
 

@@ -8,6 +8,7 @@ import {
   effectiveGiftCertificateStatus,
   formatGiftAmount,
   formatGiftCertificateDate,
+  formatGiftCertificateDateShort,
 } from '@/lib/giftCertificates/domain';
 import { GIFT_CERTIFICATE_STATUS_LABELS } from '@/lib/giftCertificates/constants';
 import type { GiftCertificateRecord, GiftCertificateStatus } from '@/lib/giftCertificates/types';
@@ -94,6 +95,67 @@ function ActionButtons({
   );
 }
 
+const ROW_ICON_BUTTON_CLASS =
+  'inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500 dark:border-white/[0.08] dark:bg-slate-900/60 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200';
+
+const ROW_PRIMARY_BUTTON_CLASS =
+  'inline-flex h-9 items-center justify-center rounded-lg border border-teal-200 bg-teal-50 px-3 text-sm font-medium text-teal-700 transition-colors hover:bg-teal-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500 dark:border-teal-800 dark:bg-teal-900/30 dark:text-teal-300 dark:hover:bg-teal-900/50';
+
+/**
+ * Compact single-row action group for the desktop table: one tinted primary
+ * action plus quiet icon-only buttons with tooltips and accessible names.
+ * Mobile cards keep the full labeled buttons.
+ */
+function CompactRowActions({
+  record,
+  onPreview,
+  onRedeem,
+  onExtend,
+  onCancel,
+}: { record: GiftCertificateRecord } & Omit<GiftCertificateTableProps, 'records'>) {
+  const effective = effectiveGiftCertificateStatus(record);
+  return (
+    <div className="flex items-center gap-1.5">
+      {effective === 'active' && (
+        <button type="button" className={ROW_PRIMARY_BUTTON_CLASS} onClick={() => onRedeem(record)}>
+          Canjear
+        </button>
+      )}
+      <button
+        type="button"
+        className={ROW_ICON_BUTTON_CLASS}
+        title="Vista previa"
+        aria-label={`Vista previa de ${record.folio}`}
+        onClick={() => onPreview(record)}
+      >
+        <Eye size={16} aria-hidden />
+      </button>
+      {canExtendGiftCertificate(record) && (
+        <button
+          type="button"
+          className={ROW_ICON_BUTTON_CLASS}
+          title="Extender"
+          aria-label={`Extender ${record.folio}`}
+          onClick={() => onExtend(record)}
+        >
+          <CalendarPlus size={16} aria-hidden />
+        </button>
+      )}
+      {canCancelGiftCertificate(record) && (
+        <button
+          type="button"
+          className={ROW_ICON_BUTTON_CLASS}
+          title="Cancelar"
+          aria-label={`Cancelar ${record.folio}`}
+          onClick={() => onCancel(record)}
+        >
+          <Ban size={16} aria-hidden />
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function GiftCertificateTable({
   records,
   onPreview,
@@ -121,23 +183,23 @@ export function GiftCertificateTable({
           <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
             {records.map((record) => (
               <tr key={record.id} className="align-top">
-                <td className="px-4 py-3 font-mono text-xs text-slate-700 dark:text-slate-300">{record.folio}</td>
+                <td className="whitespace-nowrap px-4 py-3 font-mono text-xs tabular-nums text-slate-700 dark:text-slate-300">{record.folio}</td>
                 <td className="px-4 py-3 text-slate-900 dark:text-slate-100">{record.beneficiary_name}</td>
                 <td className="px-4 py-3 text-slate-600 dark:text-slate-400">{coverageLabel(record)}</td>
-                <td className="px-4 py-3 font-semibold text-slate-900 dark:text-slate-100">
+                <td className="whitespace-nowrap px-4 py-3 font-semibold tabular-nums text-slate-900 dark:text-slate-100">
                   {formatGiftAmount(record.coverage_amount_hnl)}
                 </td>
-                <td className="px-4 py-3 text-slate-600 dark:text-slate-400">
-                  {formatGiftCertificateDate(record.issued_at)}
+                <td className="whitespace-nowrap px-4 py-3 text-slate-600 dark:text-slate-400">
+                  {formatGiftCertificateDateShort(record.issued_at)}
                 </td>
-                <td className="px-4 py-3 text-slate-600 dark:text-slate-400">
-                  {formatGiftCertificateDate(record.expires_at)}
+                <td className="whitespace-nowrap px-4 py-3 text-slate-600 dark:text-slate-400">
+                  {formatGiftCertificateDateShort(record.expires_at)}
                 </td>
-                <td className="px-4 py-3">
+                <td className="whitespace-nowrap px-4 py-3">
                   <GiftCertificateStatusBadge status={effectiveGiftCertificateStatus(record)} />
                 </td>
-                <td className="px-4 py-3">
-                  <ActionButtons
+                <td className="whitespace-nowrap px-4 py-3">
+                  <CompactRowActions
                     record={record}
                     onPreview={onPreview}
                     onRedeem={onRedeem}
