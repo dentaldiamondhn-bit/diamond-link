@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { AlarmClock, CalendarCheck, CheckCircle2, Gift, MessageCircle, XCircle } from 'lucide-react';
 import { GIFT_CERTIFICATE_LEGAL_COPY } from '@/lib/giftCertificates/constants';
 import { formatGiftAmount, formatGiftCertificateDate } from '@/lib/giftCertificates/domain';
@@ -36,10 +37,17 @@ export function PublicGiftCertificateCard({ certificate }: PublicGiftCertificate
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10 dark:bg-slate-950">
       <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-white/[0.08] dark:bg-slate-900 sm:p-8">
-        <p className="text-xs font-medium uppercase tracking-tight text-teal-600 dark:text-teal-400">
-          Clínica Dental Diamond
-        </p>
-        <h1 className="mt-1 text-xl font-semibold text-slate-900 dark:text-slate-100 sm:text-2xl">
+        <img
+          src="/Logo-light.svg"
+          alt="Clínica Dental Diamond"
+          className="mx-auto block h-12 w-auto object-contain dark:hidden"
+        />
+        <img
+          src="/Logo.svg"
+          alt="Clínica Dental Diamond"
+          className="mx-auto hidden h-12 w-auto object-contain dark:block"
+        />
+        <h1 className="mt-4 text-xl font-semibold text-slate-900 dark:text-slate-100 sm:text-2xl">
           Verificación de Tarjeta de Regalo
         </h1>
 
@@ -144,6 +152,31 @@ export function PublicGiftCertificateCard({ certificate }: PublicGiftCertificate
             </p>
           </div>
         )}
+
+        <section
+          aria-labelledby="gift-terms-summary-heading"
+          className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-white/[0.08] dark:bg-slate-800/40"
+        >
+          <h2
+            id="gift-terms-summary-heading"
+            className="text-sm font-semibold text-slate-900 dark:text-slate-100"
+          >
+            Términos y Condiciones de Uso
+          </h2>
+          <ul className="mt-2 list-disc space-y-1 pl-4 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+            <li>Válida por 3 meses (90 días) desde la fecha de emisión.</li>
+            <li>No reembolsable ni canjeable por efectivo.</li>
+            <li>Requiere cita previa vía WhatsApp al +504 9498-5346.</li>
+            <li>Válido únicamente con código QR activo y verificado.</li>
+            <li>Transferible a familiares y amigos antes de su canje.</li>
+          </ul>
+          <Link
+            href="/verificar/gift/terminos"
+            className="mt-2 inline-flex min-h-11 items-center rounded-lg text-sm font-medium text-teal-700 transition-colors hover:text-teal-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500 dark:text-teal-300 dark:hover:text-teal-200"
+          >
+            Ver políticas completas →
+          </Link>
+        </section>
 
         <p className="mt-6 border-t border-slate-200 pt-4 text-xs leading-relaxed text-slate-500 dark:border-white/[0.08] dark:text-slate-400">
           {GIFT_CERTIFICATE_LEGAL_COPY}
