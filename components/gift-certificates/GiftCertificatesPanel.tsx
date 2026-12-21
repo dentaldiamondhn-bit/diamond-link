@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { CalendarPlus, Gift, Loader2, Plus, Search, X } from 'lucide-react';
+import { CalendarPlus, Gift, Loader2, Search, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { filterGiftCertificates, summarizeGiftCertificates, type GiftCertificateCoverageFilter, type GiftCertificateStatusFilter } from '@/lib/giftCertificates/dashboard';
 import { calculateGiftCertificateExtensionExpiry, formatGiftCertificateDate } from '@/lib/giftCertificates/domain';
@@ -21,7 +21,16 @@ const SELECT_CLASS =
 const DIALOG_CONTENT_CLASS =
   'fixed left-1/2 top-1/2 z-50 max-h-[92vh] w-[min(100vw-2rem,480px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl focus:outline-none dark:border-white/[0.08] dark:bg-slate-900 sm:p-6';
 
-export function GiftCertificatesPanel() {
+export interface GiftCertificatesPanelProps {
+  /**
+   * Optional ref the dashboard header fills so its "Emitir tarjeta" button
+   * (rendered on the same row as the tab switcher) can open this panel's
+   * issue modal from outside.
+   */
+  openIssueRef?: { current: (() => void) | null };
+}
+
+export function GiftCertificatesPanel({ openIssueRef }: GiftCertificatesPanelProps = {}) {
   const [records, setRecords] = useState<GiftCertificateRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -56,6 +65,14 @@ export function GiftCertificatesPanel() {
   useEffect(() => {
     void loadList();
   }, [loadList]);
+
+  useEffect(() => {
+    if (!openIssueRef) return;
+    openIssueRef.current = () => setIssueOpen(true);
+    return () => {
+      openIssueRef.current = null;
+    };
+  }, [openIssueRef]);
 
   const summary = useMemo(() => summarizeGiftCertificates(records), [records]);
   const filtered = useMemo(
@@ -105,23 +122,6 @@ export function GiftCertificatesPanel() {
 
   return (
     <section aria-label="Tarjetas de Regalo" className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-xl font-semibold text-slate-900 dark:text-slate-100">Tarjetas de Regalo</h2>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Emite, verifica y administra las tarjetas de regalo digitales de la clínica.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setIssueOpen(true)}
-          className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-teal-600 px-3.5 text-sm font-medium text-white transition-colors hover:bg-teal-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500"
-        >
-          <Plus size={15} aria-hidden />
-          Emitir tarjeta
-        </button>
-      </div>
-
       <GiftCertificateStats summary={summary} loading={loading} />
 
       {/* Status pill floats over the content (fixed, dismissible) so it never
