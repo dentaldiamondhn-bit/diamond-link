@@ -12,6 +12,12 @@ import {
   type PayoutMethod,
   type PayoutStatus,
 } from '../lib/feeSplitPayout';
+import type {
+  CatalogFeeSplitRule,
+  RecordedFeeSplit,
+  TreatmentDoctorInfo,
+  TreatmentProcedureLine,
+} from '../lib/payments/computeTreatmentFeeSplits';
 
 export type { PayoutMethod, PayoutStatus } from '../lib/feeSplitPayout';
 
@@ -56,6 +62,16 @@ export interface AddPaymentResult {
   advance: AdvancePaymentInfo | null;
   cashEntryCreated: boolean;
   mode: PaymentProcessingMode;
+}
+
+export interface TreatmentFeeSplitContext {
+  totalFinal: number;
+  totalOriginal: number;
+  saldoPendienteHnl: number | null;
+  procedures: TreatmentProcedureLine[];
+  doctors: TreatmentDoctorInfo[];
+  catalogRules: CatalogFeeSplitRule[];
+  existingSplits: RecordedFeeSplit[];
 }
 
 // Doctor Fee Split types
@@ -198,7 +214,8 @@ export class PaymentService {
       payout_status: PayoutStatus;
       payout_method: PayoutMethod;
       notes?: string;
-    }>
+    }>,
+    applicablePaymentHnl?: number
   ): Promise<AddPaymentResult> {
     try {
       const processed = await processPaymentWithAdvance<Payment, PatientCredit>(
@@ -295,7 +312,14 @@ export class PaymentService {
           tratamiento_completado_id: payment.tratamiento_completado_id
         }));
 
-        await this.insertFeeSplits(processed.payment.id, paymentHnl, splitsToInsert);
+        const hasApplicableBase = applicablePaymentHnl !== undefined
+          && applicablePaymentHnl !== null
+          && Number.isFinite(Number(applicablePaymentHnl));
+        const splitPaymentHnl = hasApplicableBase
+          ? Math.min(paymentHnl, Math.max(0, Number(applicablePaymentHnl)))
+          : paymentHnl;
+
+        await this.insertFeeSplits(processed.payment.id, splitPaymentHnl, splitsToInsert);
       }
 
       return {
@@ -770,6 +794,131 @@ export class PaymentService {
   }
 
   /**
+   * Load everything needed to compute per-procedure, per-specialist fee splits:
+   * treatment totals, performed procedures, doctors, catalog rules, and splits
+   * already recorded on previous payments.
+   */
+  static async getTreatmentFeeSplitContext(
+    tratamientoCompletadoId: string,
+  ): Promise<TreatmentFeeSplitContext> {
+    try {
+      const [treatmentResult, proceduresResult, doctors, existingSplits] = await Promise.all([
+        supabase
+          .from('tratamientos_completados')
+          .select('total_final, total_original, saldo_pendiente')
+          .eq('id', tratamientoCompletadoId)
+          .maybeSingle(),
+        supabase
+          .from('vista_tratamientos_realizados_detalles')
+          .select('id, tratamiento_id, nombre_tratamiento, precio_final, cantidad, doctor_id, doctor_name')
+          .eq('tratamiento_completado_id', tratamientoCompletadoId),
+        this.getTreatingDoctorsForTreatment(tratamientoCompletadoId),
+        this.getFeeSplitsForTreatment(tratamientoCompletadoId).catch((error) => {
+          console.warn('Could not load existing fee splits for treatment:', error);
+          return [];
+        }),
+      ]);
+
+      if (treatmentResult.error) {
+        console.error('Error fetching treatment for fee split context:', treatmentResult.error);
+        throw treatmentResult.error;
+      }
+      if (proceduresResult.error) {
+        console.error('Error fetching procedure lines for fee split context:', proceduresResult.error);
+        throw proceduresResult.error;
+      }
+      if (!treatmentResult.data) {
+        throw new Error('Tratamiento completado no encontrado');
+      }
+
+      const procedures: TreatmentProcedureLine[] = (proceduresResult.data || []).map((row) => {
+        const record = row as Record<string, unknown>;
+        const rawQuantity = record.cantidad;
+        const quantity = rawQuantity === null || rawQuantity === undefined || rawQuantity === ''
+          ? 1
+          : Number(rawQuantity);
+        return {
+          id: record.id === null || record.id === undefined ? null : String(record.id),
+          tratamiento_id: record.tratamiento_id === null || record.tratamiento_id === undefined
+            ? null
+            : (record.tratamiento_id as number | string),
+          nombre_tratamiento: record.nombre_tratamiento === null || record.nombre_tratamiento === undefined
+            ? null
+            : String(record.nombre_tratamiento),
+          precio_final: Number(record.precio_final) || 0,
+          cantidad: Number.isFinite(quantity) ? quantity : 1,
+          doctor_id: record.doctor_id === null || record.doctor_id === undefined
+            ? null
+            : String(record.doctor_id),
+          doctor_name: record.doctor_name === null || record.doctor_name === undefined
+            ? null
+            : String(record.doctor_name),
+        };
+      });
+
+      const tratamientoIds = Array.from(
+        new Set(
+          procedures
+            .map((procedure) => Number(procedure.tratamiento_id))
+            .filter((id) => Number.isFinite(id)),
+        ),
+      );
+
+      let catalogRules: CatalogFeeSplitRule[] = [];
+      if (tratamientoIds.length > 0) {
+        const { data: catalogRows, error: catalogError } = await supabase
+          .from('tratamientos')
+          .select('id, default_specialist_split_mode, default_specialist_split_value')
+          .in('id', tratamientoIds);
+
+        if (catalogError) {
+          console.warn('Could not load treatment fee split rules:', catalogError);
+        } else {
+          catalogRules = (catalogRows || []).map((row) => {
+            const record = row as {
+              id: number | string;
+              default_specialist_split_mode: string | null;
+              default_specialist_split_value: number | string | null;
+            };
+            return {
+              tratamiento_id: record.id,
+              mode: record.default_specialist_split_mode as CatalogFeeSplitRule['mode'],
+              value: record.default_specialist_split_value,
+            };
+          });
+        }
+      }
+
+      const saldoRaw = treatmentResult.data.saldo_pendiente;
+      const saldoNumber = saldoRaw === null || saldoRaw === undefined ? NaN : Number(saldoRaw);
+      const totalFinal = Number(treatmentResult.data.total_final) || 0;
+      const totalOriginalRaw = treatmentResult.data.total_original;
+
+      return {
+        totalFinal,
+        totalOriginal: Number(totalOriginalRaw ?? totalFinal) || totalFinal,
+        saldoPendienteHnl: Number.isFinite(saldoNumber) ? saldoNumber : null,
+        procedures,
+        doctors: doctors.map((doctor) => ({
+          doctor_id: doctor.doctor_id,
+          doctor_name: doctor.doctor_name,
+          specialty: doctor.specialty,
+          is_owner: doctor.is_owner,
+          default_fee_percentage: doctor.default_fee_percentage,
+        })),
+        catalogRules,
+        existingSplits: existingSplits.map((split) => ({
+          doctor_id: split.doctor_id,
+          specialist_amount_hnl: split.specialist_amount_hnl,
+        })),
+      };
+    } catch (error) {
+      console.error('Error building treatment fee split context:', error);
+      throw error;
+    }
+  }
+
+  /**
    * Insert doctor fee splits for a payment
    * Validates amounts match the HNL-normalized payment amount
    */
@@ -788,13 +937,20 @@ export class PaymentService {
       notes?: string;
       tratamiento_completado_id?: string;
     }>,
+    applicablePaymentHnl?: number,
   ): Promise<void> {
     if (!feeSplits || feeSplits.length === 0) return;
 
-    // Validate total amounts match payment HNL (allow small rounding tolerance)
+    // Validate total amounts match the applicable payment base when provided
+    // (for overpayments the split base is capped at the outstanding balance).
     const totalSpecialist = feeSplits.reduce((sum, s) => sum + s.specialist_amount_hnl, 0);
     const totalClinic = feeSplits.reduce((sum, s) => sum + s.clinic_amount_hnl, 0);
-    const expectedTotal = paymentHnl;
+    const hasApplicableBase = applicablePaymentHnl !== undefined
+      && applicablePaymentHnl !== null
+      && Number.isFinite(Number(applicablePaymentHnl));
+    const expectedTotal = hasApplicableBase
+      ? Math.min(paymentHnl, Math.max(0, Number(applicablePaymentHnl)))
+      : paymentHnl;
     const actualTotal = totalSpecialist + totalClinic;
     const tolerance = 0.05; // Allow 5 centavos rounding difference
 

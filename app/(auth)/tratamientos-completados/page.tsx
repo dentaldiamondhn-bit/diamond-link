@@ -15,7 +15,7 @@ import { formatCurrency, Currency } from '../../../utils/currencyUtils';
 import { SimpleTimezoneFix } from '@/services/simpleTimezoneFix';
 import { getRecordCategoryInfoSync } from '../../../utils/recordCategoryUtils';
 import { CompletedTreatmentService } from '../../../services/completedTreatmentService';
-import { PaymentService, type DoctorFeeSplitInput } from '../../../services/paymentService';
+import { PaymentService } from '../../../services/paymentService';
 import { PatientCreditService } from '../../../services/patientCreditService';
 import { currencyConversionService } from '../../../services/currencyConversionService';
 import type { CompletedTreatment } from '../../../services/completedTreatmentService';
@@ -53,6 +53,23 @@ import {
   type FeeSplitComputationRow,
   type FeeSplitPayoutSavePayload,
 } from '../../../src/lib/feeSplitPayout';
+
+type PaymentFeedback = {
+  type: 'success' | 'error' | 'info';
+  title: string;
+  message: string;
+};
+
+const getErrorMessage = (error: unknown, fallback: string): string => {
+  if (error && typeof error === 'object') {
+    const record = error as { message?: unknown; details?: unknown; hint?: unknown };
+    if (typeof record.message === 'string' && record.message.trim()) return record.message;
+    if (typeof record.details === 'string' && record.details.trim()) return record.details;
+    if (typeof record.hint === 'string' && record.hint.trim()) return record.hint;
+  }
+  if (typeof error === 'string' && error.trim()) return error;
+  return fallback;
+};
 
 function TratamientosCompletadosPageContent() {
   const router = useRouter();
@@ -112,6 +129,8 @@ function TratamientosCompletadosPageContent() {
   // payment modal from the treatment's real doctor/rule state, then handed
   // back through onApplyCredit so the page persists the right amounts).
   const [creditFeeSplits, setCreditFeeSplits] = useState<FeeSplitComputationRow[]>([]);
+  const [creditApplicablePaymentHnl, setCreditApplicablePaymentHnl] = useState(0);
+  const [paymentFeedback, setPaymentFeedback] = useState<PaymentFeedback | null>(null);
   
   // Delete treatment modal state
   const [treatmentToDelete, setTreatmentToDelete] = useState<{id: string, patientName: string, treatmentCount: number} | null>(null);
@@ -620,11 +639,17 @@ function TratamientosCompletadosPageContent() {
     });
     setApplyCredit(false);
     setCreditAmount('');
+    setCreditApplicablePaymentHnl(0);
+    setPaymentFeedback(null);
   };
 
-  const addPayment = async (feeSplits?: any[]) => {
+  const addPayment = async (feeSplits?: FeeSplitComputationRow[], applicablePaymentHnl?: number) => {
     if (!selectedTreatment || !newPayment.monto_pago) {
-      alert('Por favor ingrese el monto del pago');
+      setPaymentFeedback({
+        type: 'error',
+        title: 'Error al agregar pago',
+        message: 'Por favor ingrese el monto del pago',
+      });
       return;
     }
 
@@ -638,7 +663,12 @@ function TratamientosCompletadosPageContent() {
         fecha_pago: new Date().toISOString()
       };
       
-      const result = await PaymentService.addPayment(paymentData, selectedTreatment.moneda || 'HNL', feeSplits);
+      const result = await PaymentService.addPayment(
+        paymentData,
+        selectedTreatment.moneda || 'HNL',
+        feeSplits,
+        applicablePaymentHnl,
+      );
 
       const summary = await PaymentService.getPaymentSummary(selectedTreatment.id);
       setPaymentSummary(summary);
@@ -649,13 +679,25 @@ function TratamientosCompletadosPageContent() {
       
       setNewPayment({ monto_pago: '', moneda: 'HNL' as Currency, metodo_pago: 'efectivo', notas_pago: '' });
       if (result.advance && result.advance.monto > 0) {
-        alert(`Pago registrado como efectivo por ${formatCurrency(result.payment?.monto_pago || result.advance.monto, result.payment?.moneda || result.advance.moneda)}. El excedente de ${formatCurrency(result.advance.monto, result.advance.moneda)} fue guardado como Saldo Positivo del paciente.`);
+        setPaymentFeedback({
+          type: 'success',
+          title: 'Pago registrado',
+          message: `Pago registrado como efectivo por ${formatCurrency(result.payment?.monto_pago || result.advance.monto, result.payment?.moneda || result.advance.moneda)}. El excedente de ${formatCurrency(result.advance.monto, result.advance.moneda)} fue guardado como Saldo Positivo del paciente.`,
+        });
       } else {
-        alert('Pago agregado exitosamente');
+        setPaymentFeedback({
+          type: 'success',
+          title: 'Pago registrado',
+          message: 'Pago agregado exitosamente',
+        });
       }
     } catch (error) {
       console.error('Error adding payment:', error);
-      alert('Error al agregar pago');
+      setPaymentFeedback({
+        type: 'error',
+        title: 'Error al agregar pago',
+        message: getErrorMessage(error, 'No se pudo registrar el pago'),
+      });
     }
   };
 
@@ -678,15 +720,26 @@ function TratamientosCompletadosPageContent() {
     setPaymentSummary(summary);
   };
 
-  const applyCreditPayment = (modalFeeSplits: FeeSplitComputationRow[] = []) => {
+  const applyCreditPayment = (
+    modalFeeSplits: FeeSplitComputationRow[] = [],
+    applicablePaymentHnl?: number,
+  ) => {
     if (!selectedTreatment || !creditAmount) {
-      alert('Por favor ingrese el monto del crédito a aplicar');
+      setPaymentFeedback({
+        type: 'error',
+        title: 'Error al aplicar crédito',
+        message: 'Por favor ingrese el monto del crédito a aplicar',
+      });
       return;
     }
 
     const amount = parseFloat(creditAmount);
     if (amount <= 0) {
-      alert('El monto debe ser mayor a 0');
+      setPaymentFeedback({
+        type: 'error',
+        title: 'Error al aplicar crédito',
+        message: 'El monto debe ser mayor a 0',
+      });
       return;
     }
 
@@ -697,13 +750,22 @@ function TratamientosCompletadosPageContent() {
       : creditoDisponible?.disponible_hnl || 0;
 
     if (amount > availableInCurrency) {
-      alert(`Crédito insuficiente. Disponible: ${formatCurrency(availableInCurrency, treatmentCurrency)}`);
+      setPaymentFeedback({
+        type: 'error',
+        title: 'Crédito insuficiente',
+        message: `Crédito insuficiente. Disponible: ${formatCurrency(availableInCurrency, treatmentCurrency)}`,
+      });
       return;
     }
 
     // Splits come from the modal (it owns the treating doctors + rule state),
     // already computed against the applied credit amount.
+    const outstandingBalance = paymentSummary?.saldo_pendiente ?? amount;
+    const effectiveApplicable = applicablePaymentHnl !== undefined && applicablePaymentHnl > 0
+      ? applicablePaymentHnl
+      : Math.min(amount, outstandingBalance);
     setCreditFeeSplits(modalFeeSplits);
+    setCreditApplicablePaymentHnl(effectiveApplicable);
     setShowCreditConfirm(true);
   };
 
@@ -729,6 +791,10 @@ function TratamientosCompletadosPageContent() {
       // cash inflow by isCashLedgerEntry(), but doctor_fee_splits must record
       // the specialist's honorarios owed/paid on the treatment.
       if (result.payment?.id && creditFeeSplits.length > 0) {
+        const outstandingBalance = paymentSummary?.saldo_pendiente ?? amount;
+        const applicableBase = creditApplicablePaymentHnl > 0
+          ? creditApplicablePaymentHnl
+          : Math.min(amount, outstandingBalance);
         await PaymentService.insertFeeSplits(
           result.payment.id,
           amount,
@@ -744,6 +810,7 @@ function TratamientosCompletadosPageContent() {
             notes: split.notes,
             tratamiento_completado_id: selectedTreatment.id,
           })),
+          applicableBase,
         );
       }
 
@@ -756,10 +823,16 @@ function TratamientosCompletadosPageContent() {
       setApplyCredit(false);
       setShowCreditConfirm(false);
       setCreditFeeSplits([]);
+      setCreditApplicablePaymentHnl(0);
       // Success feedback will be shown via ConfirmationModal
     } catch (error) {
       console.error('Error applying credit:', error);
-      // Error feedback will be shown via ConfirmationModal
+      setShowCreditConfirm(false);
+      setPaymentFeedback({
+        type: 'error',
+        title: 'Error al aplicar crédito',
+        message: getErrorMessage(error, 'No se pudo aplicar el saldo positivo'),
+      });
     } finally {
       setApplyingCredit(false);
     }
@@ -1264,6 +1337,14 @@ function TratamientosCompletadosPageContent() {
         confirmText="Aplicar crédito"
         cancelText="Cancelar"
         showCancel
+      />
+
+      <ConfirmationModal
+        open={Boolean(paymentFeedback)}
+        onClose={() => setPaymentFeedback(null)}
+        type={paymentFeedback?.type || 'error'}
+        title={paymentFeedback?.title || 'Error'}
+        message={paymentFeedback?.message || ''}
       />
     </>
   );

@@ -4,18 +4,17 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Check, Coins, CreditCard,Loader2,  Plus, Trash2, Wallet } from 'lucide-react';
 import { formatCurrency, parseAmountInput, Currency } from '../../utils/currencyUtils';
 import CurrencyAmountInput from '../ui/CurrencyAmountInput';
-import { PaymentService, type PaymentSummary } from '../../services/paymentService';
+import { PaymentService, type PaymentSummary, type TreatmentFeeSplitContext } from '../../services/paymentService';
 import { SimpleTimezoneFix } from '../../services/simpleTimezoneFix';
 import type { CompletedTreatment } from '../../services/completedTreatmentService';
 import FeeSplitSection, { type FeeSplitSectionProps } from './FeeSplitSection';
 import FeeSplitPayoutRow from './FeeSplitPayoutRow';
 import { cn } from '@/lib/utils';
 import {
-  resolveTreatmentDefaultSplit,
-  type TreatmentDefaultSplit,
-} from '../../src/lib/feeSplitDefaults';
+  computeTreatmentFeeSplits,
+  type FeeSplitOverride,
+} from '../../src/lib/payments/computeTreatmentFeeSplits';
 import {
-  computeFeeSplitsForPayment,
   type FeeSplitComputationRow,
   type FeeSplitPayoutSavePayload,
   type PayoutMethod,
@@ -43,66 +42,6 @@ interface FeeSplitRow {
 
 const FIELD_CLASS =
   'w-full px-3 py-2 text-sm bg-slate-800 border border-slate-600 rounded-xl text-white focus:outline-none focus:ring-1 focus:ring-amber-500/40 disabled:cursor-not-allowed disabled:opacity-50';
-
-const applyTreatmentDefaultToSplit = (
-  split: FeeSplitRow,
-  defaultSplit: TreatmentDefaultSplit,
-  paymentHnl: number,
-): FeeSplitRow => {
-  const resolved = resolveTreatmentDefaultSplit(defaultSplit.mode, defaultSplit.value, paymentHnl);
-  return {
-    ...split,
-    split_mode: defaultSplit.mode,
-    percentage: resolved.percentage,
-    specialist_amount_hnl: resolved.specialistAmount,
-    clinic_amount_hnl: resolved.clinicAmount,
-  };
-};
-
-const seedTreatmentDefaultForEditableSplit = (
-  split: FeeSplitRow,
-  defaultSplit: TreatmentDefaultSplit,
-): FeeSplitRow => ({
-  ...split,
-  split_mode: defaultSplit.mode,
-  percentage: defaultSplit.mode === 'percentage'
-    ? Math.min(100, Math.max(0, Number(defaultSplit.value) || 0))
-    : 0,
-  specialist_amount_hnl: defaultSplit.mode === 'fixed_amount'
-    ? Math.max(0, Number(defaultSplit.value) || 0)
-    : 0,
-  clinic_amount_hnl: 0,
-});
-
-const normalizeFlexibleSplitForPayment = (
-  split: FeeSplitRow,
-  paymentHnl: number,
-): FeeSplitRow => {
-  if (!(paymentHnl > 0)) {
-    return split;
-  }
-
-  if (split.split_mode === 'percentage') {
-    const percentage = Math.min(100, Math.max(0, Number(split.percentage) || 0));
-    const specialistAmount = Math.round(((paymentHnl * percentage) / 100) * 100) / 100;
-    return {
-      ...split,
-      percentage,
-      specialist_amount_hnl: specialistAmount,
-      clinic_amount_hnl: Math.max(0, Math.round((paymentHnl - specialistAmount) * 100) / 100),
-    };
-  }
-
-  const rawSpecialistAmount = Number(split.specialist_amount_hnl);
-  const requestedAmount = Number.isFinite(rawSpecialistAmount) ? Math.max(0, rawSpecialistAmount) : 0;
-  const specialistAmount = Math.min(paymentHnl, requestedAmount);
-  return {
-    ...split,
-    percentage: Math.round((specialistAmount / paymentHnl) * 10000) / 100,
-    specialist_amount_hnl: specialistAmount,
-    clinic_amount_hnl: Math.max(0, Math.round((paymentHnl - specialistAmount) * 100) / 100),
-  };
-};
 
 export default function PaymentManagementModal({
   open,
@@ -139,9 +78,9 @@ export default function PaymentManagementModal({
   applyingCredit: boolean;
   onStartApplyCredit: () => void;
   onCreditAmountChange: (value: string) => void;
-  onApplyCredit: (feeSplits?: FeeSplitComputationRow[]) => void;
+  onApplyCredit: (feeSplits?: FeeSplitComputationRow[], applicablePaymentHnl?: number) => void;
   onCancelCredit: () => void;
-  onAddPayment: (feeSplits?: any[]) => void;
+  onAddPayment: (feeSplits?: FeeSplitComputationRow[], applicablePaymentHnl?: number) => void;
   onDeletePayment: (paymentId: string) => void;
   onUpdateFeeSplitPayout: (splitId: string, payload: FeeSplitPayoutSavePayload) => Promise<void>;
   onPaymentAmountChange: (value: string) => void;
@@ -156,72 +95,75 @@ export default function PaymentManagementModal({
     is_owner: boolean;
     default_fee_percentage: number;
   }>>([]);
+  const [feeContext, setFeeContext] = useState<TreatmentFeeSplitContext | null>(null);
   const [feeSplits, setFeeSplits] = useState<FeeSplitRow[]>([]);
   const [loadingDoctors, setLoadingDoctors] = useState(false);
   const [showFeeSplitExpanded, setShowFeeSplitExpanded] = useState(false);
-  const [treatmentDefaultSplit, setTreatmentDefaultSplit] = useState<TreatmentDefaultSplit | null>(null);
   const [flexibleDoctorIds, setFlexibleDoctorIds] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (!treatment?.id) return;
+    let cancelled = false;
 
-    const loadDoctors = async () => {
+    const loadFeeSplitContext = async () => {
       setLoadingDoctors(true);
-      setTreatmentDefaultSplit(null);
       setFlexibleDoctorIds({});
+      setFeeContext(null);
 
       try {
-        const [doctors, defaultSplit] = await Promise.all([
-          PaymentService.getTreatingDoctorsForTreatment(treatment.id),
-          PaymentService.getTreatmentDefaultFeeSplit(treatment.id),
-        ]);
+        const context = await PaymentService.getTreatmentFeeSplitContext(treatment.id);
+        if (cancelled) return;
 
-        setTreatingDoctors(doctors);
-        setTreatmentDefaultSplit(defaultSplit);
-        const specialists = doctors.filter((d) => !d.is_owner);
+        setFeeContext(context);
+        setTreatingDoctors(
+          context.doctors.map((doctor) => ({
+            doctor_id: doctor.doctor_id,
+            doctor_name: doctor.doctor_name || '',
+            specialty: doctor.specialty || null,
+            is_owner: Boolean(doctor.is_owner),
+            default_fee_percentage: Number(doctor.default_fee_percentage) || 0,
+          })),
+        );
 
-        if (specialists.length > 0) {
-          setFeeSplits(
-            specialists.map((doc): FeeSplitRow => {
-              if (defaultSplit) {
-                return {
-                  doctor_id: doc.doctor_id,
-                  doctor_name: doc.doctor_name,
-                  split_mode: defaultSplit.mode,
-                  percentage: defaultSplit.mode === 'percentage' ? Math.min(100, Math.max(0, defaultSplit.value)) : 0,
-                  specialist_amount_hnl: 0,
-                  clinic_amount_hnl: 0,
-                  payout_status: 'pendiente',
-                  payout_method: 'pendiente',
-                  notes: '',
-                };
-              }
-              const hasDoctorDefault = doc.default_fee_percentage > 0;
-              return {
-                doctor_id: doc.doctor_id,
-                doctor_name: doc.doctor_name,
-                split_mode: hasDoctorDefault ? 'percentage' : 'fixed_amount',
-                percentage: hasDoctorDefault ? doc.default_fee_percentage : 0,
-                specialist_amount_hnl: 0,
-                clinic_amount_hnl: 0,
-                payout_status: 'pendiente',
-                payout_method: 'pendiente',
-                notes: '',
-              };
-            }),
-          );
-          setShowFeeSplitExpanded(true);
-        } else {
-          setFeeSplits([]);
-        }
+        const initialResult = computeTreatmentFeeSplits({
+          totalFinal: context.totalFinal,
+          totalOriginal: context.totalOriginal,
+          paymentHnl: 0,
+          saldoPendienteHnl: context.saldoPendienteHnl,
+          procedures: context.procedures,
+          doctors: context.doctors,
+          catalogRules: context.catalogRules,
+          existingSplits: context.existingSplits,
+        });
+
+        setFeeSplits(
+          initialResult.splits.map((split): FeeSplitRow => ({
+            doctor_id: split.doctor_id,
+            doctor_name: split.doctor_name,
+            split_mode: split.split_mode,
+            percentage: split.percentage,
+            specialist_amount_hnl: split.specialist_amount_hnl,
+            clinic_amount_hnl: split.clinic_amount_hnl,
+            payout_status: split.payout_status,
+            payout_method: split.payout_method,
+            notes: '',
+          })),
+        );
+        setShowFeeSplitExpanded(initialResult.splits.length > 0);
       } catch (err) {
-        console.error('Error loading treating doctors:', err);
+        if (cancelled) return;
+        console.error('Error loading fee split context:', err);
+        setTreatingDoctors([]);
+        setFeeSplits([]);
       } finally {
-        setLoadingDoctors(false);
+        if (!cancelled) setLoadingDoctors(false);
       }
     };
 
-    loadDoctors();
+    loadFeeSplitContext();
+    return () => {
+      cancelled = true;
+    };
   }, [treatment?.id]);
 
   const paymentAmount = parseFloat(newPayment.monto_pago || '0');
@@ -230,26 +172,86 @@ export default function PaymentManagementModal({
       ? PaymentService.paymentToHNL(paymentAmount, newPayment.moneda)
       : 0;
 
-  const effectiveFeeSplits = useMemo(() => {
-    return feeSplits.map((row) => {
-      if (!flexibleDoctorIds[row.doctor_id] && treatmentDefaultSplit) {
-        return applyTreatmentDefaultToSplit(row, treatmentDefaultSplit, paymentHnl);
-      }
-      return normalizeFlexibleSplitForPayment(row, paymentHnl);
+  const saldoPendienteHnl = paymentSummary
+    ? Number(paymentSummary.saldo_pendiente) || 0
+    : feeContext?.saldoPendienteHnl ?? null;
+
+  const existingSplits = useMemo(() => {
+    if (paymentSummary) {
+      return paymentSummary.pagos.flatMap((payment) =>
+        (payment.fee_splits || []).map((split) => ({
+          doctor_id: split.doctor_id,
+          specialist_amount_hnl: Number(split.specialist_amount_hnl) || 0,
+        })),
+      );
+    }
+    return feeContext?.existingSplits ?? [];
+  }, [feeContext, paymentSummary]);
+
+  const feeSplitResult = useMemo(() => {
+    if (!feeContext) return null;
+
+    const overrides: Record<string, FeeSplitOverride> = {};
+    for (const row of feeSplits) {
+      if (!flexibleDoctorIds[row.doctor_id]) continue;
+      overrides[row.doctor_id] = row.split_mode === 'percentage'
+        ? { split_mode: 'percentage', percentage: row.percentage }
+        : { split_mode: 'fixed_amount', specialist_amount_hnl: row.specialist_amount_hnl };
+    }
+
+    return computeTreatmentFeeSplits({
+      totalFinal: feeContext.totalFinal,
+      totalOriginal: feeContext.totalOriginal,
+      paymentHnl,
+      saldoPendienteHnl,
+      procedures: feeContext.procedures,
+      doctors: feeContext.doctors,
+      catalogRules: feeContext.catalogRules,
+      existingSplits,
+      overrides,
     });
-  }, [feeSplits, treatmentDefaultSplit, flexibleDoctorIds, paymentHnl]);
+  }, [existingSplits, feeContext, feeSplits, flexibleDoctorIds, paymentHnl, saldoPendienteHnl]);
+
+  const applicablePaymentBase = feeSplitResult?.applicablePaymentHnl
+    ?? (paymentHnl > 0 ? Math.min(paymentHnl, Math.max(0, saldoPendienteHnl ?? paymentHnl)) : 0);
+
+  const effectiveFeeSplits = useMemo<FeeSplitRow[]>(() => {
+    if (!feeSplitResult) return feeSplits;
+
+    return feeSplitResult.splits.map((split) => {
+      const existing = feeSplits.find((row) => row.doctor_id === split.doctor_id);
+      return {
+        doctor_id: split.doctor_id,
+        doctor_name: split.doctor_name,
+        split_mode: split.split_mode,
+        percentage: split.percentage,
+        specialist_amount_hnl: split.specialist_amount_hnl,
+        clinic_amount_hnl: split.clinic_amount_hnl,
+        payout_status: existing?.payout_status ?? split.payout_status,
+        payout_method: existing?.payout_method ?? split.payout_method,
+        notes: existing?.notes ?? '',
+      };
+    });
+  }, [feeSplitResult, feeSplits]);
 
   const handleSetSplitFlexible = (doctorId: string, flexible: boolean) => {
-    if (flexible && treatmentDefaultSplit) {
-      setFeeSplits((prev) =>
-        prev.map((row) =>
-          row.doctor_id === doctorId
-            ? paymentHnl > 0
-              ? applyTreatmentDefaultToSplit(row, treatmentDefaultSplit, paymentHnl)
-              : seedTreatmentDefaultForEditableSplit(row, treatmentDefaultSplit)
-            : row,
-        ),
-      );
+    if (flexible) {
+      const current = effectiveFeeSplits.find((row) => row.doctor_id === doctorId);
+      if (current) {
+        setFeeSplits((prev) =>
+          prev.map((row) =>
+            row.doctor_id === doctorId
+              ? {
+                  ...row,
+                  split_mode: current.split_mode,
+                  percentage: current.percentage,
+                  specialist_amount_hnl: current.specialist_amount_hnl,
+                  clinic_amount_hnl: current.clinic_amount_hnl,
+                }
+              : row,
+          ),
+        );
+      }
     }
     setFlexibleDoctorIds((prev) => {
       if (!flexible) {
@@ -271,11 +273,17 @@ export default function PaymentManagementModal({
 
   const feeSplitValidation = useMemo(() => {
     if (effectiveFeeSplits.length === 0) return { valid: true as const };
-    const total = feeSplitTotals.total;
-    if (paymentHnl > 0 && Math.abs(total - paymentHnl) > 0.05) {
+    if (feeSplitResult && !feeSplitResult.validation.valid) {
       return {
         valid: false as const,
-        error: `Total división (L ${total.toFixed(2)}) no coincide con pago (L ${paymentHnl.toFixed(2)})`,
+        error: feeSplitResult.validation.error || 'La división de honorarios no es válida',
+      };
+    }
+    const total = feeSplitTotals.total;
+    if (feeSplitResult && feeSplitResult.applicablePaymentHnl > 0 && Math.abs(total - feeSplitResult.applicablePaymentHnl) > 0.05) {
+      return {
+        valid: false as const,
+        error: `Total división (L ${total.toFixed(2)}) no coincide con monto aplicable (L ${feeSplitResult.applicablePaymentHnl.toFixed(2)})`,
       };
     }
     for (const split of effectiveFeeSplits) {
@@ -287,7 +295,7 @@ export default function PaymentManagementModal({
       }
     }
     return { valid: true as const };
-  }, [effectiveFeeSplits, feeSplitTotals.total, paymentHnl]);
+  }, [effectiveFeeSplits, feeSplitResult, feeSplitTotals.total]);
 
   if (!treatment) return null;
 
@@ -409,18 +417,15 @@ export default function PaymentManagementModal({
                 <button
                   type="button"
                   onClick={() => {
-                    if (applyingCredit || !creditAmount || parseFloat(creditAmount) <= 0) return;
+                    if (applyingCredit || !creditAmount || parseFloat(creditAmount) <= 0 || !feeSplitValidation.valid) return;
                     const amount = parseFloat(creditAmount);
-                    const splits = computeFeeSplitsForPayment(
-                      amount,
-                      feeSplits,
-                      treatmentDefaultSplit,
-                      flexibleDoctorIds,
+                    onApplyCredit(
+                      effectiveFeeSplits,
+                      feeSplitResult?.applicablePaymentHnl ?? amount,
                     );
-                    onApplyCredit(splits);
                   }}
-                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-600"
-                  disabled={applyingCredit || !creditAmount || parseFloat(creditAmount) <= 0}
+                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={applyingCredit || !creditAmount || parseFloat(creditAmount) <= 0 || !feeSplitValidation.valid}
                 >
                   {applyingCredit ? (
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -437,6 +442,9 @@ export default function PaymentManagementModal({
                   Cancelar
                 </button>
               </div>
+              {!feeSplitValidation.valid ? (
+                <p role="alert" className="text-xs text-rose-300">{feeSplitValidation.error}</p>
+              ) : null}
             </div>
           )}
         </div>
@@ -449,10 +457,10 @@ export default function PaymentManagementModal({
       showFeeSplitExpanded,
       setShowFeeSplitExpanded,
       loadingDoctors,
-      paymentHnl,
+      paymentHnl: applicablePaymentBase,
       feeSplitValidation,
       feeSplitTotals,
-      treatmentDefaultSplit,
+      procedureBreakdown: feeSplitResult?.breakdown ?? [],
       flexibleDoctorIds,
       onSetSplitFlexible: handleSetSplitFlexible,
     };
@@ -559,7 +567,7 @@ export default function PaymentManagementModal({
 
         <button
           type="button"
-          onClick={() => onAddPayment(effectiveFeeSplits)}
+          onClick={() => onAddPayment(effectiveFeeSplits, feeSplitResult?.applicablePaymentHnl)}
           className="mt-3 inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-600"
           disabled={!canAddPayment || !feeSplitValidation.valid}
         >

@@ -3,8 +3,8 @@
 import React from 'react';
 import { Lock } from 'lucide-react';
 import { formatCurrency } from '../../utils/currencyUtils';
-import type { TreatmentDefaultSplit } from '../../src/lib/feeSplitDefaults';
 import type { PayoutMethod, PayoutStatus } from '../../src/lib/feeSplitPayout';
+import type { ProcedureFeeSplitBreakdown } from '../../src/lib/payments/computeTreatmentFeeSplits';
 import CurrencyAmountInput from '../ui/CurrencyAmountInput';
 
 export interface FeeSplitRow {
@@ -37,7 +37,7 @@ export interface FeeSplitSectionProps {
   paymentHnl: number;
   feeSplitValidation: { valid: boolean; error?: string };
   feeSplitTotals: { totalSpecialist: number; totalClinic: number; total: number };
-  treatmentDefaultSplit: TreatmentDefaultSplit | null;
+  procedureBreakdown?: ProcedureFeeSplitBreakdown[];
   flexibleDoctorIds: Record<string, boolean>;
   onSetSplitFlexible: (doctorId: string, flexible: boolean) => void;
 }
@@ -55,11 +55,13 @@ export default function FeeSplitSection({
   paymentHnl,
   feeSplitValidation,
   feeSplitTotals,
-  treatmentDefaultSplit,
+  procedureBreakdown = [],
   flexibleDoctorIds,
   onSetSplitFlexible,
 }: FeeSplitSectionProps) {
-  const hasSpecialists = treatingDoctors.some((d) => !d.is_owner) || feeSplits.length > 0;
+  const hasSpecialists = treatingDoctors.some((d) => !d.is_owner)
+    || feeSplits.length > 0
+    || procedureBreakdown.some((item) => item.ruleMode !== null);
   if (!hasSpecialists) {
     return null;
   }
@@ -103,24 +105,53 @@ export default function FeeSplitSection({
             </div>
           ) : (
             <>
+              {procedureBreakdown.length > 0 ? (
+                <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-3">
+                  <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                    Desglose por procedimiento
+                  </p>
+                  <div className="space-y-1.5">
+                    {procedureBreakdown.map((item, index) => (
+                      <div
+                        key={`${item.procedureId ?? item.tratamientoId ?? 'procedure'}-${index}`}
+                        className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-xs"
+                      >
+                        <span className="min-w-0 text-slate-300">
+                          {item.nombre}
+                          {item.cantidad > 1 ? ` × ${item.cantidad}` : ''}
+                          <span className="text-slate-500"> · {item.doctorName}</span>
+                        </span>
+                        {item.skippedReason ? (
+                          <span className="text-slate-500">
+                            {item.skippedReason === 'owner'
+                              ? 'Propietaria (sin honorario)'
+                              : item.skippedReason === 'missing_doctor'
+                                ? 'Sin especialista'
+                                : 'Sin regla de honorario'}
+                          </span>
+                        ) : (
+                          <span className="text-amber-300">
+                            {item.ruleMode === 'percentage' && item.ruleValue !== null
+                              ? `${item.ruleValue}%`
+                              : formatCurrency(item.ruleValue ?? 0)}
+                            {' → '}
+                            {formatCurrency(item.specialistAmountHnl)}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
               {feeSplits.map((split, index) => {
                 const doctor = treatingDoctors.find((d) => d.doctor_id === split.doctor_id);
                 const isFlexible = Boolean(flexibleDoctorIds[split.doctor_id]);
-                const isLocked = Boolean(treatmentDefaultSplit) && !isFlexible;
-                const defaultPreview = isLocked && paymentHnl <= 0 && treatmentDefaultSplit
-                  ? treatmentDefaultSplit
-                  : null;
-                const previewMode = defaultPreview?.mode ?? null;
-                const previewValue = defaultPreview?.value ?? null;
-                const specialistPct = previewMode === 'percentage'
-                  ? Math.min(100, Math.max(0, previewValue ?? 0))
-                  : split.percentage || 0;
+                const isLocked = !isFlexible;
+                const specialistPct = split.percentage || 0;
                 const clinicPct = 100 - specialistPct;
                 const barSpecialistPct = Math.min(100, Math.max(0, specialistPct));
-                const displayFixedAmount = previewMode === 'fixed_amount'
-                  ? (previewValue ?? 0)
-                  : split.specialist_amount_hnl;
-                const showBar = paymentHnl > 0 || previewMode === 'percentage';
+                const showBar = paymentHnl > 0 || split.split_mode === 'percentage';
                 const statusId = `fee-split-status-${split.doctor_id}`;
                 const methodId = `fee-split-method-${split.doctor_id}`;
                 const notesId = `fee-split-notes-${split.doctor_id}`;
@@ -143,40 +174,38 @@ export default function FeeSplitSection({
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
-                        {treatmentDefaultSplit ? (
-                          <div
-                            role="group"
-                            aria-label={`Modo de división para ${split.doctor_name}`}
-                            className="inline-flex shrink-0 rounded-lg border border-slate-600 bg-slate-800 p-0.5"
+                        <div
+                          role="group"
+                          aria-label={`Modo de división para ${split.doctor_name}`}
+                          className="inline-flex shrink-0 rounded-lg border border-slate-600 bg-slate-800 p-0.5"
+                        >
+                          <button
+                            type="button"
+                            aria-label="Regla automática de honorarios"
+                            aria-pressed={!isFlexible}
+                            onClick={() => onSetSplitFlexible(split.doctor_id, false)}
+                            className={`rounded-md px-2 py-1 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-amber-500/60 ${
+                              !isFlexible
+                                ? 'bg-amber-500/20 text-amber-200'
+                                : 'text-slate-400 hover:text-slate-200'
+                            }`}
                           >
-                            <button
-                              type="button"
-                              aria-label="Fijo (regla del tratamiento)"
-                              aria-pressed={!isFlexible}
-                              onClick={() => onSetSplitFlexible(split.doctor_id, false)}
-                              className={`rounded-md px-2 py-1 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-amber-500/60 ${
-                                !isFlexible
-                                  ? 'bg-amber-500/20 text-amber-200'
-                                  : 'text-slate-400 hover:text-slate-200'
-                              }`}
-                            >
-                              Fijo
-                            </button>
-                            <button
-                              type="button"
-                              aria-label="Flexible (editar división)"
-                              aria-pressed={isFlexible}
-                              onClick={() => onSetSplitFlexible(split.doctor_id, true)}
-                              className={`rounded-md px-2 py-1 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-amber-500/60 ${
-                                isFlexible
-                                  ? 'bg-amber-500/20 text-amber-200'
-                                  : 'text-slate-400 hover:text-slate-200'
-                              }`}
-                            >
-                              Flexible
-                            </button>
-                          </div>
-                        ) : null}
+                            Regla
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Flexible (editar división)"
+                            aria-pressed={isFlexible}
+                            onClick={() => onSetSplitFlexible(split.doctor_id, true)}
+                            className={`rounded-md px-2 py-1 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-amber-500/60 ${
+                              isFlexible
+                                ? 'bg-amber-500/20 text-amber-200'
+                                : 'text-slate-400 hover:text-slate-200'
+                            }`}
+                          >
+                            Flexible
+                          </button>
+                        </div>
                         <div
                           role="group"
                           aria-label={`Tipo de división para ${split.doctor_name}`}
@@ -232,7 +261,7 @@ export default function FeeSplitSection({
                           <input
                             type="number"
                             aria-label={`Porcentaje del especialista (%) para ${split.doctor_name}`}
-                            value={previewMode === 'percentage' ? (previewValue ?? 0) : split.percentage}
+                            value={split.percentage}
                             min="0"
                             max="100"
                             step="0.5"
@@ -252,7 +281,7 @@ export default function FeeSplitSection({
                           />
                         ) : isLocked ? (
                           <CurrencyAmountInput
-                            value={displayFixedAmount}
+                            value={split.specialist_amount_hnl}
                             onValueChange={() => undefined}
                             disabled={isLocked}
                             ariaLabel={`Monto del especialista (HNL) para ${split.doctor_name}`}
@@ -290,35 +319,15 @@ export default function FeeSplitSection({
                           <div className="bg-emerald-400" style={{ width: `${100 - barSpecialistPct}%` }} />
                         </div>
                       ) : null}
-                      {previewMode === 'percentage' ? (
-                        <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2 text-[11px]">
-                          <span className="text-amber-300">
-                            Especialista: {specialistPct.toFixed(1)}%
-                          </span>
-                          <span aria-hidden="true" className="text-slate-600">|</span>
-                          <span className="text-emerald-300">
-                            Clínica: {clinicPct.toFixed(1)}%
-                          </span>
-                        </div>
-                      ) : previewMode === 'fixed_amount' ? (
-                        <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2 text-[11px]">
-                          <span className="text-amber-300">
-                            Especialista: {formatCurrency(previewValue ?? 0)} (Fijo)
-                          </span>
-                          <span aria-hidden="true" className="text-slate-600">|</span>
-                          <span className="text-emerald-300">Clínica: —</span>
-                        </div>
-                      ) : (
-                        <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2 text-[11px]">
-                          <span className="text-amber-300">
-                            Especialista: {formatCurrency(split.specialist_amount_hnl || 0)} ({specialistPct.toFixed(1)}%)
-                          </span>
-                          <span aria-hidden="true" className="text-slate-600">|</span>
-                          <span className="text-emerald-300">
-                            Clínica: {formatCurrency(split.clinic_amount_hnl || 0)} ({clinicPct.toFixed(1)}%)
-                          </span>
-                        </div>
-                      )}
+                      <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2 text-[11px]">
+                        <span className="text-amber-300">
+                          Especialista: {formatCurrency(split.specialist_amount_hnl || 0)} ({specialistPct.toFixed(1)}%){split.split_mode === 'fixed_amount' ? ' · Fijo' : ''}
+                        </span>
+                        <span aria-hidden="true" className="text-slate-600">|</span>
+                        <span className="text-emerald-300">
+                          Clínica: {formatCurrency(split.clinic_amount_hnl || 0)} ({clinicPct.toFixed(1)}%)
+                        </span>
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
