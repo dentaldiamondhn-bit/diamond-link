@@ -90,23 +90,21 @@ export function PatientSearchInput({
 
   return (
     <div>
-      <div className="flex items-stretch gap-2">
-        <div className="min-w-0 flex-1">
-          <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">
-            {label}
-          </label>
-          <input
-            id={id}
-            className={cn(FIELD_CLASS, invalid && 'border-rose-400 dark:border-rose-600')}
-            value={value}
-            maxLength={maxLength}
-            placeholder={placeholder}
-            onChange={(event) => onChange(event.target.value)}
-            aria-invalid={Boolean(invalid)}
-            aria-describedby={invalid && error ? describedBy : undefined}
-            autoComplete="off"
-          />
-        </div>
+      <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">
+        {label}
+      </label>
+      <div className="flex items-center gap-2">
+        <input
+          id={id}
+          className={cn(FIELD_CLASS, 'min-w-0 flex-1', invalid && 'border-rose-400 dark:border-rose-600')}
+          value={value}
+          maxLength={maxLength}
+          placeholder={placeholder}
+          onChange={(event) => onChange(event.target.value)}
+          aria-invalid={Boolean(invalid)}
+          aria-describedby={invalid && error ? describedBy : undefined}
+          autoComplete="off"
+        />
         <button
           type="button"
           onClick={() => setOpen((current) => !current)}

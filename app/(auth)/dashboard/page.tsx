@@ -807,7 +807,7 @@ export default function DashboardPage() {
               <div
                 role="tablist"
                 aria-label="Secciones del panel"
-                className="inline-flex items-center gap-0.5 rounded-full border border-slate-200/80 bg-white/70 p-1 shadow-sm backdrop-blur-md dark:border-white/[0.1] dark:bg-slate-900/60"
+                className="ml-auto inline-flex items-center gap-0.5 rounded-full border border-slate-200/80 bg-white/70 p-1 shadow-sm backdrop-blur-md dark:border-white/[0.1] dark:bg-slate-900/60"
                 onKeyDown={handleDashboardTabKeyDown}
               >
                 <button
