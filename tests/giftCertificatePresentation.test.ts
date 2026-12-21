@@ -55,7 +55,7 @@ describe('gift certificate presentation', () => {
     assert.equal(model.issuedDateText, '20 de diciembre de 2026');
     assert.equal(model.expiresDateText, '20 de marzo de 2027');
     assert.equal(model.verificationUrl, `https://example.test/verificar/gift/${'a'.repeat(43)}`);
-    assert.equal(model.logoUrl, '/images/diamond-logo.png');
+    assert.equal(model.logoUrl, '/Logo.svg');
     assert.equal(model.qrDataUrl, 'data:image/png;base64,abc');
     assert.equal(model.legalCopy, 'No reembolsable ni canjeable por efectivo. Requiere cita previa vía WhatsApp al +504 9498-5346. Válido únicamente con código QR activo. Si el tratamiento elegido requiere una evaluación previa, esta se incluirá sin costo.');
   });

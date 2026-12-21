@@ -13,13 +13,29 @@ const TEXT_MUTED = 'rgba(255, 255, 255, 0.68)';
 const DISPLAY_FONT = 'Georgia, serif';
 const UI_FONT = 'Arial, sans-serif';
 
-export function loadImage(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const image = new Image();
-    image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error('Image failed to load'));
-    image.src = src;
+export async function loadImage(src: string): Promise<HTMLImageElement> {
+  const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('Image failed to load'));
+    img.src = src;
   });
+
+  // SVGs (e.g. /Logo.svg) can report a successful load while still rasterizing
+  // lazily, and SVGs without intrinsic size report naturalWidth 0 and would
+  // draw invisibly. Await decode() when available and require real dimensions
+  // so callers only drawImage() fully rasterized artwork.
+  if (typeof image.decode === 'function') {
+    try {
+      await image.decode();
+    } catch {
+      // decode() rejection is non-fatal when the image already reports size.
+    }
+  }
+  if (!(image.naturalWidth > 0) || !(image.naturalHeight > 0)) {
+    throw new Error('Image has no intrinsic dimensions');
+  }
+  return image;
 }
 
 function roundedRectPath(

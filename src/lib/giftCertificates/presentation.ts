@@ -11,7 +11,7 @@ import {
 } from './domain.ts';
 import type { GiftCertificateRecord, GiftCertificateRenderModel } from './types.ts';
 
-export const GIFT_CERTIFICATE_LOGO_URL = '/images/diamond-logo.png';
+export const GIFT_CERTIFICATE_LOGO_URL = '/Logo.svg';
 
 const DRAFT_FOLIO = 'CDD-GIFT-••••-••••';
 const DRAFT_BENEFICIARY_PLACEHOLDER = 'Nombre del beneficiario';
