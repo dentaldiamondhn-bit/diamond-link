@@ -21,6 +21,7 @@ import {
   User,
   LayoutGrid,
   FilePlus2,
+  Plus,
   Bell,
   AlertTriangle,
 } from 'lucide-react';
@@ -378,6 +379,7 @@ export default function DashboardPage() {
   const [dashboardTab, setDashboardTab] = useState<'overview' | 'gift-certificates'>('overview');
   const overviewTabRef = useRef<HTMLButtonElement | null>(null);
   const giftCertificatesTabRef = useRef<HTMLButtonElement | null>(null);
+  const giftPanelOpenIssueRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     if (userRole !== 'admin' && dashboardTab !== 'overview') {
@@ -804,12 +806,23 @@ export default function DashboardPage() {
               </div>
             )}
             {userRole === 'admin' && (
-              <div
-                role="tablist"
-                aria-label="Secciones del panel"
-                className="ml-auto inline-flex items-center gap-0.5 rounded-full border border-slate-200/80 bg-white/70 p-1 shadow-sm backdrop-blur-md dark:border-white/[0.1] dark:bg-slate-900/60"
-                onKeyDown={handleDashboardTabKeyDown}
-              >
+              <div className="ml-auto flex flex-wrap items-center gap-3">
+                {dashboardTab === 'gift-certificates' && (
+                  <button
+                    type="button"
+                    onClick={() => giftPanelOpenIssueRef.current?.()}
+                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-teal-600 px-3.5 text-sm font-medium text-white transition-colors hover:bg-teal-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500"
+                  >
+                    <Plus size={15} aria-hidden />
+                    Emitir tarjeta
+                  </button>
+                )}
+                <div
+                  role="tablist"
+                  aria-label="Secciones del panel"
+                  className="inline-flex items-center gap-0.5 rounded-full border border-slate-200/80 bg-white/70 p-1 shadow-sm backdrop-blur-md dark:border-white/[0.1] dark:bg-slate-900/60"
+                  onKeyDown={handleDashboardTabKeyDown}
+                >
                 <button
                   type="button"
                   role="tab"
@@ -846,6 +859,7 @@ export default function DashboardPage() {
                 >
                   Tarjetas de Regalo
                 </button>
+                </div>
               </div>
             )}
           </div>
@@ -1285,7 +1299,7 @@ export default function DashboardPage() {
               id="dashboard-panel-gift-certificates"
               aria-labelledby="dashboard-tab-gift-certificates"
             >
-              <GiftCertificatesPanel />
+              <GiftCertificatesPanel openIssueRef={giftPanelOpenIssueRef} />
             </div>
           )}
       </div>
