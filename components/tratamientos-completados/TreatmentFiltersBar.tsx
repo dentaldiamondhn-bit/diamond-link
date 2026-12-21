@@ -55,6 +55,8 @@ export default function TreatmentFiltersBar({
   doctorFilter,
   onDoctorChange,
   doctorOptions,
+  paymentStatus,
+  onPaymentStatusChange,
   dateFrom,
   onDateFromChange,
   dateTo,
@@ -77,6 +79,8 @@ export default function TreatmentFiltersBar({
   doctorFilter: string;
   onDoctorChange: (value: string) => void;
   doctorOptions: DoctorFilterOption[];
+  paymentStatus?: '' | 'pendiente' | 'parcialmente_pagado' | 'pagado';
+  onPaymentStatusChange?: (value: '' | 'pendiente' | 'parcialmente_pagado' | 'pagado') => void;
   dateFrom: string;
   onDateFromChange: (value: string) => void;
   dateTo: string;
@@ -123,6 +127,7 @@ export default function TreatmentFiltersBar({
               id="tratamientos-sort"
               value={sortBy}
               onChange={(event) => onSortByChange(event.target.value as TreatmentSortKey)}
+              style={colorScheme ? { colorScheme } : undefined}
               className={cn(FIELD_CLASSES, 'cursor-pointer appearance-none pr-9')}
             >
               {SORT_OPTIONS.map((option) => (
@@ -190,14 +195,43 @@ export default function TreatmentFiltersBar({
               id="doctor-filter"
               value={doctorFilter}
               onChange={(event) => onDoctorChange(event.target.value)}
+              style={colorScheme ? { colorScheme } : undefined}
               className={cn(FIELD_CLASSES, 'min-w-[14rem] cursor-pointer appearance-none pr-9')}
             >
               <option value="">Todos los doctores</option>
               {doctorOptions.map((option) => (
                 <option key={option.value} value={option.value}>
-                  {option.label} ({option.count})
+                  {option.count > 0 ? `${option.label} (${option.count})` : option.label}
                 </option>
               ))}
+            </select>
+            <ChevronDown className={CARET_CLASSES} aria-hidden="true" />
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label
+            htmlFor="payment-status-filter"
+            className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400"
+          >
+            Estado de pago
+          </label>
+          <div className="relative">
+            <select
+              id="payment-status-filter"
+              value={paymentStatus || ''}
+              onChange={(event) =>
+                onPaymentStatusChange?.(
+                  event.target.value as '' | 'pendiente' | 'parcialmente_pagado' | 'pagado',
+                )
+              }
+              style={colorScheme ? { colorScheme } : undefined}
+              className={cn(FIELD_CLASSES, 'min-w-[12rem] cursor-pointer appearance-none pr-9')}
+            >
+              <option value="">Todos los estados</option>
+              <option value="pendiente">Pendiente</option>
+              <option value="parcialmente_pagado">Parcialmente pagado</option>
+              <option value="pagado">Pagado</option>
             </select>
             <ChevronDown className={CARET_CLASSES} aria-hidden="true" />
           </div>

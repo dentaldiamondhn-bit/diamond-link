@@ -1,7 +1,22 @@
 import { supabase } from '../lib/supabase';
+import { fetchAllPages } from '../lib/supabase/pagination';
 import { DoctorValidator } from '../utils/doctorValidator';
 import { Currency } from '../utils/currencyUtils';
 import { Patient } from '../types/patient';
+import { normalizeDoctorName } from '../lib/treatments/completedTreatmentFilters';
+import { normalizeDoctorNameForMatch } from '../lib/reports/doctorPerformance';
+import { comparePaymentStatus, paymentStatusFor } from '../lib/treatments/completedTreatmentSort';
+import {
+  calculateTotalPages,
+  isUuidLike,
+  normalizePagination,
+  resolveClinicDateBounds,
+  resolveSortSpec,
+  sanitizeSearchTerm,
+  type CompletedTreatmentPaymentStatus,
+  type CompletedTreatmentSortDir,
+  type CompletedTreatmentSortKey,
+} from '../lib/treatments/completedTreatmentPagination';
 
 interface DoctorStatistics {
   total_treatments: number;
@@ -142,6 +157,210 @@ export interface CreateCompletedTreatmentData {
   tratamientos_realizados: Omit<TreatmentItem, 'id' | 'tratamiento_completado_id' | 'creado_en' | 'actualizado_en'>[];
 }
 
+export interface CompletedTreatmentsPageParams {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  doctorId?: string;
+  paymentStatus?: CompletedTreatmentPaymentStatus | '';
+  startDate?: string;
+  endDate?: string;
+  pacienteId?: string;
+  paciente_id?: string;
+  sortBy?: CompletedTreatmentSortKey;
+  sortDir?: CompletedTreatmentSortDir;
+}
+
+export interface CompletedTreatmentsPageResult {
+  rows: CompletedTreatment[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+interface ResolvedPageFilters {
+  pacienteId?: string;
+  searchTerm: string;
+  doctor?: { id: string | null; name: string };
+  paymentStatus?: CompletedTreatmentPaymentStatus;
+  dateBounds: { startIso?: string; endExclusiveIso?: string };
+}
+
+const PAGE_BASE_SELECT = `
+  id,
+  paciente_id,
+  fecha_cita,
+  total_original,
+  total_descuento,
+  total_final,
+  tipo_descuento,
+  valor_descuento,
+  notas_doctor,
+  firma_paciente_url,
+  especialidad,
+  estado,
+  monto_pagado,
+  moneda,
+  creado_en,
+  actualizado_en,
+  patients!left (
+    paciente_id,
+    nombre_completo,
+    numero_identidad,
+    telefono,
+    codigopais,
+    doctor
+  ),
+  vista_tratamientos_realizados_detalles!left (
+    id,
+    tratamiento_completado_id,
+    nombre_tratamiento,
+    codigo_tratamiento,
+    doctor_name,
+    doctor_id,
+    precio_final,
+    cantidad,
+    creado_en
+  )
+`;
+
+function buildPageSelect(aliases: string[]): string {
+  return [PAGE_BASE_SELECT, ...aliases].join(',\n');
+}
+
+function buildFilterAliases(doctor?: { id: string | null; name: string }, searchTerm?: string): {
+  aliases: string[];
+  hasDoctorIdAlias: boolean;
+} {
+  const aliases: string[] = [];
+  let hasDoctorIdAlias = false;
+  if (doctor) {
+    aliases.push('patient_doctor_filter:patients(doctor)');
+    aliases.push('item_doctor_name_filter:vista_tratamientos_realizados_detalles(doctor_name)');
+    if (doctor.id) {
+      aliases.push('item_doctor_id_filter:vista_tratamientos_realizados_detalles(doctor_id)');
+      hasDoctorIdAlias = true;
+    }
+  }
+  if (searchTerm) {
+    aliases.push('patient_search:patients(paciente_id,nombre_completo,numero_identidad,telefono)');
+    aliases.push('item_search:vista_tratamientos_realizados_detalles(nombre_tratamiento,codigo_tratamiento)');
+  }
+  return { aliases, hasDoctorIdAlias };
+}
+
+function applyPageFilters(query: any, filters: ResolvedPageFilters, hasDoctorIdAlias: boolean): any {
+  let filtered = query;
+  if (filters.pacienteId) {
+    filtered = filtered.eq('paciente_id', filters.pacienteId);
+  }
+  if (filters.dateBounds.startIso) {
+    filtered = filtered.gte('fecha_cita', filters.dateBounds.startIso);
+  }
+  if (filters.dateBounds.endExclusiveIso) {
+    filtered = filtered.lt('fecha_cita', filters.dateBounds.endExclusiveIso);
+  }
+  if (filters.doctor) {
+    filtered = filtered
+      .ilike('patient_doctor_filter.doctor', filters.doctor.name)
+      .ilike('item_doctor_name_filter.doctor_name', filters.doctor.name);
+    const doctorParts = [
+      'patient_doctor_filter.not.is.null',
+      'item_doctor_name_filter.not.is.null',
+    ];
+    if (hasDoctorIdAlias && filters.doctor.id) {
+      filtered = filtered.eq('item_doctor_id_filter.doctor_id', filters.doctor.id);
+      doctorParts.push('item_doctor_id_filter.not.is.null');
+    }
+    filtered = filtered.or(doctorParts.join(','));
+  }
+  if (filters.searchTerm) {
+    const term = filters.searchTerm;
+    filtered = filtered
+      .or(
+        `nombre_completo.ilike.%${term}%,numero_identidad.ilike.%${term}%,telefono.ilike.%${term}%`,
+        { referencedTable: 'patient_search' },
+      )
+      .or(
+        `nombre_tratamiento.ilike.%${term}%,codigo_tratamiento.ilike.%${term}%`,
+        { referencedTable: 'item_search' },
+      );
+    const searchParts = ['patient_search.not.is.null', 'item_search.not.is.null'];
+    if (isUuidLike(term)) {
+      searchParts.push(`id.eq.${term}`, `paciente_id.eq.${term}`);
+    }
+    filtered = filtered.or(searchParts.join(','));
+  }
+  if (filters.paymentStatus === 'pendiente') {
+    filtered = filtered
+      .gt('total_final', 0)
+      .or('monto_pagado.is.null,monto_pagado.lte.0');
+  } else if (filters.paymentStatus === 'parcialmente_pagado') {
+    filtered = filtered.gt('monto_pagado', 0).gt('saldo_pendiente', 0);
+  } else if (filters.paymentStatus === 'pagado') {
+    filtered = filtered.lte('saldo_pendiente', 0);
+  }
+  return filtered;
+}
+
+function mapCompletedTreatmentPageRow(treatment: any): CompletedTreatment {
+  const totalFinal = Number(treatment.total_final || 0);
+  const totalPaid = Number(treatment.monto_pagado || 0);
+  const totalOriginal = Number(treatment.total_original || 0);
+  const totalDiscount = Number(treatment.total_descuento || 0);
+  const valorDescuento = Number(treatment.valor_descuento || 0);
+  const items = treatment.vista_tratamientos_realizados_detalles || [];
+  const paymentStatus = paymentStatusFor(totalFinal, totalPaid);
+
+  return {
+    id: treatment.id,
+    paciente_id: treatment.paciente_id,
+    paciente_beneficiario_id: undefined,
+    tipo_participacion: 'individual' as const,
+    tratamiento_padre_id: undefined,
+    fecha_cita: treatment.fecha_cita,
+    total_original: totalOriginal || totalFinal,
+    total_descuento: totalDiscount,
+    total_final: totalFinal,
+    moneda: (treatment.moneda || 'HNL') as Currency,
+    tipo_descuento: (treatment.tipo_descuento || 'ninguno') as CompletedTreatment['tipo_descuento'],
+    valor_descuento: valorDescuento,
+    notas_doctor: treatment.notas_doctor ?? undefined,
+    firma_paciente_url: treatment.firma_paciente_url ?? undefined,
+    especialidad: treatment.especialidad ?? undefined,
+    estado: (treatment.estado || 'pendiente_firma') as CompletedTreatment['estado'],
+    monto_pagado: totalPaid,
+    saldo_pendiente: totalFinal - totalPaid,
+    estado_pago: paymentStatus,
+    creado_en: treatment.creado_en || treatment.fecha_cita,
+    actualizado_en: treatment.actualizado_en || treatment.fecha_cita,
+    paciente: treatment.patients || null,
+    paciente_beneficiario: null,
+    tratamientos_realizados: items,
+  } as CompletedTreatment;
+}
+
+function compareSpecialSortTieBreak(
+  a: { id?: string; fecha_cita?: string },
+  b: { id?: string; fecha_cita?: string },
+  ascending: boolean,
+): number {
+  const timeA = new Date(a.fecha_cita || 0).getTime();
+  const timeB = new Date(b.fecha_cita || 0).getTime();
+  if (timeA !== timeB) return ascending ? timeA - timeB : timeB - timeA;
+  return String(b.id || '').localeCompare(String(a.id || ''));
+}
+
+function treatmentItemCountFromAggregate(row: any): number {
+  const embedded = row?.vista_tratamientos_realizados_detalles;
+  if (Array.isArray(embedded)) {
+    if (embedded.length === 0) return 0;
+    return Number(embedded[0]?.count || 0) || 0;
+  }
+  return Number(embedded?.count || 0) || 0;
+}
+
 export class CompletedTreatmentService {
   // ========================================
   // CRUD Operations
@@ -149,43 +368,51 @@ export class CompletedTreatmentService {
 
   static async getAllCompletedTreatments(): Promise<CompletedTreatment[]> {
     try {
-      // Use single query with joins to avoid N+1 performance issue
-      const { data, error } = await supabase
-        .from('tratamientos_completados')
-        .select(`
-          id,
-          paciente_id,
-          fecha_cita,
-          total_final,
-          monto_pagado,
-          moneda,
-          estado,
-          patients!left (
-            paciente_id,
-            nombre_completo,
-            numero_identidad,
-            telefono,
-            doctor
-          ),
-          vista_tratamientos_realizados_detalles (
+      // Use single query with joins to avoid N+1 performance issue.
+      // Supabase caps a single response at 1000 rows, so page through with a
+      // stable order until every row has been fetched.
+      const data = await fetchAllPages<CompletedTreatmentJoinRow>(async (from, to) => {
+        const { data: page, error } = await supabase
+          .from('tratamientos_completados')
+          .select(`
             id,
-            tratamiento_completado_id,
-            nombre_tratamiento,
-            doctor_name,
-            precio_final,
-            cantidad,
-            creado_en
-          )
-        `)
-        .order('fecha_cita', { ascending: false });
+            paciente_id,
+            fecha_cita,
+            total_final,
+            monto_pagado,
+            moneda,
+            estado,
+            patients!left (
+              paciente_id,
+              nombre_completo,
+              numero_identidad,
+              telefono,
+              doctor
+            ),
+            vista_tratamientos_realizados_detalles (
+              id,
+              tratamiento_completado_id,
+              nombre_tratamiento,
+              doctor_name,
+              precio_final,
+              cantidad,
+              creado_en
+            )
+          `)
+          .order('fecha_cita', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, to);
 
-      if (error) {
-        console.error('Error fetching completed treatments:', error);
-        throw error;
-      }
+        if (error) {
+          console.error('Error fetching completed treatments:', error);
+          throw error;
+        }
+
+        return (page as unknown as CompletedTreatmentJoinRow[]) || [];
+      });
 
       // Process the joined data efficiently
-      return (data as unknown as CompletedTreatmentJoinRow[] || []).map((treatment: CompletedTreatmentJoinRow) => {
+      return data.map((treatment: CompletedTreatmentJoinRow) => {
         // Group treatment items by treatment
         const treatmentItems = treatment.vista_tratamientos_realizados_detalles || [];
         
@@ -220,6 +447,239 @@ export class CompletedTreatmentService {
       console.error('Error fetching completed treatments:', error);
       return [];
     }
+  }
+
+  static async resolveDoctorSelector(
+    value: string,
+  ): Promise<{ id: string | null; name: string } | null> {
+    const raw = String(value || '').trim();
+    if (!raw) return null;
+    const { data, error } = await supabase
+      .from('doctors')
+      .select('id, name')
+      .order('name', { ascending: true });
+    if (error) {
+      console.error('Error resolving doctor selector:', error);
+      throw error;
+    }
+    const rows = (data || []) as Array<{ id: string; name: string }>;
+    const byId = rows.find((doctor) => doctor.id === raw);
+    if (byId) return { id: byId.id, name: byId.name };
+    const normalized = normalizeDoctorName(raw);
+    const byName = rows.find((doctor) => normalizeDoctorName(doctor.name) === normalized);
+    if (byName) return { id: byName.id, name: byName.name };
+    const looseNormalized = normalizeDoctorNameForMatch(raw);
+    if (looseNormalized) {
+      const byLooseName = rows.find((doctor) => normalizeDoctorNameForMatch(doctor.name) === looseNormalized);
+      if (byLooseName) return { id: byLooseName.id, name: byLooseName.name };
+    }
+    if (isUuidLike(raw)) return null;
+    return { id: null, name: raw };
+  }
+
+  static async resolveDoctorByIdentity(input: {
+    email?: string | null;
+    userId?: string | null;
+  }): Promise<{ id: string; name: string; isOwner: boolean } | null> {
+    const { data, error } = await supabase
+      .from('doctors')
+      .select('id, name, is_owner, user_email, user_id');
+    if (error) {
+      console.error('Error resolving doctor identity:', error);
+      throw error;
+    }
+    const rows = (data || []) as Array<{
+      id: string;
+      name: string;
+      is_owner?: boolean | null;
+      user_email?: string | null;
+      user_id?: string | null;
+    }>;
+    const email = String(input.email || '').trim().toLowerCase();
+    let row = email
+      ? rows.find((doctor) => String(doctor.user_email || '').trim().toLowerCase() === email)
+      : undefined;
+    if (!row) {
+      const userId = String(input.userId || '').trim();
+      if (userId) {
+        row = rows.find((doctor) => String(doctor.user_id || '').trim() === userId);
+      }
+    }
+    if (!row) return null;
+    return { id: row.id, name: row.name, isOwner: row.is_owner === true };
+  }
+
+  static async getCompletedTreatmentsPage(
+    params: CompletedTreatmentsPageParams = {},
+  ): Promise<CompletedTreatmentsPageResult> {
+    const { page, pageSize, from, to } = normalizePagination(params.page, params.pageSize);
+    const emptyResult = (): CompletedTreatmentsPageResult => ({
+      rows: [],
+      totalCount: 0,
+      page,
+      pageSize,
+      totalPages: 0,
+    });
+
+    const startDate = String(params.startDate || '').trim();
+    const endDate = String(params.endDate || '').trim();
+    if (startDate && endDate && startDate > endDate) return emptyResult();
+
+    const doctorIdRaw = String(params.doctorId || '').trim();
+    let doctor: { id: string | null; name: string } | undefined;
+    if (doctorIdRaw) {
+      const resolvedDoctor = await this.resolveDoctorSelector(doctorIdRaw);
+      if (!resolvedDoctor) return emptyResult();
+      doctor = resolvedDoctor;
+    }
+
+    const paymentStatusRaw = String(params.paymentStatus || '').trim();
+    const paymentStatus: CompletedTreatmentPaymentStatus | undefined =
+      paymentStatusRaw === 'pendiente' ||
+      paymentStatusRaw === 'parcialmente_pagado' ||
+      paymentStatusRaw === 'pagado'
+        ? paymentStatusRaw
+        : undefined;
+
+    const filters: ResolvedPageFilters = {
+      pacienteId: String(params.pacienteId || params.paciente_id || '').trim() || undefined,
+      searchTerm: sanitizeSearchTerm(params.search),
+      doctor,
+      paymentStatus,
+      dateBounds: resolveClinicDateBounds({ startDate, endDate }),
+    };
+
+    const { aliases, hasDoctorIdAlias } = buildFilterAliases(doctor, filters.searchTerm);
+    const sortSpec = resolveSortSpec(params.sortBy, params.sortDir);
+
+    let totalCountUpperBound: number | null = null;
+    try {
+      const countQuery = applyPageFilters(
+        supabase
+          .from('tratamientos_completados')
+          .select(buildPageSelect(aliases), { count: 'exact', head: true }),
+        filters,
+        hasDoctorIdAlias,
+      );
+      const { count: counted, error: countError } = await countQuery;
+      if (countError) {
+        console.error('Error counting completed treatments:', countError);
+        throw countError;
+      }
+      totalCountUpperBound = typeof counted === 'number' ? counted : null;
+    } catch (error) {
+      console.error('Error counting completed treatments:', error);
+      throw error;
+    }
+
+    if (totalCountUpperBound !== null && from >= totalCountUpperBound) {
+      return {
+        rows: [],
+        totalCount: totalCountUpperBound,
+        page,
+        pageSize,
+        totalPages: calculateTotalPages(totalCountUpperBound, pageSize),
+      };
+    }
+
+    if (sortSpec.kind === 'column') {
+      const select = buildPageSelect(aliases);
+      let query: any = supabase
+        .from('tratamientos_completados')
+        .select(select, { count: 'exact' });
+      query = applyPageFilters(query, filters, hasDoctorIdAlias);
+      const orderOptions: { ascending: boolean; foreignTable?: string } = {
+        ascending: sortSpec.ascending,
+      };
+      if (sortSpec.foreignTable) orderOptions.foreignTable = sortSpec.foreignTable;
+      query = query.order(sortSpec.column, orderOptions).order('id', { ascending: false });
+      const effectiveTo = totalCountUpperBound === null ? to : Math.min(to, totalCountUpperBound - 1);
+      const { data, error, count } = await query.range(from, effectiveTo);
+      if (error) {
+        console.error('Error fetching paginated completed treatments:', error);
+        throw error;
+      }
+      const rows = ((data || []) as any[]).map(mapCompletedTreatmentPageRow);
+      const totalCount = typeof count === 'number' ? count : totalCountUpperBound ?? rows.length;
+      return {
+        rows,
+        totalCount,
+        page,
+        pageSize,
+        totalPages: calculateTotalPages(totalCount, pageSize),
+      };
+    }
+
+    const scanBase =
+      sortSpec.kind === 'status'
+        ? 'id, fecha_cita, total_final, monto_pagado'
+        : 'id, fecha_cita, vista_tratamientos_realizados_detalles(count)';
+    const scanSelect = [scanBase, ...aliases].join(',\n');
+    const maxScanTo = totalCountUpperBound === null ? Infinity : totalCountUpperBound - 1;
+    const scanRows = await fetchAllPages<any>(async (scanFrom, scanTo) => {
+      if (scanFrom >= maxScanTo) return [];
+      const cappedTo = Math.min(scanTo, maxScanTo);
+      let scanQuery: any = supabase.from('tratamientos_completados').select(scanSelect);
+      scanQuery = applyPageFilters(scanQuery, filters, hasDoctorIdAlias);
+      const { data, error } = await scanQuery
+        .order('id', { ascending: true })
+        .range(scanFrom, cappedTo);
+      if (error) {
+        console.error('Error scanning completed treatments for sort:', error);
+        throw error;
+      }
+      return (data || []) as any[];
+    });
+
+    const direction = sortSpec.ascending ? 'asc' : 'desc';
+    const sortedRows = [...scanRows].sort((a, b) => {
+      let comparison = 0;
+      if (sortSpec.kind === 'status') {
+        const statusA = paymentStatusFor(a.total_final, a.monto_pagado);
+        const statusB = paymentStatusFor(b.total_final, b.monto_pagado);
+        comparison = comparePaymentStatus(statusA, statusB, direction);
+      } else {
+        comparison = treatmentItemCountFromAggregate(a) - treatmentItemCountFromAggregate(b);
+        if (!sortSpec.ascending) comparison = -comparison;
+      }
+      if (comparison !== 0) return comparison;
+      return compareSpecialSortTieBreak(a, b, sortSpec.ascending);
+    });
+
+    const totalCount = sortedRows.length;
+    const pageScanRows = sortedRows.slice(from, from + pageSize);
+    const pageIds = pageScanRows.map((row) => row.id).filter(Boolean);
+    if (pageIds.length === 0) {
+      return {
+        rows: [],
+        totalCount,
+        page,
+        pageSize,
+        totalPages: calculateTotalPages(totalCount, pageSize),
+      };
+    }
+
+    const { data: pageData, error: pageError } = await supabase
+      .from('tratamientos_completados')
+      .select(buildPageSelect([]))
+      .in('id', pageIds);
+    if (pageError) {
+      console.error('Error loading paginated treatment rows:', pageError);
+      throw pageError;
+    }
+    const mappedRows = ((pageData || []) as any[]).map(mapCompletedTreatmentPageRow);
+    const rowsById = new Map(mappedRows.map((row) => [row.id, row]));
+    const rows = pageIds
+      .map((id) => rowsById.get(id))
+      .filter((row): row is CompletedTreatment => Boolean(row));
+
+    return {
+      rows,
+      totalCount,
+      page,
+      pageSize,
+      totalPages: calculateTotalPages(totalCount, pageSize),
+    };
   }
 
   static async getCompletedTreatmentById(id: string): Promise<CompletedTreatment | null> {
@@ -301,28 +761,45 @@ export class CompletedTreatmentService {
   static async getCompletedTreatmentsByPatientId(pacienteId: string): Promise<CompletedTreatment[]> {
     try {
       // Fetch treatments where patient is the main patient
-      const { data: mainTreatments, error: mainError } = await supabase
-        .from('tratamientos_completados')
-        .select('*')
-        .eq('paciente_id', pacienteId)
-        .order('fecha_cita', { ascending: false });
+      const mainTreatments = await fetchAllPages<CompletedTreatmentRow>(async (from, to) => {
+        const { data, error } = await supabase
+          .from('tratamientos_completados')
+          .select('*')
+          .eq('paciente_id', pacienteId)
+          .order('fecha_cita', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, to);
+
+        if (error) {
+          console.error('Error fetching completed treatments by patient:', error);
+          throw error;
+        }
+
+        return data || [];
+      });
 
       // Also check if there are separate treatment records where patient is beneficiary
-      const { data: separateBeneficiaryTreatments, error: separateError } = await supabase
-        .from('tratamientos_completados')
-        .select('*')
-        .eq('paciente_id', pacienteId)  // Look for treatments where beneficiary is the main patient
-        .eq('estado', 'completado')  // Beneficiary treatments are marked as completed
-        .ilike('notas_doctor', '%beneficiario%')  // Check if notes mention beneficiary
-        .order('fecha_cita', { ascending: false });
+      const separateBeneficiaryTreatments = await fetchAllPages<CompletedTreatmentRow>(async (from, to) => {
+        const { data, error } = await supabase
+          .from('tratamientos_completados')
+          .select('*')
+          .eq('paciente_id', pacienteId)  // Look for treatments where beneficiary is the main patient
+          .eq('estado', 'completado')  // Beneficiary treatments are marked as completed
+          .ilike('notas_doctor', '%beneficiario%')  // Check if notes mention beneficiary
+          .order('fecha_cita', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, to);
 
-      if (mainError || separateError) {
-        console.error('Error fetching completed treatments by patient:', mainError || separateError);
-        throw mainError || separateError;
-      }
+        if (error) {
+          console.error('Error fetching completed treatments by patient:', error);
+          throw error;
+        }
+
+        return data || [];
+      });
 
       // Combine both sets of treatments
-      const allTreatments = [...(mainTreatments || []), ...(separateBeneficiaryTreatments || [])];
+      const allTreatments = [...mainTreatments, ...separateBeneficiaryTreatments];
       
       // Remove duplicates by ID
       const uniqueTreatments = allTreatments.filter((treatment, index, self) =>
@@ -676,36 +1153,30 @@ export class CompletedTreatmentService {
 
   static async searchCompletedTreatments(query: string): Promise<CompletedTreatment[]> {
     try {
-      const { data, error } = await supabase
-        .from('tratamientos_completados')
-        .select('*')
-        .or(`nombre_completo.ilike.%${query}%,numero_identidad.ilike.%${query}%,telefono.ilike.%${query}%`)
-        .order('fecha_cita', { ascending: false });
+      type CompletedTreatmentWithItems = CompletedTreatmentRow & {
+        vista_tratamientos_realizados_detalles?: TreatmentItem[];
+      };
 
-      if (error) {
-        console.error('Error searching completed treatments:', error);
-        throw error;
-      }
+      const data = await fetchAllPages<CompletedTreatmentWithItems>(async (from, to) => {
+        const { data: page, error } = await supabase
+          .from('tratamientos_completados')
+          .select('*, vista_tratamientos_realizados_detalles(*)')
+          .or(`nombre_completo.ilike.%${query}%,numero_identidad.ilike.%${query}%,telefono.ilike.%${query}%`)
+          .order('fecha_cita', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, to);
 
-      // Batch-fetch treatment items for ALL results at once
-      const treatmentIds = (data || []).map((t: CompletedTreatmentRow) => t.id);
-      const { data: allItems } = await supabase
-        .from('vista_tratamientos_realizados_detalles')
-        .select('*')
-        .in('tratamiento_completado_id', treatmentIds)
-        .order('creado_en', { ascending: true });
-
-      const itemsByTreatment: Record<string, TreatmentItem[]> = {};
-      if (allItems) {
-        for (const item of allItems) {
-          if (!itemsByTreatment[item.tratamiento_completado_id]) itemsByTreatment[item.tratamiento_completado_id] = [];
-          itemsByTreatment[item.tratamiento_completado_id].push(item);
+        if (error) {
+          console.error('Error searching completed treatments:', error);
+          throw error;
         }
-      }
 
-      const treatmentsWithItems = (data || []).map((treatment: CompletedTreatmentRow) => ({
+        return (page as unknown as CompletedTreatmentWithItems[]) || [];
+      });
+
+      const treatmentsWithItems = data.map(({ vista_tratamientos_realizados_detalles, ...treatment }) => ({
         ...treatment,
-        tratamientos_realizados: itemsByTreatment[treatment.id] || []
+        tratamientos_realizados: vista_tratamientos_realizados_detalles || []
       })) as CompletedTreatment[];
 
       return treatmentsWithItems;
@@ -717,37 +1188,31 @@ export class CompletedTreatmentService {
 
   static async getCompletedTreatmentsByDateRange(startDate: string, endDate: string): Promise<CompletedTreatment[]> {
     try {
-      const { data, error } = await supabase
-        .from('tratamientos_completados')
-        .select('*')
-        .gte('fecha_cita', startDate)
-        .lte('fecha_cita', endDate)
-        .order('fecha_cita', { ascending: false });
+      type CompletedTreatmentWithItems = CompletedTreatmentRow & {
+        vista_tratamientos_realizados_detalles?: TreatmentItem[];
+      };
 
-      if (error) {
-        console.error('Error fetching completed treatments by date range:', error);
-        throw error;
-      }
+      const data = await fetchAllPages<CompletedTreatmentWithItems>(async (from, to) => {
+        const { data: page, error } = await supabase
+          .from('tratamientos_completados')
+          .select('*, vista_tratamientos_realizados_detalles(*)')
+          .gte('fecha_cita', startDate)
+          .lte('fecha_cita', endDate)
+          .order('fecha_cita', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, to);
 
-      // Batch-fetch treatment items for ALL results at once
-      const treatmentIds = (data || []).map((t: CompletedTreatmentRow) => t.id);
-      const { data: allItems } = await supabase
-        .from('vista_tratamientos_realizados_detalles')
-        .select('*')
-        .in('tratamiento_completado_id', treatmentIds)
-        .order('creado_en', { ascending: true });
-
-      const itemsByTreatment: Record<string, TreatmentItem[]> = {};
-      if (allItems) {
-        for (const item of allItems) {
-          if (!itemsByTreatment[item.tratamiento_completado_id]) itemsByTreatment[item.tratamiento_completado_id] = [];
-          itemsByTreatment[item.tratamiento_completado_id].push(item);
+        if (error) {
+          console.error('Error fetching completed treatments by date range:', error);
+          throw error;
         }
-      }
 
-      const treatmentsWithItems = (data || []).map((treatment: CompletedTreatmentRow) => ({
+        return (page as unknown as CompletedTreatmentWithItems[]) || [];
+      });
+
+      const treatmentsWithItems = data.map(({ vista_tratamientos_realizados_detalles, ...treatment }) => ({
         ...treatment,
-        tratamientos_realizados: itemsByTreatment[treatment.id] || []
+        tratamientos_realizados: vista_tratamientos_realizados_detalles || []
       })) as CompletedTreatment[];
 
       return treatmentsWithItems;
@@ -764,23 +1229,30 @@ export class CompletedTreatmentService {
   static async getDoctorRevenue(doctorName: string): Promise<number> {
     try {
       // Join with treatment items to get doctor information
-      const { data, error } = await supabase
-        .from('tratamientos_completados')
-        .select(`
-          total_final,
-          vista_tratamientos_realizados_detalles!inner (
-            doctor_name
-          )
-        `)
-        .eq('vista_tratamientos_realizados_detalles.doctor_name', doctorName)
-        .eq('estado', 'pagado');
+      const data = await fetchAllPages<{ id: string; total_final: number }>(async (from, to) => {
+        const { data: page, error } = await supabase
+          .from('tratamientos_completados')
+          .select(`
+            id,
+            total_final,
+            vista_tratamientos_realizados_detalles!inner (
+              doctor_name
+            )
+          `)
+          .eq('vista_tratamientos_realizados_detalles.doctor_name', doctorName)
+          .eq('estado', 'pagado')
+          .order('id', { ascending: true })
+          .range(from, to);
 
-      if (error) {
-        console.error('Error fetching doctor revenue:', error);
-        throw error;
-      }
+        if (error) {
+          console.error('Error fetching doctor revenue:', error);
+          throw error;
+        }
 
-      return data?.reduce((sum, treatment) => sum + treatment.total_final, 0) || 0;
+        return page || [];
+      });
+
+      return data.reduce((sum, treatment) => sum + treatment.total_final, 0) || 0;
     } catch (error) {
       console.error('Unexpected error fetching doctor revenue:', error);
       throw error;
@@ -790,23 +1262,30 @@ export class CompletedTreatmentService {
   static async getDoctorAverageRevenue(doctorName: string): Promise<number> {
     try {
       // Join with treatment items to get doctor information
-      const { data, error } = await supabase
-        .from('tratamientos_completados')
-        .select(`
-          total_final,
-          vista_tratamientos_realizados_detalles!inner (
-            doctor_name
-          )
-        `)
-        .eq('vista_tratamientos_realizados_detalles.doctor_name', doctorName)
-        .eq('estado', 'pagado');
+      const data = await fetchAllPages<{ id: string; total_final: number }>(async (from, to) => {
+        const { data: page, error } = await supabase
+          .from('tratamientos_completados')
+          .select(`
+            id,
+            total_final,
+            vista_tratamientos_realizados_detalles!inner (
+              doctor_name
+            )
+          `)
+          .eq('vista_tratamientos_realizados_detalles.doctor_name', doctorName)
+          .eq('estado', 'pagado')
+          .order('id', { ascending: true })
+          .range(from, to);
 
-      if (error) {
-        console.error('Error fetching doctor average revenue:', error);
-        throw error;
-      }
+        if (error) {
+          console.error('Error fetching doctor average revenue:', error);
+          throw error;
+        }
 
-      if (!data || data.length === 0) return 0;
+        return page || [];
+      });
+
+      if (data.length === 0) return 0;
       const total = data.reduce((sum, treatment) => sum + treatment.total_final, 0);
       return total / data.length;
     } catch (error) {
@@ -817,29 +1296,33 @@ export class CompletedTreatmentService {
 
   static async getDoctorStatistics(): Promise<DoctorStatistics> {
     try {
-      const { data, error } = await supabase
-        .from('tratamientos_completados')
-        .select('*');
+      const treatments = await fetchAllPages<CompletedTreatmentRow>(async (from, to) => {
+        const { data: page, error } = await supabase
+          .from('tratamientos_completados')
+          .select('*')
+          .order('id', { ascending: true })
+          .range(from, to);
 
-      if (error) {
-        console.error('Error fetching treatment statistics:', error);
-        throw error;
-      }
+        if (error) {
+          console.error('Error fetching treatment statistics:', error);
+          throw error;
+        }
 
-      const treatments = data || [];
+        return page || [];
+      });
       
       return {
         total_treatments: treatments.length,
-        total_revenue: treatments.reduce((sum, t) => sum + parseFloat(t.total_final), 0),
+        total_revenue: treatments.reduce((sum, t) => sum + Number(t.total_final || 0), 0),
         treatments_by_status: {
           pendiente_firma: treatments.filter(t => t.estado === 'pendiente_firma').length,
           firmado: treatments.filter(t => t.estado === 'firmado').length,
           pagado: treatments.filter(t => t.estado === 'pagado').length
         },
         average_treatment_value: treatments.length > 0 
-          ? treatments.reduce((sum, t) => sum + parseFloat(t.total_final), 0) / treatments.length 
+          ? treatments.reduce((sum, t) => sum + Number(t.total_final || 0), 0) / treatments.length 
           : 0,
-        total_discount_given: treatments.reduce((sum, t) => sum + parseFloat(t.total_descuento), 0)
+        total_discount_given: treatments.reduce((sum, t) => sum + Number(t.total_descuento || 0), 0)
       };
     } catch (error) {
       console.error('Unexpected error fetching treatment statistics:', error);
@@ -850,17 +1333,22 @@ export class CompletedTreatmentService {
   static async getPatientTreatmentStatistics(pacienteId: string): Promise<PatientTreatmentStatistics> {
     try {
       // Fetch treatments for the specific patient
-      const { data, error } = await supabase
-        .from('tratamientos_completados')
-        .select('*')
-        .eq('paciente_id', pacienteId);
+      const treatments = await fetchAllPages<CompletedTreatmentRow>(async (from, to) => {
+        const { data: page, error } = await supabase
+          .from('tratamientos_completados')
+          .select('*')
+          .eq('paciente_id', pacienteId)
+          .order('id', { ascending: true })
+          .range(from, to);
 
-      if (error) {
-        console.error('Error fetching patient treatment statistics:', error);
-        throw error;
-      }
+        if (error) {
+          console.error('Error fetching patient treatment statistics:', error);
+          throw error;
+        }
 
-      const treatments = data || [];
+        return page || [];
+      });
+
       const treatmentIds = treatments.map(t => t.id);
       
       // Fetch payments for these treatments to calculate cash-only paid amount
@@ -885,8 +1373,8 @@ export class CompletedTreatmentService {
       // Calculate statistics
       const totalTreatments = treatments.length;
       const totalAmountPaid = cashPaid; // Cash-only paid amount
-      const totalAmountBilled = treatments.reduce((sum, t) => sum + parseFloat(t.total_final), 0);
-      const totalDiscount = treatments.reduce((sum, t) => sum + parseFloat(t.total_descuento), 0);
+      const totalAmountBilled = treatments.reduce((sum, t) => sum + Number(t.total_final || 0), 0);
+      const totalDiscount = treatments.reduce((sum, t) => sum + Number(t.total_descuento || 0), 0);
       
       const treatmentsByStatus = {
         pendiente_firma: treatments.filter(t => t.estado === 'pendiente_firma').length,
@@ -929,9 +1417,9 @@ export class CompletedTreatmentService {
       const firstOfMonth = new Date(year, month, 1);
       const firstOfNextMonth = new Date(year, month + 1, 1);
       
-      const { data, error } = await supabase
+      const { count, error } = await supabase
         .from('vista_tratamientos_realizados_detalles')
-        .select('id')
+        .select('id', { count: 'exact', head: true })
         .eq('doctor_name', doctorName)
         .gte('creado_en', firstOfMonth.toISOString())
         .lt('creado_en', firstOfNextMonth.toISOString());
@@ -941,7 +1429,7 @@ export class CompletedTreatmentService {
         return 0;
       }
 
-      return data?.length || 0;
+      return count || 0;
     } catch (error) {
       console.error('Unexpected error fetching individual treatments count:', error);
       return 0;
@@ -956,25 +1444,31 @@ export class CompletedTreatmentService {
       const firstOfMonth = new Date(year, month, 1);
       const firstOfNextMonth = new Date(year, month + 1, 1);
       
-      const { data, error } = await supabase
-        .from('tratamientos_completados')
-        .select(`
-          id,
-          fecha_cita,
-          vista_tratamientos_realizados_detalles!inner (
-            doctor_name
-          )
-        `)
-        .eq('vista_tratamientos_realizados_detalles.doctor_name', doctorName)
-        .gte('fecha_cita', firstOfMonth.toISOString().split('T')[0])
-        .lt('fecha_cita', firstOfNextMonth.toISOString().split('T')[0]);
+      const data = await fetchAllPages<{ id: string }>(async (from, to) => {
+        const { data: page, error } = await supabase
+          .from('tratamientos_completados')
+          .select(`
+            id,
+            fecha_cita,
+            vista_tratamientos_realizados_detalles!inner (
+              doctor_name
+            )
+          `)
+          .eq('vista_tratamientos_realizados_detalles.doctor_name', doctorName)
+          .gte('fecha_cita', firstOfMonth.toISOString().split('T')[0])
+          .lt('fecha_cita', firstOfNextMonth.toISOString().split('T')[0])
+          .order('id', { ascending: true })
+          .range(from, to);
 
-      if (error) {
-        console.error('Error fetching completed treatments count:', error);
-        return 0;
-      }
+        if (error) {
+          console.error('Error fetching completed treatments count:', error);
+          throw error;
+        }
 
-      return data?.length || 0;
+        return page || [];
+      });
+
+      return data.length;
     } catch (error) {
       console.error('Unexpected error fetching completed treatments count:', error);
       return 0;

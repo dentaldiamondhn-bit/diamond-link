@@ -14,7 +14,6 @@ import {
 import { formatCurrency, Currency } from '../../../utils/currencyUtils';
 import { SimpleTimezoneFix } from '@/services/simpleTimezoneFix';
 import { getRecordCategoryInfoSync } from '../../../utils/recordCategoryUtils';
-import { CompletedTreatmentService } from '../../../services/completedTreatmentService';
 import { PaymentService } from '../../../services/paymentService';
 import { PatientCreditService } from '../../../services/patientCreditService';
 import { currencyConversionService } from '../../../services/currencyConversionService';
@@ -40,14 +39,13 @@ import ConfirmationModal from '../../../components/tratamientos-completados/Conf
 import CreditConfirmDetail from '../../../components/tratamientos-completados/CreditConfirmDetail';
 import { BTN_PRIMARY, BTN_SECONDARY, GLASS_PANEL } from '../../../components/tratamientos-completados/glassTheme';
 import { cn } from '@/lib/utils';
-import { paymentStatusFor, comparePaymentStatus } from '../../../src/lib/treatments/completedTreatmentSort';
 import {
-  buildDoctorOptions,
-  collectTreatmentDoctors,
   isValidDateRange,
-  matchesDateRange,
-  matchesDoctorFilter,
+  normalizeDoctorName,
+  type DoctorFilterOption,
 } from '../../../src/lib/treatments/completedTreatmentFilters';
+import { normalizeDoctorNameForMatch } from '../../../src/lib/reports/doctorPerformance';
+import type { CompletedTreatmentPaymentStatus } from '../../../src/lib/treatments/completedTreatmentPagination';
 import { buildNewTreatmentUrl } from '../../../src/lib/treatments/completedTreatmentNavigation';
 import {
   type FeeSplitComputationRow,
@@ -84,8 +82,14 @@ function TratamientosCompletadosPageContent() {
   // Total positive balance (all available credits)
   const [totalPositiveBalance, setTotalPositiveBalance] = useState<Record<Currency, number>>({ HNL: 0, USD: 0 });
   const [loading, setLoading] = useState(true);
+  const [isFetching, setIsFetching] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
+  const [serverTotalCount, setServerTotalCount] = useState(0);
+  const [serverTotalPages, setServerTotalPages] = useState(0);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [apiDoctorOptions, setApiDoctorOptions] = useState<DoctorFilterOption[]>([]);
   const [patientBypassStatus, setPatientBypassStatus] = useState<Record<string, boolean>>({});
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [currentPatient, setCurrentPatient] = useState<string | null>(null);
@@ -102,6 +106,9 @@ function TratamientosCompletadosPageContent() {
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>(pagePrefs?.sortOrder || 'desc');
   const [doctorFilter, setDoctorFilter] = useState<string>(pagePrefs?.doctorFilter || '');
   const [doctorFilterLabel, setDoctorFilterLabel] = useState<string>(pagePrefs?.doctorFilterLabel || '');
+  const [paymentStatus, setPaymentStatus] = useState<CompletedTreatmentPaymentStatus | ''>(
+    pagePrefs?.paymentStatus || '',
+  );
   const [dateFrom, setDateFrom] = useState<string>(pagePrefs?.dateFrom || '');
   const [dateTo, setDateTo] = useState<string>(pagePrefs?.dateTo || '');
   
@@ -137,6 +144,7 @@ function TratamientosCompletadosPageContent() {
   const [isDeleting, setIsDeleting] = useState(false);
   
   const pacienteId = searchParams.get('paciente_id');
+  const dateRangeIsValid = isValidDateRange(dateFrom, dateTo);
 
   // Function to check if a specific patient has bypass activated (same as pacientes page)
   const checkPatientBypassStatus = async (pacienteId: string) => {
@@ -253,10 +261,17 @@ function TratamientosCompletadosPageContent() {
   };
 
   useEffect(() => {
-    loadCompletedTreatments();
     loadAdvancePayments();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pacienteId]);
+
+  useEffect(() => {
+    const timeoutId = setTimeout(() => {
+      setDebouncedSearchTerm(searchTerm);
+      setCurrentPage(1);
+    }, 300);
+    return () => clearTimeout(timeoutId);
+  }, [searchTerm]);
 
   // Load patient-specific historical mode settings when pacienteId is available
   useEffect(() => {
@@ -305,6 +320,9 @@ function TratamientosCompletadosPageContent() {
       if (pagePrefs.doctorFilter !== undefined) {
         setDoctorFilter(pagePrefs.doctorFilter || '');
         setDoctorFilterLabel(pagePrefs.doctorFilterLabel || '');
+      }
+      if (pagePrefs.paymentStatus !== undefined) {
+        setPaymentStatus(pagePrefs.paymentStatus || '');
       }
       if (pagePrefs.dateFrom !== undefined) {
         setDateFrom(pagePrefs.dateFrom || '');
@@ -360,15 +378,151 @@ function TratamientosCompletadosPageContent() {
     if (!prefsLoading && (
       (pagePrefs?.doctorFilter || '') !== doctorFilter ||
       (pagePrefs?.doctorFilterLabel || '') !== doctorFilterLabel ||
+      (pagePrefs?.paymentStatus || '') !== paymentStatus ||
       (pagePrefs?.dateFrom || '') !== dateFrom ||
       (pagePrefs?.dateTo || '') !== dateTo
     )) {
       const timeoutId = setTimeout(() => {
-        updatePagePrefs({ doctorFilter, doctorFilterLabel, dateFrom, dateTo });
+        updatePagePrefs({ doctorFilter, doctorFilterLabel, paymentStatus, dateFrom, dateTo });
       }, 500); // 500ms delay to prevent rapid saves
       return () => clearTimeout(timeoutId);
     }
-  }, [doctorFilter, doctorFilterLabel, dateFrom, dateTo, prefsLoading, pagePrefs?.doctorFilter, pagePrefs?.doctorFilterLabel, pagePrefs?.dateFrom, pagePrefs?.dateTo, updatePagePrefs]);
+  }, [doctorFilter, doctorFilterLabel, paymentStatus, dateFrom, dateTo, prefsLoading, pagePrefs?.doctorFilter, pagePrefs?.doctorFilterLabel, pagePrefs?.paymentStatus, pagePrefs?.dateFrom, pagePrefs?.dateTo, updatePagePrefs]);
+
+  useEffect(() => {
+    let active = true;
+    const loadDoctorOptions = async () => {
+      try {
+        const response = await fetch('/api/doctors', { cache: 'no-store' });
+        if (!response.ok) return;
+        const payload = await response.json();
+        const doctors = Array.isArray(payload?.data)
+          ? payload.data
+          : Array.isArray(payload)
+            ? payload
+            : [];
+        if (!active) return;
+        const options: DoctorFilterOption[] = doctors
+          .filter((doctor: any) => doctor?.id && doctor?.name && doctor?.is_active !== false)
+          .map((doctor: any) => ({
+            value: String(doctor.id),
+            label: String(doctor.name),
+            count: 0,
+          }))
+          .sort((a: DoctorFilterOption, b: DoctorFilterOption) => a.label.localeCompare(b.label, 'es'));
+        setApiDoctorOptions(options);
+      } catch (error) {
+        console.error('Error loading doctor options:', error);
+      }
+    };
+    loadDoctorOptions();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (apiDoctorOptions.length === 0 || !doctorFilter) return;
+    const selected = apiDoctorOptions.find((option) => option.value === doctorFilter);
+    if (selected) {
+      if (doctorFilterLabel !== selected.label) setDoctorFilterLabel(selected.label);
+      return;
+    }
+    const normalizedFilter = normalizeDoctorName(doctorFilter);
+    const normalizedLabel = normalizeDoctorName(doctorFilterLabel);
+    const looseFilter = normalizeDoctorNameForMatch(doctorFilter);
+    const looseLabel = normalizeDoctorNameForMatch(doctorFilterLabel);
+    const match = apiDoctorOptions.find((option) => {
+      const normalizedOption = normalizeDoctorName(option.label);
+      if (normalizedOption === normalizedFilter || (normalizedLabel && normalizedOption === normalizedLabel)) {
+        return true;
+      }
+      const looseOption = normalizeDoctorNameForMatch(option.label);
+      return looseOption === looseFilter || (looseLabel && looseOption === looseLabel);
+    });
+    if (match) {
+      setDoctorFilter(match.value);
+      setDoctorFilterLabel(match.label);
+    }
+  }, [apiDoctorOptions, doctorFilter, doctorFilterLabel]);
+
+  useEffect(() => {
+    if (prefsLoading) return;
+    if (!dateRangeIsValid) {
+      setCompletedTreatments([]);
+      setServerTotalCount(0);
+      setServerTotalPages(0);
+      setIsFetching(false);
+      setLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    let cancelled = false;
+    const loadPage = async () => {
+      setIsFetching(true);
+      try {
+        const params = new URLSearchParams();
+        params.set('page', String(currentPage));
+        params.set('pageSize', String(recordsPerPagePref));
+        if (debouncedSearchTerm.trim()) params.set('search', debouncedSearchTerm.trim());
+        if (doctorFilter) params.set('doctorId', doctorFilter);
+        if (paymentStatus) params.set('paymentStatus', paymentStatus);
+        if (dateFrom) params.set('startDate', dateFrom);
+        if (dateTo) params.set('endDate', dateTo);
+        if (pacienteId) params.set('pacienteId', pacienteId);
+        params.set('sortBy', sortBy);
+        params.set('sortDir', sortOrder);
+
+        const response = await fetch(`/api/tratamientos-completados?${params.toString()}`, {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+          signal: controller.signal,
+          cache: 'no-store',
+        });
+        if (!response.ok) {
+          const body = await response.json().catch(() => null);
+          throw new Error(body?.error || 'Error al cargar tratamientos');
+        }
+        const result = await response.json();
+        if (cancelled) return;
+        const rows = Array.isArray(result?.rows) ? result.rows : [];
+        setCompletedTreatments(rows);
+        setServerTotalCount(Number(result?.totalCount) || 0);
+        setServerTotalPages(Number(result?.totalPages) || 0);
+      } catch (error) {
+        if (cancelled || (error as { name?: string })?.name === 'AbortError') return;
+        console.error('Error loading completed treatments:', error);
+        setCompletedTreatments([]);
+        setServerTotalCount(0);
+        setServerTotalPages(0);
+      } finally {
+        if (!cancelled) {
+          setIsFetching(false);
+          setLoading(false);
+        }
+      }
+    };
+    loadPage();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [
+    pacienteId,
+    currentPage,
+    recordsPerPagePref,
+    debouncedSearchTerm,
+    doctorFilter,
+    paymentStatus,
+    dateFrom,
+    dateTo,
+    sortBy,
+    sortOrder,
+    dateRangeIsValid,
+    reloadKey,
+    prefsLoading,
+  ]);
 
   // The create-treatment action belongs to a patient context: without one there
   // is nothing to create the treatment for, so the whole action bar stays hidden.
@@ -393,57 +547,19 @@ function TratamientosCompletadosPageContent() {
   };
 
   const loadCompletedTreatments = async () => {
-    try {
-      let completedTreatmentsData;
-      
-      if (pacienteId) {
-        // Load treatments for specific patient
-        completedTreatmentsData = await CompletedTreatmentService.getCompletedTreatmentsByPatientId(pacienteId);
-      } else {
-        // Load all treatments
-        completedTreatmentsData = await CompletedTreatmentService.getAllCompletedTreatments();
-      }
-      
-      setCompletedTreatments(completedTreatmentsData || []);
-      
-      // Skip patient settings loading for performance - can be loaded on-demand later
-      // if (completedTreatmentsData && completedTreatmentsData.length > 0) {
-      //   await loadPatientSettingsForTreatments(completedTreatmentsData);
-      // }
-    } catch (error) {
-      console.error('Error loading completed treatments:', error);
-      setCompletedTreatments([]);
-    } finally {
-      setLoading(false);
-    }
+    setReloadKey((previous) => previous + 1);
   };
 
-  // Enrich each treatment with its clinic-local date and the doctors attached to it.
-  // Derived once per data load so the filters never recompute it on every render.
-  const enrichedTreatments = useMemo(() => (
-    completedTreatments.map(treatment => ({
-      treatment,
-      localDate: SimpleTimezoneFix.toLocalDate(treatment.fecha_cita),
-      doctors: collectTreatmentDoctors(treatment),
-    }))
-  ), [completedTreatments]);
+  const hasActiveFilters = Boolean(doctorFilter || dateFrom || dateTo || paymentStatus);
 
-  const dateRangeIsValid = isValidDateRange(dateFrom, dateTo);
-  const hasActiveFilters = Boolean(doctorFilter || dateFrom || dateTo);
-
-  // Doctor options come from the treatments that survive the date range, so the
-  // count next to each doctor reflects the selected dates.
   const doctorOptions = useMemo(() => {
-    const scoped = enrichedTreatments
-      .filter(entry => matchesDateRange(entry.localDate, dateFrom, dateTo))
-      .map(entry => entry.doctors);
-    const options = buildDoctorOptions(scoped);
+    const options = [...apiDoctorOptions];
     if (doctorFilter && !options.some(option => option.value === doctorFilter)) {
       options.push({ value: doctorFilter, label: doctorFilterLabel || doctorFilter, count: 0 });
       options.sort((a, b) => a.label.localeCompare(b.label, 'es'));
     }
     return options;
-  }, [enrichedTreatments, dateFrom, dateTo, doctorFilter, doctorFilterLabel]);
+  }, [apiDoctorOptions, doctorFilter, doctorFilterLabel]);
 
   const handleDoctorFilterChange = (value: string) => {
     setDoctorFilter(value);
@@ -454,94 +570,10 @@ function TratamientosCompletadosPageContent() {
   const clearFilters = () => {
     setDoctorFilter('');
     setDoctorFilterLabel('');
+    setPaymentStatus('');
     setDateFrom('');
     setDateTo('');
   };
-
-  const filteredTreatments = enrichedTreatments.filter(({ treatment, localDate, doctors }) => {
-    // Check if this is a historical treatment and filter it out
-    if (!bypassHistoricalMode) {
-      // Check if this is a historical treatment and filter it out
-      const treatmentDate = treatment.fecha_cita;
-      if (treatmentDate) {
-        // Use the same launch date as the database config (2026-02-02)
-        // This ensures consistency with the record category utils
-        const launchDate = new Date(Date.UTC(2026, 1, 2)); // UTC 2026-02-02
-        const treatmentDateTime = new Date(treatmentDate);
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        const isHistorical = treatmentDateTime < launchDate;
-        
-        // TEMPORARILY DISABLE HISTORICAL FILTERING
-        // if (isHistorical) {
-        //   return false; // Filter out historical treatments
-        // }
-      }
-    }
-
-    if (!matchesDateRange(localDate, dateFrom, dateTo)) {
-      return false;
-    }
-
-    if (!matchesDoctorFilter(doctors, doctorFilter)) {
-      return false;
-    }
-    
-    // Then filter by search term - handle null paciente data
-    if (!searchTerm) {
-      return true; // Show all if no search term
-    }
-    
-    return treatment.paciente?.nombre_completo?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-           treatment.paciente?.numero_identidad?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-           treatment.paciente?.telefono?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-           treatment.paciente_id?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-           treatment.id?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-           treatment.tratamientos_realizados?.some(tr => 
-             tr.nombre_tratamiento?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-             tr.codigo_tratamiento?.toLowerCase().includes(searchTerm.toLowerCase())
-           );
-  }).map(({ treatment }) => treatment).sort((a, b) => {
-    let comparison = 0;
-    
-    switch (sortBy) {
-      case 'paciente':
-        comparison = (a.paciente?.nombre_completo || '').localeCompare(b.paciente?.nombre_completo || '');
-        break;
-      case 'fecha':
-        comparison = new Date(a.fecha_cita || 0).getTime() - new Date(b.fecha_cita || 0).getTime();
-        break;
-      case 'doctor':
-        comparison = (a.paciente_doctor || a.paciente?.doctor || '').localeCompare(b.paciente_doctor || b.paciente?.doctor || '');
-        break;
-      case 'tratamientos':
-        comparison = ((a.tratamientos_realizados?.length || 0) + (a.tratamientos_inventario?.length || 0)) - ((b.tratamientos_realizados?.length || 0) + (b.tratamientos_inventario?.length || 0));
-        break;
-      case 'total':
-        comparison = (a.total_final || 0) - (b.total_final || 0);
-        break;
-      case 'estado':
-        // Sort by the same payment status the Estado column renders
-        // (PaymentService.calculatePaymentStatus: pendiente / parcialmente_pagado
-        // / pagado). The previous fields (pagado / pagado_totalmente) did not
-        // reflect the column, so the order looked wrong.
-        {
-          const statusA = paymentStatusFor(a.total_final, a.monto_pagado);
-          const statusB = paymentStatusFor(b.total_final, b.monto_pagado);
-          comparison = comparePaymentStatus(statusA, statusB, sortOrder);
-
-          // If status is the same, use a secondary sort by fecha to maintain consistent ordering
-          if (comparison === 0) {
-            const dateA = new Date(a.fecha_cita || 0).getTime();
-            const dateB = new Date(b.fecha_cita || 0).getTime();
-            comparison = sortOrder === 'asc' ? dateA - dateB : dateB - dateA;
-          }
-        }
-
-        return comparison; // Return early for estado since we handled order here
-    }
-    
-    return sortOrder === 'asc' ? comparison : -comparison;
-  });
 
   // Payment management functions
   const loadPaymentInfo = async (treatmentId: string) => {
@@ -973,22 +1005,32 @@ function TratamientosCompletadosPageContent() {
   };
 
   // Pagination calculations
-  const totalTreatments = filteredTreatments.length;
-  const totalPages = Math.ceil(totalTreatments / recordsPerPagePref);
+  const totalTreatments = serverTotalCount;
+  const totalPages = serverTotalPages;
   const startIndex = (currentPage - 1) * recordsPerPagePref;
   const endIndex = startIndex + recordsPerPagePref;
-  const currentTreatments = filteredTreatments.slice(startIndex, endIndex);
+  const currentTreatments = completedTreatments;
 
-  // Reset to page 1 when search term, records per page, sort by, sort order, or any filter changes
+  // Reset to page 1 when records per page, sort by, sort order, or any filter changes
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, recordsPerPagePref, sortBy, sortOrder, doctorFilter, dateFrom, dateTo]);
+  }, [recordsPerPagePref, sortBy, sortOrder, doctorFilter, paymentStatus, dateFrom, dateTo]);
+
+  useEffect(() => {
+    if (serverTotalPages > 0 && currentPage > serverTotalPages) {
+      setCurrentPage(serverTotalPages);
+    } else if (serverTotalPages === 0 && currentPage > 1 && !isFetching && !loading) {
+      setCurrentPage(1);
+    }
+  }, [serverTotalPages, currentPage, isFetching, loading]);
 
   const handleRecordsPerPageChange = (value: number) => {
     setRecordsPerPagePref(value);
   };
 
   const handlePageChange = (page: number) => {
+    if (page < 1) return;
+    if (totalPages > 0 && page > totalPages) return;
     setCurrentPage(page);
   };
 
@@ -1001,6 +1043,7 @@ function TratamientosCompletadosPageContent() {
     recordsPerPage: recordsPerPagePref,
     onRecordsPerPageChange: handleRecordsPerPageChange,
     onPageChange: handlePageChange,
+    colorScheme: resolvedTheme,
   };
 
   if (loading) {
@@ -1081,6 +1124,8 @@ function TratamientosCompletadosPageContent() {
           doctorFilter={doctorFilter}
           onDoctorChange={handleDoctorFilterChange}
           doctorOptions={doctorOptions}
+          paymentStatus={paymentStatus}
+          onPaymentStatusChange={setPaymentStatus}
           dateFrom={dateFrom}
           onDateFromChange={setDateFrom}
           dateTo={dateTo}
@@ -1092,8 +1137,8 @@ function TratamientosCompletadosPageContent() {
           onSortByChange={(value) => setSortBy(value)}
           sortOrder={sortOrder}
           onToggleSortOrder={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
-          visibleCount={filteredTreatments.length}
-          totalCount={completedTreatments.length}
+          visibleCount={completedTreatments.length}
+          totalCount={serverTotalCount}
           hasActiveFilters={hasActiveFilters}
           onClearFilters={clearFilters}
           colorScheme={resolvedTheme}
@@ -1198,6 +1243,10 @@ function TratamientosCompletadosPageContent() {
           </div>
         )}
 
+        <div
+          aria-busy={isFetching}
+          className={cn('transition-opacity duration-200', isFetching && 'opacity-60')}
+        >
         {currentTreatments.length === 0 ? (
           <div className={cn(GLASS_PANEL, 'px-6 py-14 text-center')}>
             <span className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-slate-800/70 dark:text-slate-500">
@@ -1248,6 +1297,7 @@ function TratamientosCompletadosPageContent() {
 
           </div>
         )}
+        </div>
       </main>
 
       {/* Payment Management Modal */}

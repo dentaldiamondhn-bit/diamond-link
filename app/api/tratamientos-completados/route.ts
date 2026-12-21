@@ -1,12 +1,125 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { clerkClient } from '@clerk/nextjs/server';
 import { CompletedTreatmentService } from '@/services/completedTreatmentService';
 import { TreatmentService } from '@/services/treatmentService';
+import { requireSession } from '@/lib/apiClerk';
+import {
+  normalizeDoctorName,
+} from '@/lib/treatments/completedTreatmentFilters';
+import {
+  parseCompletedTreatmentsPageQuery,
+  type CompletedTreatmentsPageRequest,
+} from '@/lib/treatments/completedTreatmentPagination';
 
+export const runtime = 'nodejs';
 
+const PAGINATED_QUERY_KEYS = [
+  'page',
+  'pageSize',
+  'page_size',
+  'doctorId',
+  'doctor_id',
+  'paymentStatus',
+  'payment_status',
+  'sortBy',
+  'sort_by',
+  'sortDir',
+  'sort_dir',
+  'pacienteId',
+  'startDate',
+  'endDate',
+];
+
+const PAGINATED_ALLOWED_ROLES = new Set([
+  'tech_support',
+  'admin',
+  'master_admin',
+  'doctor',
+  'staff',
+]);
+
+function emptyPageResponse(params: CompletedTreatmentsPageRequest) {
+  return NextResponse.json({
+    rows: [],
+    totalCount: 0,
+    page: params.page,
+    pageSize: params.pageSize,
+    totalPages: 0,
+  });
+}
+
+async function resolveDoctorScope(
+  sessionUserId: string,
+  params: CompletedTreatmentsPageRequest,
+): Promise<
+  | { allowed: true; doctorId?: string }
+  | { allowed: false }
+> {
+  let email: string | undefined;
+  try {
+    const client = await clerkClient();
+    const user = await client.users.getUser(sessionUserId);
+    email = user.emailAddresses?.[0]?.emailAddress;
+  } catch (error) {
+    console.error('Error fetching Clerk user for doctor scoping:', error);
+  }
+
+  const doctor = await CompletedTreatmentService.resolveDoctorByIdentity({
+    email,
+    userId: sessionUserId,
+  });
+  if (!doctor) return { allowed: false };
+  if (doctor.isOwner) {
+    return { allowed: true, doctorId: params.doctorId };
+  }
+
+  if (!params.doctorId) {
+    return { allowed: true, doctorId: doctor.id };
+  }
+
+  const requested = await CompletedTreatmentService.resolveDoctorSelector(params.doctorId);
+  if (!requested) return { allowed: false };
+  const matchesOwnDoctor = requested.id
+    ? requested.id === doctor.id
+    : normalizeDoctorName(requested.name) === normalizeDoctorName(doctor.name);
+  if (!matchesOwnDoctor) return { allowed: false };
+  return { allowed: true, doctorId: doctor.id };
+}
 
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
+    const isPaginatedRequest = PAGINATED_QUERY_KEYS.some((key) => searchParams.has(key));
+
+    if (isPaginatedRequest) {
+      const parsed = parseCompletedTreatmentsPageQuery(searchParams);
+      if (parsed.ok === false) {
+        return NextResponse.json({ error: parsed.error }, { status: 400 });
+      }
+
+      const session = await requireSession();
+      if (session.ok === false) return session.response;
+
+      const role = String(session.role || '').trim().toLowerCase();
+      if (!PAGINATED_ALLOWED_ROLES.has(role)) {
+        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      }
+
+      let scope: { doctorId?: string } = {};
+      if (role === 'doctor') {
+        const resolvedScope = await resolveDoctorScope(session.userId, parsed.params);
+        if (!resolvedScope.allowed) return emptyPageResponse(parsed.params);
+        scope = { doctorId: resolvedScope.doctorId };
+      }
+
+      const result = await CompletedTreatmentService.getCompletedTreatmentsPage(
+        role === 'doctor' && scope.doctorId !== undefined
+          ? { ...parsed.params, doctorId: scope.doctorId }
+          : parsed.params,
+      );
+      return NextResponse.json(result);
+    }
+
     const search = searchParams.get('search');
     const pacienteId = searchParams.get('paciente_id');
     const startDate = searchParams.get('start_date');

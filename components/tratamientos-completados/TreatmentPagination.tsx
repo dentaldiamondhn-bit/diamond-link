@@ -27,6 +27,7 @@ export default function TreatmentPagination({
   onRecordsPerPageChange,
   onPageChange,
   variant = 'standalone',
+  colorScheme,
 }: {
   totalTreatments: number;
   startIndex: number;
@@ -37,6 +38,7 @@ export default function TreatmentPagination({
   onRecordsPerPageChange: (value: number) => void;
   onPageChange: (page: number) => void;
   variant?: 'attached' | 'standalone';
+  colorScheme?: string;
 }) {
   const pageNumbers = getPaginationNumbers(currentPage, totalPages);
 
@@ -76,6 +78,7 @@ export default function TreatmentPagination({
               id="records-per-page"
               value={recordsPerPage}
               onChange={(event) => onRecordsPerPageChange(Number(event.target.value))}
+              style={colorScheme ? { colorScheme } : undefined}
               className={cn(
                 GLASS_INSET,
                 'h-10 w-20 cursor-pointer appearance-none py-0 pl-4 pr-8 text-sm font-medium leading-none shadow-sm',
