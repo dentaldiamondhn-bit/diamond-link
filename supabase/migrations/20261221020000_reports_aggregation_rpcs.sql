@@ -259,18 +259,19 @@ WITH bounds AS (
     (((p_end + 1)::text || 'T06:00:00.000Z')::timestamptz) AS end_ts
 ),
 deduplicated_details AS (
-  SELECT DISTINCT ON (id)
-    id,
-    tratamiento_completado_id,
-    doctor_name,
-    paciente_id,
-    precio_final,
-    cantidad,
-    creado_en
-  FROM public.vista_tratamientos_realizados_detalles
-  WHERE creado_en >= bounds.start_ts
-    AND creado_en < bounds.end_ts
-  ORDER BY id, creado_en DESC
+  SELECT DISTINCT ON (v.id)
+    v.id,
+    v.tratamiento_completado_id,
+    v.doctor_name,
+    v.paciente_id,
+    v.precio_final,
+    v.cantidad,
+    v.creado_en
+  FROM public.vista_tratamientos_realizados_detalles v
+  CROSS JOIN bounds b
+  WHERE v.creado_en >= b.start_ts
+    AND v.creado_en < b.end_ts
+  ORDER BY v.id, v.creado_en DESC
 ),
 doctors_list AS (
   SELECT d.id, d.name, d.specialty, d.is_owner
