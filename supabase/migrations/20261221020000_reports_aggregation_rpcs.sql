@@ -223,6 +223,13 @@ $$;
 --    and honorarios (total, pagado, pendiente, clinica) from doctor_fee_splits
 --    regardless of saldo_positivo. Clinic owners (is_owner = true) show 0
 --    specialist splits (they keep the clinic share).
+--
+--    citas_completadas / pacientes / tratamientos / facturado are attributed to
+--    the performing doctor (vista_tratamientos_realizados_detalles.doctor_name),
+--    falling back to patients.doctor when the item's doctor_name is null/empty.
+--    This ensures specialists (e.g. Dra. Melissa Escalante, Dr. Gustavo Urtecho)
+--    show their own treatments/revenue even when the patient's primary doctor
+--    is Dra. Sully Calix.
 CREATE OR REPLACE FUNCTION public.get_reports_doctor_performance(
   p_start date,
   p_end date
@@ -243,19 +250,20 @@ doctors_list AS (
 ),
 doctor_treatments AS (
   SELECT
-    d.id AS doctor_id,
-    count(tc.id) AS citas_completadas,
-    count(DISTINCT tc.paciente_id) AS pacientes,
-    count(tc.id) AS tratamientos,
-    coalesce(sum(tc.total_final), 0) AS facturado
-  FROM doctors_list d
+    dl.id AS doctor_id,
+    count(DISTINCT v.tratamiento_completado_id) AS citas_completadas,
+    count(DISTINCT v.paciente_id) AS pacientes,
+    count(v.id) AS tratamientos,
+    coalesce(sum(v.precio_final * v.cantidad), 0) AS facturado
+  FROM doctors_list dl
   CROSS JOIN bounds b
-  LEFT JOIN public.patients pt ON pt.doctor = d.name
-  LEFT JOIN public.tratamientos_completados tc
-    ON tc.paciente_id = pt.paciente_id
-   AND tc.fecha_cita >= b.start_ts
-   AND tc.fecha_cita < b.end_ts
-  GROUP BY d.id, d.name, d.specialty, d.is_owner
+  LEFT JOIN public.vista_tratamientos_realizados_detalles v
+    ON v.creado_en >= b.start_ts
+   AND v.creado_en < b.end_ts
+  LEFT JOIN public.patients pt ON pt.paciente_id = v.paciente_id
+  WHERE coalesce(nullif(v.doctor_name, ''), pt.doctor) = dl.name
+     OR v.id IS NULL
+  GROUP BY dl.id, dl.name, dl.specialty, dl.is_owner
 ),
 doctor_payments AS (
   SELECT
@@ -291,7 +299,7 @@ doctor_fee_splits AS (
     AND py.fecha_pago < b.end_ts
   GROUP BY dfs.doctor_id
 )
-SELECT json_agg(json_build_object(
+SELECT coalesce(json_agg(json_build_object(
   'doctorId', dl.id,
   'doctorName', dl.name,
   'specialty', dl.specialty,
@@ -304,7 +312,7 @@ SELECT json_agg(json_build_object(
   'honorariosPagadoHnl', CASE WHEN dl.is_owner THEN 0 ELSE round(coalesce(dfs.honorarios_pagado, 0)::numeric, 2) END,
   'honorariosPendienteHnl', CASE WHEN dl.is_owner THEN 0 ELSE round(coalesce(dfs.honorarios_pendiente, 0)::numeric, 2) END,
   'retencionClinicaHnl', CASE WHEN dl.is_owner THEN round(coalesce(dp.cobrado, 0)::numeric, 2) ELSE round(coalesce(dfs.honorarios_clinica, 0)::numeric, 2) END
-) ORDER BY dl.name) AS performance
+) ORDER BY dl.name), '[]'::json) AS performance
 FROM doctors_list dl
 LEFT JOIN doctor_treatments dt ON dt.doctor_id = dl.id
 LEFT JOIN doctor_payments dp ON dp.doctor_name = dl.name
