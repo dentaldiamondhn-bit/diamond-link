@@ -284,7 +284,7 @@ doctor_treatments AS (
     count(DISTINCT v.tratamiento_completado_id) AS citas_completadas,
     count(DISTINCT coalesce(v.paciente_id, tc.paciente_id)) AS pacientes,
     count(DISTINCT v.tratamiento_completado_id) AS tratamientos,
-    coalesce(sum(v.precio_final * v.cantidad), 0) AS facturado
+    coalesce(sum(v.precio_final), 0) AS facturado
   FROM doctors_list dl
   CROSS JOIN bounds b
   LEFT JOIN deduplicated_details v

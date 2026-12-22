@@ -1329,7 +1329,7 @@ export default function ReportsPage() {
                                       <XAxis dataKey="label" stroke={chartAxisStroke} fontSize={12} />
                                       <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} />
                                       <Tooltip content={<CustomTooltip />} />
-                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
+                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 20 }} iconType="circle" iconSize={8} />
                                       <Bar
                                         name="Completados"
                                         dataKey="tratamientosCompletados"
@@ -1351,7 +1351,7 @@ export default function ReportsPage() {
                                       <XAxis dataKey="label" stroke={chartAxisStroke} fontSize={12} />
                                       <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} />
                                       <Tooltip content={<CustomTooltip />} />
-                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
+                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 20 }} iconType="circle" iconSize={8} />
                                       <Line
                                         type="monotone"
                                         name="Completados"
@@ -1377,7 +1377,7 @@ export default function ReportsPage() {
                                       <XAxis dataKey="label" stroke={chartAxisStroke} fontSize={12} />
                                       <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} />
                                       <Tooltip content={<CustomTooltip />} />
-                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
+                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 20 }} iconType="circle" iconSize={8} />
                                       <Bar
                                         name="Completados"
                                         dataKey="tratamientosCompletados"
@@ -1401,7 +1401,7 @@ export default function ReportsPage() {
                                       <XAxis dataKey="label" stroke={chartAxisStroke} fontSize={12} />
                                       <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} />
                                       <Tooltip content={<CustomTooltip />} />
-                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
+                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 20 }} iconType="circle" iconSize={8} />
                                       <Bar
                                         name="Completados"
                                         dataKey="tratamientosCompletados"
@@ -1453,7 +1453,7 @@ export default function ReportsPage() {
                                       <XAxis dataKey="label" stroke={chartAxisStroke} fontSize={12} />
                                       <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} />
                                       <Tooltip content={<CustomTooltip />} />
-                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
+                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 20 }} iconType="circle" iconSize={8} />
                                       <Area
                                         type="monotone"
                                         name="Completados"
@@ -1557,7 +1557,7 @@ export default function ReportsPage() {
                                       <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} angle={-30} textAnchor="end" />
                                       <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} width={36} />
                                       <Tooltip content={<CustomTooltip />} />
-                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
+                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 20 }} iconType="circle" iconSize={8} />
                                       <Line type="monotone" dataKey="tratamientos" name="Tratamientos" stroke={COLORS.blue} strokeWidth={2} dot={{ r: 3, strokeWidth: 2 }} activeDot={{ r: 5, strokeWidth: 2 }} />
                                       <Line type="monotone" dataKey="pacientes" name="Pacientes" stroke={COLORS.green} strokeWidth={2} dot={{ r: 3, strokeWidth: 2 }} activeDot={{ r: 5, strokeWidth: 2 }} />
                                       <Line type="monotone" dataKey="citasCompletadas" name="Citas Completadas" stroke={COLORS.cyan} strokeWidth={2} dot={{ r: 3, strokeWidth: 2 }} activeDot={{ r: 5, strokeWidth: 2 }} />
@@ -1568,7 +1568,7 @@ export default function ReportsPage() {
                                       <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} angle={-30} textAnchor="end" />
                                       <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} width={36} />
                                       <Tooltip content={<CustomTooltip />} cursor={{ fill: resolvedTheme === 'dark' ? 'rgba(148,163,184,0.08)' : 'rgba(148,163,184,0.12)' }} />
-                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
+                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 20 }} iconType="circle" iconSize={8} />
                                       <Bar dataKey="tratamientos" name="Tratamientos" fill={COLORS.blue} radius={[6, 6, 0, 0]} stackId="volumen" />
                                       <Bar dataKey="pacientes" name="Pacientes" fill={COLORS.green} radius={[6, 6, 0, 0]} stackId="volumen" />
                                       <Bar dataKey="citasCompletadas" name="Citas Completadas" fill={COLORS.cyan} radius={[6, 6, 0, 0]} stackId="volumen" />
@@ -1579,7 +1579,7 @@ export default function ReportsPage() {
                                       <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} angle={-30} textAnchor="end" />
                                       <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} width={36} />
                                       <Tooltip content={<CustomTooltip />} cursor={{ fill: resolvedTheme === 'dark' ? 'rgba(148,163,184,0.08)' : 'rgba(148,163,184,0.12)' }} />
-                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
+                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 20 }} iconType="circle" iconSize={8} />
                                       <Bar dataKey="tratamientos" name="Tratamientos" fill={COLORS.blue} radius={[6, 6, 0, 0]} maxBarSize={32} fillOpacity={0.6} />
                                       <Bar dataKey="pacientes" name="Pacientes" fill={COLORS.green} radius={[6, 6, 0, 0]} maxBarSize={32} fillOpacity={0.6} />
                                       <Bar dataKey="citasCompletadas" name="Citas Completadas" fill={COLORS.cyan} radius={[6, 6, 0, 0]} maxBarSize={32} fillOpacity={0.6} />
@@ -1593,7 +1593,7 @@ export default function ReportsPage() {
                                       <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} angle={-30} textAnchor="end" />
                                       <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} width={36} />
                                       <Tooltip content={<CustomTooltip />} />
-                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
+                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 20 }} iconType="circle" iconSize={8} />
                                       <Area type="monotone" dataKey="tratamientos" name="Tratamientos" stroke={COLORS.blue} strokeWidth={2} fill={COLORS.blue} fillOpacity={0.2} />
                                       <Area type="monotone" dataKey="pacientes" name="Pacientes" stroke={COLORS.green} strokeWidth={2} fill={COLORS.green} fillOpacity={0.2} />
                                       <Area type="monotone" dataKey="citasCompletadas" name="Citas Completadas" stroke={COLORS.cyan} strokeWidth={2} fill={COLORS.cyan} fillOpacity={0.2} />
@@ -1604,7 +1604,7 @@ export default function ReportsPage() {
                                       <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} angle={-30} textAnchor="end" />
                                       <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} width={36} />
                                       <Tooltip content={<CustomTooltip />} cursor={{ fill: resolvedTheme === 'dark' ? 'rgba(148,163,184,0.08)' : 'rgba(148,163,184,0.12)' }} />
-                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
+                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 20 }} iconType="circle" iconSize={8} />
                                       <Bar dataKey="tratamientos" name="Tratamientos" fill={COLORS.blue} radius={[6, 6, 0, 0]} />
                                       <Bar dataKey="pacientes" name="Pacientes" fill={COLORS.green} radius={[6, 6, 0, 0]} />
                                       <Bar dataKey="citasCompletadas" name="Citas Completadas" fill={COLORS.cyan} radius={[6, 6, 0, 0]} />
@@ -1628,7 +1628,7 @@ export default function ReportsPage() {
                                       <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} angle={-30} textAnchor="end" />
                                       <YAxis stroke={chartAxisStroke} fontSize={12} tickFormatter={formatCompactHnl} />
                                       <Tooltip content={<CustomTooltip />} formatter={(value) => formatCurrency(Number(value))} />
-                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
+                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 20 }} iconType="circle" iconSize={8} />
                                       <Line type="monotone" dataKey="facturado" name="Facturado (HNL)" stroke={COLORS.amber} strokeWidth={2} dot={{ r: 3, strokeWidth: 2 }} activeDot={{ r: 5, strokeWidth: 2 }} />
                                       <Line type="monotone" dataKey="cobrado" name="Cobrado (HNL)" stroke={COLORS.teal} strokeWidth={2} dot={{ r: 3, strokeWidth: 2 }} activeDot={{ r: 5, strokeWidth: 2 }} />
                                       <Line type="monotone" dataKey="honorarios" name="Honorarios (HNL)" stroke={COLORS.rose} strokeWidth={2} dot={{ r: 3, strokeWidth: 2 }} activeDot={{ r: 5, strokeWidth: 2 }} />
@@ -1653,7 +1653,7 @@ export default function ReportsPage() {
                                       <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} angle={-30} textAnchor="end" />
                                       <YAxis stroke={chartAxisStroke} fontSize={12} tickFormatter={formatCompactHnl} />
                                       <Tooltip content={<CustomTooltip />} formatter={(value) => formatCurrency(Number(value))} />
-                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
+                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 20 }} iconType="circle" iconSize={8} />
                                       <Area type="monotone" dataKey="facturado" name="Facturado (HNL)" stroke={COLORS.amber} strokeWidth={2} fill="url(#doctorFacturadoGradient)" />
                                       <Area type="monotone" dataKey="cobrado" name="Cobrado (HNL)" stroke={COLORS.teal} strokeWidth={2} fill="url(#doctorCobradoGradient)" />
                                       <Area type="monotone" dataKey="honorarios" name="Honorarios (HNL)" stroke={COLORS.rose} strokeWidth={2} fill="url(#doctorHonorariosGradient)" />
@@ -1664,7 +1664,7 @@ export default function ReportsPage() {
                                       <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} angle={-30} textAnchor="end" />
                                       <YAxis stroke={chartAxisStroke} fontSize={12} tickFormatter={formatCompactHnl} />
                                       <Tooltip content={<CustomTooltip />} formatter={(value) => formatCurrency(Number(value))} cursor={{ fill: resolvedTheme === 'dark' ? 'rgba(148,163,184,0.08)' : 'rgba(148,163,184,0.12)' }} />
-                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
+                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 20 }} iconType="circle" iconSize={8} />
                                       <Bar dataKey="facturado" name="Facturado (HNL)" fill={COLORS.amber} radius={[6, 6, 0, 0]} maxBarSize={32} stackId="finance" />
                                       <Bar dataKey="cobrado" name="Cobrado (HNL)" fill={COLORS.teal} radius={[6, 6, 0, 0]} maxBarSize={32} stackId="finance" />
                                       <Bar dataKey="honorarios" name="Honorarios (HNL)" fill={COLORS.rose} radius={[6, 6, 0, 0]} maxBarSize={32} stackId="finance" />
@@ -1675,7 +1675,7 @@ export default function ReportsPage() {
                                       <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} angle={-30} textAnchor="end" />
                                       <YAxis stroke={chartAxisStroke} fontSize={12} tickFormatter={formatCompactHnl} />
                                       <Tooltip content={<CustomTooltip />} formatter={(value) => formatCurrency(Number(value))} cursor={{ fill: resolvedTheme === 'dark' ? 'rgba(148,163,184,0.08)' : 'rgba(148,163,184,0.12)' }} />
-                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
+                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 20 }} iconType="circle" iconSize={8} />
                                       <Bar dataKey="facturado" name="Facturado (HNL)" fill={COLORS.amber} radius={[6, 6, 0, 0]} maxBarSize={32} fillOpacity={0.6} />
                                       <Bar dataKey="cobrado" name="Cobrado (HNL)" fill={COLORS.teal} radius={[6, 6, 0, 0]} maxBarSize={32} fillOpacity={0.6} />
                                       <Bar dataKey="honorarios" name="Honorarios (HNL)" fill={COLORS.rose} radius={[6, 6, 0, 0]} maxBarSize={32} fillOpacity={0.6} />
@@ -1689,7 +1689,7 @@ export default function ReportsPage() {
                                       <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} angle={-30} textAnchor="end" />
                                       <YAxis stroke={chartAxisStroke} fontSize={12} tickFormatter={formatCompactHnl} />
                                       <Tooltip content={<CustomTooltip />} formatter={(value) => formatCurrency(Number(value))} cursor={{ fill: resolvedTheme === 'dark' ? 'rgba(148,163,184,0.08)' : 'rgba(148,163,184,0.12)' }} />
-                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
+                                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 20 }} iconType="circle" iconSize={8} />
                                       <Bar dataKey="facturado" name="Facturado (HNL)" fill={COLORS.amber} radius={[6, 6, 0, 0]} maxBarSize={32} />
                                       <Bar dataKey="cobrado" name="Cobrado (HNL)" fill={COLORS.teal} radius={[6, 6, 0, 0]} maxBarSize={32} />
                                       <Bar dataKey="honorarios" name="Honorarios (HNL)" fill={COLORS.rose} radius={[6, 6, 0, 0]} maxBarSize={32} />
