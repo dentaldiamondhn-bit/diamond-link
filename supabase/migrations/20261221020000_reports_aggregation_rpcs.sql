@@ -258,6 +258,20 @@ WITH bounds AS (
     (p_start::text || 'T06:00:00.000Z')::timestamptz AS start_ts,
     (((p_end + 1)::text || 'T06:00:00.000Z')::timestamptz) AS end_ts
 ),
+deduplicated_details AS (
+  SELECT DISTINCT ON (id)
+    id,
+    tratamiento_completado_id,
+    doctor_name,
+    paciente_id,
+    precio_final,
+    cantidad,
+    creado_en
+  FROM public.vista_tratamientos_realizados_detalles
+  WHERE creado_en >= bounds.start_ts
+    AND creado_en < bounds.end_ts
+  ORDER BY id, creado_en DESC
+),
 doctors_list AS (
   SELECT d.id, d.name, d.specialty, d.is_owner
   FROM public.doctors d
@@ -268,11 +282,11 @@ doctor_treatments AS (
     dl.id AS doctor_id,
     count(DISTINCT v.tratamiento_completado_id) AS citas_completadas,
     count(DISTINCT coalesce(v.paciente_id, tc.paciente_id)) AS pacientes,
-    count(v.id) AS tratamientos,
+    count(DISTINCT v.tratamiento_completado_id) AS tratamientos,
     coalesce(sum(v.precio_final * v.cantidad), 0) AS facturado
   FROM doctors_list dl
   CROSS JOIN bounds b
-  LEFT JOIN public.vista_tratamientos_realizados_detalles v
+  LEFT JOIN deduplicated_details v
     ON v.creado_en >= b.start_ts
    AND v.creado_en < b.end_ts
   LEFT JOIN public.tratamientos_completados tc ON tc.id = v.tratamiento_completado_id

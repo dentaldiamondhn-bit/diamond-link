@@ -1552,9 +1552,9 @@ export default function ReportsPage() {
                                 </div>
                                 <ResponsiveContainer width="100%" height={300}>
                                   {doctorVolumeChartType === 'line' ? (
-                                    <LineChart data={doctorChartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                                    <LineChart data={doctorChartData} margin={{ top: 8, right: 8, left: -12, bottom: 24 }}>
                                       <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} vertical={false} />
-                                      <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} />
+                                      <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} angle={-30} textAnchor="end" />
                                       <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} width={36} />
                                       <Tooltip content={<CustomTooltip />} />
                                       <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
@@ -1563,9 +1563,9 @@ export default function ReportsPage() {
                                       <Line type="monotone" dataKey="citasCompletadas" name="Citas Completadas" stroke={COLORS.cyan} strokeWidth={2} dot={{ r: 3, strokeWidth: 2 }} activeDot={{ r: 5, strokeWidth: 2 }} />
                                     </LineChart>
                                   ) : doctorVolumeChartType === 'stacked' ? (
-                                    <BarChart data={doctorChartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }} barGap={4} barCategoryGap="10%" maxBarSize={32}>
+                                    <BarChart data={doctorChartData} margin={{ top: 8, right: 8, left: -12, bottom: 24 }} barGap={4} barCategoryGap="10%" maxBarSize={32}>
                                       <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} vertical={false} />
-                                      <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} />
+                                      <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} angle={-30} textAnchor="end" />
                                       <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} width={36} />
                                       <Tooltip content={<CustomTooltip />} cursor={{ fill: resolvedTheme === 'dark' ? 'rgba(148,163,184,0.08)' : 'rgba(148,163,184,0.12)' }} />
                                       <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
@@ -1574,9 +1574,9 @@ export default function ReportsPage() {
                                       <Bar dataKey="citasCompletadas" name="Citas Completadas" fill={COLORS.cyan} radius={[6, 6, 0, 0]} stackId="volumen" />
                                     </BarChart>
                                   ) : doctorVolumeChartType === 'mixed' ? (
-                                    <ComposedChart data={doctorChartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                                    <ComposedChart data={doctorChartData} margin={{ top: 8, right: 8, left: -12, bottom: 24 }}>
                                       <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} vertical={false} />
-                                      <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} />
+                                      <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} angle={-30} textAnchor="end" />
                                       <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} width={36} />
                                       <Tooltip content={<CustomTooltip />} cursor={{ fill: resolvedTheme === 'dark' ? 'rgba(148,163,184,0.08)' : 'rgba(148,163,184,0.12)' }} />
                                       <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
@@ -1588,9 +1588,9 @@ export default function ReportsPage() {
                                       <Line type="monotone" dataKey="citasCompletadas" name="Citas Completadas (tendencia)" stroke={COLORS.cyan} strokeWidth={2} dot={{ r: 3, strokeWidth: 2 }} activeDot={{ r: 5, strokeWidth: 2 }} />
                                     </ComposedChart>
                                   ) : doctorVolumeChartType === 'area' ? (
-                                    <AreaChart data={doctorChartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                                    <AreaChart data={doctorChartData} margin={{ top: 8, right: 8, left: -12, bottom: 24 }}>
                                       <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} vertical={false} />
-                                      <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} />
+                                      <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} angle={-30} textAnchor="end" />
                                       <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} width={36} />
                                       <Tooltip content={<CustomTooltip />} />
                                       <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
@@ -1599,9 +1599,9 @@ export default function ReportsPage() {
                                       <Area type="monotone" dataKey="citasCompletadas" name="Citas Completadas" stroke={COLORS.cyan} strokeWidth={2} fill={COLORS.cyan} fillOpacity={0.2} />
                                     </AreaChart>
                                   ) : (
-                                    <BarChart data={doctorChartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }} barGap={4} barCategoryGap="10%" maxBarSize={32}>
+                                    <BarChart data={doctorChartData} margin={{ top: 8, right: 8, left: -12, bottom: 24 }} barGap={4} barCategoryGap="10%" maxBarSize={32}>
                                       <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} vertical={false} />
-                                      <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} />
+                                      <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} angle={-30} textAnchor="end" />
                                       <YAxis stroke={chartAxisStroke} fontSize={12} allowDecimals={false} width={36} />
                                       <Tooltip content={<CustomTooltip />} cursor={{ fill: resolvedTheme === 'dark' ? 'rgba(148,163,184,0.08)' : 'rgba(148,163,184,0.12)' }} />
                                       <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
@@ -1623,9 +1623,9 @@ export default function ReportsPage() {
                                 </div>
                                 <ResponsiveContainer width="100%" height={300}>
                                   {doctorFinanceChartType === 'line' ? (
-                                    <LineChart data={doctorChartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                                    <LineChart data={doctorChartData} margin={{ top: 8, right: 8, left: -12, bottom: 24 }}>
                                       <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} vertical={false} />
-                                      <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} />
+                                      <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} angle={-30} textAnchor="end" />
                                       <YAxis stroke={chartAxisStroke} fontSize={12} tickFormatter={formatCompactHnl} />
                                       <Tooltip content={<CustomTooltip />} formatter={(value) => formatCurrency(Number(value))} />
                                       <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
@@ -1634,7 +1634,7 @@ export default function ReportsPage() {
                                       <Line type="monotone" dataKey="honorarios" name="Honorarios (HNL)" stroke={COLORS.rose} strokeWidth={2} dot={{ r: 3, strokeWidth: 2 }} activeDot={{ r: 5, strokeWidth: 2 }} />
                                     </LineChart>
                                   ) : doctorFinanceChartType === 'area' ? (
-                                    <AreaChart data={doctorChartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                                    <AreaChart data={doctorChartData} margin={{ top: 8, right: 8, left: -12, bottom: 24 }}>
                                       <defs>
                                         <linearGradient id="doctorFacturadoGradient" x1="0" y1="0" x2="0" y2="1">
                                           <stop offset="5%" stopColor={COLORS.amber} stopOpacity={0.35} />
@@ -1650,7 +1650,7 @@ export default function ReportsPage() {
                                         </linearGradient>
                                       </defs>
                                       <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} vertical={false} />
-                                      <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} />
+                                      <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} angle={-30} textAnchor="end" />
                                       <YAxis stroke={chartAxisStroke} fontSize={12} tickFormatter={formatCompactHnl} />
                                       <Tooltip content={<CustomTooltip />} formatter={(value) => formatCurrency(Number(value))} />
                                       <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
@@ -1659,9 +1659,9 @@ export default function ReportsPage() {
                                       <Area type="monotone" dataKey="honorarios" name="Honorarios (HNL)" stroke={COLORS.rose} strokeWidth={2} fill="url(#doctorHonorariosGradient)" />
                                     </AreaChart>
                                   ) : doctorFinanceChartType === 'stacked' ? (
-                                    <BarChart data={doctorChartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }} barGap={4} barCategoryGap="10%" maxBarSize={32}>
+                                    <BarChart data={doctorChartData} margin={{ top: 8, right: 8, left: -12, bottom: 24 }} barGap={4} barCategoryGap="10%" maxBarSize={32}>
                                       <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} vertical={false} />
-                                      <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} />
+                                      <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} angle={-30} textAnchor="end" />
                                       <YAxis stroke={chartAxisStroke} fontSize={12} tickFormatter={formatCompactHnl} />
                                       <Tooltip content={<CustomTooltip />} formatter={(value) => formatCurrency(Number(value))} cursor={{ fill: resolvedTheme === 'dark' ? 'rgba(148,163,184,0.08)' : 'rgba(148,163,184,0.12)' }} />
                                       <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
@@ -1670,9 +1670,9 @@ export default function ReportsPage() {
                                       <Bar dataKey="honorarios" name="Honorarios (HNL)" fill={COLORS.rose} radius={[6, 6, 0, 0]} maxBarSize={32} stackId="finance" />
                                     </BarChart>
                                   ) : doctorFinanceChartType === 'mixed' ? (
-                                    <ComposedChart data={doctorChartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                                    <ComposedChart data={doctorChartData} margin={{ top: 8, right: 8, left: -12, bottom: 24 }}>
                                       <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} vertical={false} />
-                                      <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} />
+                                      <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} angle={-30} textAnchor="end" />
                                       <YAxis stroke={chartAxisStroke} fontSize={12} tickFormatter={formatCompactHnl} />
                                       <Tooltip content={<CustomTooltip />} formatter={(value) => formatCurrency(Number(value))} cursor={{ fill: resolvedTheme === 'dark' ? 'rgba(148,163,184,0.08)' : 'rgba(148,163,184,0.12)' }} />
                                       <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
@@ -1684,9 +1684,9 @@ export default function ReportsPage() {
                                       <Line type="monotone" dataKey="honorarios" name="Honorarios (tendencia)" stroke={COLORS.rose} strokeWidth={2} dot={{ r: 3, strokeWidth: 2 }} activeDot={{ r: 5, strokeWidth: 2 }} />
                                     </ComposedChart>
                                   ) : (
-                                    <BarChart data={doctorChartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }} barGap={4} barCategoryGap="10%" maxBarSize={32}>
+                                    <BarChart data={doctorChartData} margin={{ top: 8, right: 8, left: -12, bottom: 24 }} barGap={4} barCategoryGap="10%" maxBarSize={32}>
                                       <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} vertical={false} />
-                                      <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} />
+                                      <XAxis dataKey="shortName" interval={0} stroke={chartAxisStroke} fontSize={11} tickMargin={8} angle={-30} textAnchor="end" />
                                       <YAxis stroke={chartAxisStroke} fontSize={12} tickFormatter={formatCompactHnl} />
                                       <Tooltip content={<CustomTooltip />} formatter={(value) => formatCurrency(Number(value))} cursor={{ fill: resolvedTheme === 'dark' ? 'rgba(148,163,184,0.08)' : 'rgba(148,163,184,0.12)' }} />
                                       <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} iconType="circle" iconSize={8} />
