@@ -25,6 +25,7 @@ import {
 import { ExportReportStudioModal } from '@/components/reports/ExportReportStudioModal';
 import { CashFlowChart } from '@/components/ui/CashFlowChart';
 import { ChartTypeToggle, type ExtendedChartType } from '@/components/ui/ChartTypeToggle';
+import { Switch } from '@/components/ui/switch';
 import { MicroSparkline } from '@/components/ui/MicroSparkline';
 import type { ChartType as CashFlowChartType } from '@/components/ui/CashFlowChart';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -130,6 +131,18 @@ function getUniqueDoctorShortNames(doctors: DoctorPerformance[]): string[] {
     counts.set(base, occurrence);
     return occurrence > 1 ? `${base} ${occurrence}` : base;
   });
+}
+
+function hasDoctorActivity(d: DoctorPerformance): boolean {
+  return (
+    (d.citasCompletadas ?? 0) > 0 ||
+    (d.pacientes ?? 0) > 0 ||
+    (d.tratamientos ?? 0) > 0 ||
+    (d.facturado ?? 0) > 0 ||
+    (d.cobrado ?? 0) > 0 ||
+    (d.honorariosTotalHnl ?? 0) > 0 ||
+    (d.retencionClinicaHnl ?? 0) > 0
+  );
 }
 
 function formatCompactHnl(value: unknown): string {
@@ -514,6 +527,7 @@ export default function ReportsPage() {
   const [treatmentChartType, setTreatmentChartType] = useState<CashFlowChartType>('bar');
   const [doctorVolumeChartType, setDoctorVolumeChartType] = useState<CashFlowChartType>('bar');
   const [doctorFinanceChartType, setDoctorFinanceChartType] = useState<CashFlowChartType>('bar');
+  const [hideInactiveDoctors, setHideInactiveDoctors] = useState(true);
   const currentDatesRef = useRef<{ start: string; end: string }>({
     start: initialRange.startDate,
     end: initialRange.endDate,
@@ -877,8 +891,12 @@ export default function ReportsPage() {
     citasProgramadas: point.citasProgramadas,
   }));
 
-  const doctorShortNames = getUniqueDoctorShortNames(doctorPerformance);
-  const doctorChartData = doctorPerformance.map((doctor, index) => ({
+  const activeDoctors = hideInactiveDoctors
+    ? doctorPerformance.filter(hasDoctorActivity)
+    : doctorPerformance;
+
+  const doctorShortNames = getUniqueDoctorShortNames(activeDoctors);
+  const doctorChartData = activeDoctors.map((doctor, index) => ({
     fullName: doctor.name || 'Sin Doctor Asignado',
     shortName: doctorShortNames[index],
     tratamientos: Number(doctor.tratamientos) || 0,
@@ -1497,11 +1515,29 @@ export default function ReportsPage() {
 
                     {activeTab === 'doctors' && isAdminRole && (
                       <div className="space-y-5">
-                        {doctorPerformance.length === 0 ? (
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="inline-flex items-center gap-2 rounded-full border border-slate-200/80 bg-white/70 px-3 py-1.5 backdrop-blur-sm dark:border-white/[0.12] dark:bg-slate-900/60">
+                            <Switch
+                              checked={hideInactiveDoctors}
+                              onCheckedChange={setHideInactiveDoctors}
+                              aria-label="Ocultar doctores sin actividad"
+                            />
+                            <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                              Ocultar sin actividad
+                            </span>
+                          </div>
+                        </div>
+                        {activeDoctors.length === 0 ? (
                           <div role="status" className={cn(REPORT_CARD, 'px-5 py-12 text-center')}>
                             <FiUserCheck className="mx-auto h-9 w-9 text-slate-300 dark:text-slate-600" />
-                            <h3 className="mt-3 text-sm font-medium text-slate-900 dark:text-slate-100">Sin actividad de doctores</h3>
-                            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">No hay actividad registrada por doctores en este período</p>
+                            <h3 className="mt-3 text-sm font-medium text-slate-900 dark:text-slate-100">
+                              Sin actividad de doctores
+                            </h3>
+                            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                              {hideInactiveDoctors
+                                ? 'No hay doctores con actividad en este período (prueba desactivar "Ocultar sin actividad").'
+                                : 'No hay actividad registrada por doctores en este período'}
+                            </p>
                           </div>
                         ) : (
                           <>
@@ -1676,7 +1712,7 @@ export default function ReportsPage() {
                                     </tr>
                                   </thead>
                                   <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
-                                    {doctorPerformance.map((doctor, index) => (
+                                    {activeDoctors.map((doctor, index) => (
                                       <tr key={index} className="hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors">
                                         <td className="px-4 py-3 whitespace-nowrap">
                                           <div className="flex items-center gap-3">
