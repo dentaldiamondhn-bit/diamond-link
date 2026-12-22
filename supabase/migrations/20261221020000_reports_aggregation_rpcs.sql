@@ -143,6 +143,19 @@ current_patients_by_day AS (
   FROM current_treatments tc
   GROUP BY 1
 ),
+current_appointments_by_day AS (
+  SELECT
+    e.date::date AS fecha,
+    count(*) AS citas_programadas
+  FROM public.events e
+  CROSS JOIN bounds b
+  LEFT JOIN doctor d ON true
+  WHERE e.date >= b.start_date
+    AND e.date <= b.end_date
+    AND lower(coalesce(e.status, '')) <> 'cancelled'
+    AND (d.doctor_name IS NULL OR e.dentist = d.doctor_name)
+  GROUP BY 1
+),
 prior_payments AS (
   SELECT
     p.id,
@@ -204,7 +217,8 @@ SELECT json_build_object(
       'ingresos', round(coalesce(i.ingresos, 0)::numeric, 2),
       'facturado', round(coalesce(f.facturado, 0)::numeric, 2),
       'pacientes_atendidos', coalesce(pd.pacientes_atendidos, 0),
-      'tratamientos_completados', coalesce(f.tratamientos_completados, 0)
+      'tratamientos_completados', coalesce(f.tratamientos_completados, 0),
+      'citas_programadas', coalesce(ca.citas_programadas, 0)
     ) ORDER BY s.fecha), '[]'::json)
     FROM (
       SELECT generate_series(b.start_date, b.end_date, '1 day'::interval)::date AS fecha
@@ -213,6 +227,7 @@ SELECT json_build_object(
     LEFT JOIN current_ingresos_by_day i ON i.fecha = s.fecha
     LEFT JOIN current_series f ON f.fecha = s.fecha
     LEFT JOIN current_patients_by_day pd ON pd.fecha = s.fecha
+    LEFT JOIN current_appointments_by_day ca ON ca.fecha = s.fecha
   )
 );
 $$;

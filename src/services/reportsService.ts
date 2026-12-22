@@ -274,6 +274,7 @@ export interface OverviewSummaryPoint {
   pacientesAtendidos: number;
   tratamientosCompletados: number;
   tratamientosIndividuales: number;
+  citasProgramadas: number;
 }
 
 export interface OverviewSummary {
@@ -387,6 +388,7 @@ export class ReportsService {
       facturado: number;
       pacientes_atendidos: number;
       tratamientos_completados: number;
+      citas_programadas: number;
     }>;
   } | null> {
     try {
@@ -414,6 +416,7 @@ export class ReportsService {
           facturado?: number;
           pacientes_atendidos?: number;
           tratamientos_completados?: number;
+          citas_programadas?: number;
         }>;
       } | null;
       if (!payload) return null;
@@ -435,6 +438,7 @@ export class ReportsService {
           facturado: Number(s.facturado || 0),
           pacientes_atendidos: Number(s.pacientes_atendidos || 0),
           tratamientos_completados: Number(s.tratamientos_completados || 0),
+          citas_programadas: Number(s.citas_programadas || 0),
         })),
       };
     } catch (error) {
@@ -473,32 +477,32 @@ export class ReportsService {
       });
       if (error) throw error;
       const rows = (data as Array<{
-        doctorid?: string;
-        doctorname?: string;
+        doctorId?: string;
+        doctorName: string;
         specialty?: string | null;
-        citascompletadas?: number;
+        citasCompletadas?: number;
         pacientes?: number;
         tratamientos?: number;
         facturado?: number;
         cobrado?: number;
-        honorariostotalhnl?: number;
-        honorariospagadohnl?: number;
-        honorariospendientehnl?: number;
-        retencionclinicahnl?: number;
+        honorariosTotalHnl?: number;
+        honorariosPagadoHnl?: number;
+        honorariosPendienteHnl?: number;
+        retencionClinicaHnl?: number;
       }> | null) || [];
       return rows.map((r) => ({
-        doctorId: r.doctorid ?? '',
-        doctorName: r.doctorname ?? '',
+        doctorId: r.doctorId ?? '',
+        doctorName: r.doctorName ?? '',
         specialty: r.specialty ?? null,
-        citasCompletadas: Number(r.citascompletadas || 0),
+        citasCompletadas: Number(r.citasCompletadas || 0),
         pacientes: Number(r.pacientes || 0),
         tratamientos: Number(r.tratamientos || 0),
         facturado: Number(r.facturado || 0),
         cobrado: Number(r.cobrado || 0),
-        honorariosTotalHnl: Number(r.honorariostotalhnl || 0),
-        honorariosPagadoHnl: Number(r.honorariospagadohnl || 0),
-        honorariosPendienteHnl: Number(r.honorariospendientehnl || 0),
-        retencionClinicaHnl: Number(r.retencionclinicahnl || 0),
+        honorariosTotalHnl: Number(r.honorariosTotalHnl || 0),
+        honorariosPagadoHnl: Number(r.honorariosPagadoHnl || 0),
+        honorariosPendienteHnl: Number(r.honorariosPendienteHnl || 0),
+        retencionClinicaHnl: Number(r.retencionClinicaHnl || 0),
       }));
     } catch (error) {
       console.error('Doctor performance RPC unavailable, falling back to JS:', error);
@@ -2333,6 +2337,7 @@ export class ReportsService {
           pacientesAtendidos: 0,
           tratamientosCompletados: 0,
           tratamientosIndividuales: 0,
+          citasProgramadas: 0,
         })),
         insights: [],
       };
@@ -2356,6 +2361,7 @@ export class ReportsService {
           pacientesAtendidos: s ? s.pacientes_atendidos : 0,
           tratamientosCompletados: s ? s.tratamientos_completados : 0,
           tratamientosIndividuales: s ? s.tratamientos_completados : 0,
+          citasProgramadas: s ? s.citas_programadas : 0,
         } as OverviewSummaryPoint
       });
       const totalFacturado = series.reduce((sum, point) => sum + point.facturado, 0);
@@ -2626,6 +2632,14 @@ export class ReportsService {
       if (event.patient_id) priorPatientIds.add(String(event.patient_id));
     }
 
+    const currentAppointmentsByDay = new Map<string, number>();
+    for (const event of currentEvents) {
+      if (String(event.status || '').toLowerCase() === 'cancelled') continue;
+      const date = toClinicDateKey(event.date);
+      if (!date) continue;
+      currentAppointmentsByDay.set(date, (currentAppointmentsByDay.get(date) || 0) + 1);
+    }
+
     const currentIngresos = dateKeys.reduce((sum, key) => sum + (cashByDay.get(key) || 0), 0);
     const priorIngresos = enumerateDateKeys(priorStart, priorEnd).reduce(
       (sum, key) => sum + (priorByDay.get(key) || 0),
@@ -2650,6 +2664,7 @@ export class ReportsService {
       pacientesAtendidos: currentPatientsByDay.get(date)?.size || 0,
       tratamientosCompletados: currentTreatmentCounts.get(date) || 0,
       tratamientosIndividuales: individualTreatmentsByDay.get(date) || 0,
+      citasProgramadas: currentAppointmentsByDay.get(date) || 0,
     }));
 
     const totalFacturado = series.reduce((sum, point) => sum + point.facturado, 0);

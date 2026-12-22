@@ -865,7 +865,7 @@ export default function ReportsPage() {
     date: point.date,
     label: point.label,
     ingresos: point.ingresos,
-    citasProgramadas: 0,
+    citasProgramadas: point.citasProgramadas,
     tratamientosCompletados: point.tratamientosCompletados,
     pacientesAtendidos: point.pacientesAtendidos,
   }));
@@ -874,7 +874,7 @@ export default function ReportsPage() {
     label: point.label,
     cobrado: point.ingresos,
     facturado: point.facturado,
-    citasProgramadas: point.tratamientosCompletados,
+    citasProgramadas: point.citasProgramadas,
   }));
 
   const doctorShortNames = getUniqueDoctorShortNames(doctorPerformance);
