@@ -44,6 +44,18 @@ WITH bounds AS (
     ((p_start - (p_end - p_start) - 1)::date) AS prior_start,
     (p_start - 1)::date AS prior_end
 ),
+deduplicated_details AS (
+  SELECT DISTINCT ON (v.id)
+    v.id,
+    v.tratamiento_completado_id,
+    v.doctor_name,
+    v.paciente_id,
+    v.precio_final,
+    v.cantidad,
+    v.creado_en
+  FROM public.vista_tratamientos_realizados_detalles v
+  ORDER BY v.id, v.creado_en DESC
+),
 doctor AS (
   SELECT d.name AS doctor_name
   FROM public.doctors d
@@ -101,25 +113,30 @@ current_treatment_count AS (
 ),
 current_facturado AS (
   SELECT
-    sum(v.precio_final * v.cantidad) AS facturado,
-    count(*) AS tratamientos_individuales
-  FROM public.vista_tratamientos_realizados_detalles v
+    sum(v.precio_final) AS facturado,
+    count(DISTINCT v.tratamiento_completado_id) AS tratamientos_individuales
+  FROM deduplicated_details v
+  INNER JOIN public.tratamientos_completados tc ON tc.id = v.tratamiento_completado_id
   CROSS JOIN bounds b
   LEFT JOIN doctor d ON true
-  WHERE v.creado_en >= b.start_ts
-    AND v.creado_en < b.end_ts
-    AND (d.doctor_name IS NULL OR v.doctor_name = d.doctor_name)
+  WHERE tc.fecha_cita >= b.start_ts
+    AND tc.fecha_cita < b.end_ts
+    AND (d.doctor_name IS NULL OR EXISTS (
+      SELECT 1 FROM public.patients pt
+      WHERE pt.paciente_id = tc.paciente_id AND pt.doctor = d.doctor_name
+    ))
 ),
 current_series AS (
   SELECT
-    (v.creado_en AT TIME ZONE 'America/Tegucigalpa')::date AS fecha,
-    sum(v.precio_final * v.cantidad) AS facturado,
-    count(*) AS tratamientos_completados
-  FROM public.vista_tratamientos_realizados_detalles v
+    (tc.fecha_cita AT TIME ZONE 'America/Tegucigalpa')::date AS fecha,
+    sum(v.precio_final) AS facturado,
+    count(DISTINCT v.tratamiento_completado_id) AS tratamientos_completados
+  FROM deduplicated_details v
+  INNER JOIN public.tratamientos_completados tc ON tc.id = v.tratamiento_completado_id
   CROSS JOIN bounds b
   LEFT JOIN doctor d ON true
-  WHERE v.creado_en >= b.start_ts
-    AND v.creado_en < b.end_ts
+  WHERE tc.fecha_cita >= b.start_ts
+    AND tc.fecha_cita < b.end_ts
     AND (d.doctor_name IS NULL OR v.doctor_name = d.doctor_name)
   GROUP BY 1
 ),
@@ -268,9 +285,10 @@ deduplicated_details AS (
     v.cantidad,
     v.creado_en
   FROM public.vista_tratamientos_realizados_detalles v
+  INNER JOIN public.tratamientos_completados tc ON tc.id = v.tratamiento_completado_id
   CROSS JOIN bounds b
-  WHERE v.creado_en >= b.start_ts
-    AND v.creado_en < b.end_ts
+  WHERE tc.fecha_cita >= b.start_ts
+    AND tc.fecha_cita < b.end_ts
   ORDER BY v.id, v.creado_en DESC
 ),
 doctors_list AS (
