@@ -252,7 +252,7 @@ doctor_treatments AS (
   SELECT
     dl.id AS doctor_id,
     count(DISTINCT v.tratamiento_completado_id) AS citas_completadas,
-    count(DISTINCT v.paciente_id) AS pacientes,
+    count(DISTINCT coalesce(v.paciente_id, tc.paciente_id)) AS pacientes,
     count(v.id) AS tratamientos,
     coalesce(sum(v.precio_final * v.cantidad), 0) AS facturado
   FROM doctors_list dl
@@ -260,7 +260,8 @@ doctor_treatments AS (
   LEFT JOIN public.vista_tratamientos_realizados_detalles v
     ON v.creado_en >= b.start_ts
    AND v.creado_en < b.end_ts
-  LEFT JOIN public.patients pt ON pt.paciente_id = v.paciente_id
+  LEFT JOIN public.tratamientos_completados tc ON tc.id = v.tratamiento_completado_id
+  LEFT JOIN public.patients pt ON pt.paciente_id = coalesce(v.paciente_id, tc.paciente_id)
   WHERE coalesce(nullif(v.doctor_name, ''), pt.doctor) = dl.name
      OR v.id IS NULL
   GROUP BY dl.id, dl.name, dl.specialty, dl.is_owner
