@@ -1,4 +1,5 @@
 import { supabase as browserSupabase, createServiceClient } from '../lib/supabase';
+import { fetchAllPages } from '../lib/supabase/pagination';
 import {
   aggregateDoctorPerformance,
   aggregateFeeSplitsByDoctor,
@@ -343,6 +344,166 @@ export class ReportsService {
       if (data) doctorName = data.name;
     }
     return doctorName;
+  }
+
+  /** Resolve doctors.id from email or user ID for RPC doctor scoping. */
+  private static async resolveDoctorId(doctorEmail?: string, doctorUserId?: string): Promise<string | null> {
+    if (!doctorEmail && !doctorUserId) return null;
+    let doctorId: string | null = null;
+    if (doctorEmail) {
+      const { data } = await supabase.from('doctors').select('id').eq('user_email', doctorEmail).single();
+      if (data) doctorId = data.id;
+    }
+    if (!doctorId && doctorUserId) {
+      const { data } = await supabase.from('doctors').select('id').eq('user_id', doctorUserId).single();
+      if (data) doctorId = data.id;
+    }
+    return doctorId;
+  }
+
+  /**
+   * Read-only RPC wrapper for the overview summary. Falls back to null on any
+   * error so callers can keep using the TypeScript implementation.
+   */
+  private static async callOverviewSummaryRpc(
+    startDate: string,
+    endDate: string,
+    doctorId: string | null
+  ): Promise<{
+    ingresos: number;
+    facturado: number;
+    pacientes: number;
+    tratamientos: number;
+    promedio: number;
+    prior_ingresos: number;
+    prior_pacientes: number;
+    prior_tratamientos: number;
+    cuentas_por_cobrar: number;
+    pacientes_con_saldo: number;
+    series: Array<{
+      date: string;
+      label: string;
+      ingresos: number;
+      facturado: number;
+      pacientes_atendidos: number;
+      tratamientos_completados: number;
+    }>;
+  } | null> {
+    try {
+      const { data, error } = await supabase.rpc('get_reports_overview_summary', {
+        p_start: startDate,
+        p_end: endDate,
+        p_doctor_id: doctorId,
+      });
+      if (error) throw error;
+      const payload = data as {
+        ingresos?: number;
+        facturado?: number;
+        pacientes?: number;
+        tratamientos?: number;
+        promedio?: number;
+        prior_ingresos?: number;
+        prior_pacientes?: number;
+        prior_tratamientos?: number;
+        cuentas_por_cobrar?: number;
+        pacientes_con_saldo?: number;
+        series?: Array<{
+          date: string;
+          label: string;
+          ingresos?: number;
+          facturado?: number;
+          pacientes_atendidos?: number;
+          tratamientos_completados?: number;
+        }>;
+      } | null;
+      if (!payload) return null;
+      return {
+        ingresos: Number(payload.ingresos || 0),
+        facturado: Number(payload.facturado || 0),
+        pacientes: Number(payload.pacientes || 0),
+        tratamientos: Number(payload.tratamientos || 0),
+        promedio: Number(payload.promedio || 0),
+        prior_ingresos: Number(payload.prior_ingresos || 0),
+        prior_pacientes: Number(payload.prior_pacientes || 0),
+        prior_tratamientos: Number(payload.prior_tratamientos || 0),
+        cuentas_por_cobrar: Number(payload.cuentas_por_cobrar || 0),
+        pacientes_con_saldo: Number(payload.pacientes_con_saldo || 0),
+        series: (payload.series || []).map((s) => ({
+          date: s.date,
+          label: s.label,
+          ingresos: Number(s.ingresos || 0),
+          facturado: Number(s.facturado || 0),
+          pacientes_atendidos: Number(s.pacientes_atendidos || 0),
+          tratamientos_completados: Number(s.tratamientos_completados || 0),
+        })),
+      };
+    } catch (error) {
+      console.error('Overview summary RPC unavailable, falling back to JS:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Read-only RPC wrapper for doctor performance. Falls back to null on any
+   * error so callers can keep using the TypeScript implementation.
+   */
+  private static async callDoctorPerformanceRpc(
+    startDate: string,
+    endDate: string
+  ): Promise<
+    Array<{
+      doctorId: string;
+      doctorName: string;
+      specialty: string | null;
+      citasCompletadas: number;
+      pacientes: number;
+      tratamientos: number;
+      facturado: number;
+      cobrado: number;
+      honorariosTotalHnl: number;
+      honorariosPagadoHnl: number;
+      honorariosPendienteHnl: number;
+      retencionClinicaHnl: number;
+    }> | null
+  > {
+    try {
+      const { data, error } = await supabase.rpc('get_reports_doctor_performance', {
+        p_start: startDate,
+        p_end: endDate,
+      });
+      if (error) throw error;
+      const rows = (data as Array<{
+        doctorid?: string;
+        doctorname?: string;
+        specialty?: string | null;
+        citascompletadas?: number;
+        pacientes?: number;
+        tratamientos?: number;
+        facturado?: number;
+        cobrado?: number;
+        honorariostotalhnl?: number;
+        honorariospagadohnl?: number;
+        honorariospendientehnl?: number;
+        retencionclinicahnl?: number;
+      }> | null) || [];
+      return rows.map((r) => ({
+        doctorId: r.doctorid ?? '',
+        doctorName: r.doctorname ?? '',
+        specialty: r.specialty ?? null,
+        citasCompletadas: Number(r.citascompletadas || 0),
+        pacientes: Number(r.pacientes || 0),
+        tratamientos: Number(r.tratamientos || 0),
+        facturado: Number(r.facturado || 0),
+        cobrado: Number(r.cobrado || 0),
+        honorariosTotalHnl: Number(r.honorariostotalhnl || 0),
+        honorariosPagadoHnl: Number(r.honorariospagadohnl || 0),
+        honorariosPendienteHnl: Number(r.honorariospendientehnl || 0),
+        retencionClinicaHnl: Number(r.retencionclinicahnl || 0),
+      }));
+    } catch (error) {
+      console.error('Doctor performance RPC unavailable, falling back to JS:', error);
+      return null;
+    }
   }
 
   /**
@@ -1061,6 +1222,43 @@ export class ReportsService {
         if (!doctorScopeName) return [];
       }
 
+      // Fast path: read-only SQL RPC computes per-doctor aggregations
+      // server-side (citas, pacientes, tratamientos, facturado, cash-only
+      // cobrado, and honorarios from doctor_fee_splits regardless of
+      // saldo_positivo) so wide ranges never hit the 1,000-row truncation.
+      const rpcPerformance = await this.callDoctorPerformanceRpc(startKey, endKey);
+      if (rpcPerformance) {
+        let rows = rpcPerformance;
+        if (doctorScopeName) {
+          const scopeKey = normalizeDoctorNameForMatch(doctorScopeName);
+          rows = rows.filter(
+            (r) =>
+              r.doctorName === doctorScopeName ||
+              (scopeKey && normalizeDoctorNameForMatch(r.doctorName) === scopeKey)
+          );
+        }
+        return rows.map((r) => ({
+          name: r.doctorName,
+          specialty: r.specialty ?? '',
+          pacientes: r.pacientes,
+          tratamientos: r.tratamientos,
+          facturado: r.facturado,
+          cobrado: r.cobrado,
+          pendiente: 0,
+          citasAsignadas: 0,
+          citasCompletadas: r.citasCompletadas,
+          citasCanceladas: 0,
+          tasaCumplimiento: null,
+          ticketPromedio: r.tratamientos > 0 ? r.facturado / r.tratamientos : 0,
+          topProcedimiento: '',
+          participacionPct: 0,
+          honorariosTotalHnl: r.honorariosTotalHnl,
+          honorariosPagadoHnl: r.honorariosPagadoHnl,
+          honorariosPendienteHnl: r.honorariosPendienteHnl,
+          retencionClinicaHnl: r.retencionClinicaHnl,
+        }) as DoctorPerformanceSummary);
+      }
+
       const pageSize = 1000;
       const treatmentSelect = `
         id,
@@ -1462,40 +1660,53 @@ export class ReportsService {
 
   static async getDetailedPatientAnalytics(startDate?: string, endDate?: string, doctorEmail?: string, doctorUserId?: string): Promise<PatientAnalytics[]> {
     try {
-      let patientsQuery = supabase
-        .from('patients')
-        .select('paciente_id, nombre_completo, numero_identidad, telefono, doctor, fecha_inicio, edad, sexo');
+      const doctorName = doctorEmail || doctorUserId
+        ? await this.resolveDoctorName(doctorEmail, doctorUserId)
+        : undefined;
 
-      if (doctorEmail || doctorUserId) {
-        const doctorName = await this.resolveDoctorName(doctorEmail, doctorUserId);
-        if (doctorName) {
-          patientsQuery = patientsQuery.eq('doctor', doctorName);
+      const patients = await fetchAllPages<PatientRow>(async (from, to) => {
+        let q = supabase
+          .from('patients')
+          .select('paciente_id, nombre_completo, numero_identidad, telefono, doctor, fecha_inicio, edad, sexo')
+          .order('paciente_id', { ascending: true })
+          .range(from, to);
+        if (doctorName) q = q.eq('doctor', doctorName);
+        const { data, error } = await q;
+        if (error) throw error;
+        return (data || []) as PatientRow[];
+      });
+
+      const treatments = await fetchAllPages<{ id: string; paciente_id: string; total_final: number; moneda?: string; monto_pagado: number; fecha_cita: string }>(
+        async (from, to) => {
+          const { data, error } = await supabase
+            .from('tratamientos_completados')
+            .select('id, paciente_id, total_final, moneda, monto_pagado, fecha_cita')
+            .order('id', { ascending: true })
+            .range(from, to);
+          if (error) throw error;
+          return (data || []) as { id: string; paciente_id: string; total_final: number; moneda?: string; monto_pagado: number; fecha_cita: string }[];
         }
-      }
+      );
 
-      const { data: patients, error: patientsError } = await patientsQuery;
+      const presupuestos = await fetchAllPages<PresupuestoRow>(async (from, to) => {
+        const { data, error } = await supabase
+          .from('presupuestos')
+          .select('patient_id, total_amount, status, quote_date')
+          .order('patient_id', { ascending: true })
+          .range(from, to);
+        if (error) throw error;
+        return (data || []) as PresupuestoRow[];
+      });
 
-      if (patientsError) throw patientsError;
-
-      const { data: treatments, error: treatmentsError } = await supabase
-        .from('tratamientos_completados')
-        .select('id, paciente_id, total_final, moneda, monto_pagado, fecha_cita');
-
-      if (treatmentsError) throw treatmentsError;
-
-      const { data: presupuestos, error: presupuestosError } = await supabase
-        .from('presupuestos')
-        .select('patient_id, total_amount, status, quote_date');
-
-      if (presupuestosError) throw presupuestosError;
-
-      // Cash actually received per treatment (excludes saldo_positivo / advance-concept entries),
-      // so patient "Pagado"/"Cobrado" figures never count credit applications as income.
-      const { data: allPayments, error: paymentsError } = await supabase
-        .from('payments')
-        .select('id, paciente_id, tratamiento_completado_id, monto_pago, moneda, metodo_pago, monto_convertido, moneda_conversion, tasa_conversion');
-
-      if (paymentsError) throw paymentsError;
+      const allPayments = await fetchAllPages<PaymentRow>(async (from, to) => {
+        const { data, error } = await supabase
+          .from('payments')
+          .select('id, paciente_id, tratamiento_completado_id, monto_pago, moneda, metodo_pago, monto_convertido, moneda_conversion, tasa_conversion')
+          .order('id', { ascending: true })
+          .range(from, to);
+        if (error) throw error;
+        return (data || []) as PaymentRow[];
+      });
 
       const cashByTreatment = new Map<string, number>();
       const cashByPatient = new Map<string, number>();
@@ -1954,17 +2165,20 @@ export class ReportsService {
         }
       }
 
-      let query = supabase
-        .from('tratamientos_completados')
-        .select('total_final, monto_pagado, paciente_id, patients!inner(nombre_completo)');
-
-      if (patientIds && patientIds.length > 0) {
-        query = query.in('paciente_id', patientIds);
-      }
-
-      const { data: treatments, error } = await query;
-
-      if (error) throw error;
+      const treatments = await fetchAllPages<{ total_final: number; monto_pagado: number; paciente_id: string }>(async (from, to) => {
+        let q = supabase
+          .from('tratamientos_completados')
+          .select('total_final, monto_pagado, paciente_id')
+          .order('paciente_id', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, to);
+        if (patientIds && patientIds.length > 0) {
+          q = q.in('paciente_id', patientIds);
+        }
+        const { data, error } = await q;
+        if (error) throw error;
+        return (data || []) as { total_final: number; monto_pagado: number; paciente_id: string }[];
+      });
 
       const categories = {
         paid: { count: 0, total: 0 },
@@ -2102,6 +2316,7 @@ export class ReportsService {
     const doctorName = hasDoctorScope
       ? await this.resolveDoctorName(doctorEmail, doctorUserId)
       : null;
+    const doctorId = hasDoctorScope ? await this.resolveDoctorId(doctorEmail, doctorUserId) : null;
 
     if (hasDoctorScope && !doctorName) {
       return {
@@ -2120,6 +2335,139 @@ export class ReportsService {
           tratamientosIndividuales: 0,
         })),
         insights: [],
+      };
+    }
+
+    // Fast path: read-only SQL RPC computes KPIs + daily series server-side so
+    // wide ranges (e.g. Año) never hit the 1,000-row PostgREST truncation.
+    // Falls back to the TypeScript implementation when the RPC is unavailable.
+    const rpcPayload = await this.callOverviewSummaryRpc(currentStart, currentEnd, doctorId);
+    if (rpcPayload) {
+      const deltaPercent = (current: number, prior: number): number | null =>
+        prior > 0 ? Number((((current - prior) / prior) * 100).toFixed(1)) : null;
+      const seriesByDate = new Map(rpcPayload.series.map((s) => [s.date, s]));
+      const series: OverviewSummaryPoint[] = dateKeys.map((date) => {
+        const s = seriesByDate.get(date);
+        return {
+          date,
+          label: formatOverviewLabel(date),
+          ingresos: s ? s.ingresos : 0,
+          facturado: s ? s.facturado : 0,
+          pacientesAtendidos: s ? s.pacientes_atendidos : 0,
+          tratamientosCompletados: s ? s.tratamientos_completados : 0,
+          tratamientosIndividuales: s ? s.tratamientos_completados : 0,
+        } as OverviewSummaryPoint
+      });
+      const totalFacturado = series.reduce((sum, point) => sum + point.facturado, 0);
+      const collectionInsight: OverviewSummaryInsight = totalFacturado > 0
+        ? {
+            type: 'opportunity',
+            title: 'Efectividad de Cobranza',
+            description: `Se ha cobrado el ${((rpcPayload.ingresos / totalFacturado) * 100).toFixed(1)}% de lo facturado en el período (${formatHnl(rpcPayload.ingresos)} cobrado de ${formatHnl(totalFacturado)} facturado).`,
+          }
+        : {
+            type: 'opportunity',
+            title: 'Efectividad de Cobranza',
+            description: 'No hay facturación registrada en el período seleccionado; no es posible calcular la efectividad de cobranza.',
+          };
+
+      let agendaInsight: OverviewSummaryInsight;
+      if (!hasDoctorScope) {
+        agendaInsight = {
+          type: 'optimization',
+          title: 'Distribución de Agenda',
+          description: 'Consulte el detalle de agenda por día en la vista de informes.',
+        };
+      } else {
+        const { data: eventsResult } = await supabase
+          .from('events')
+          .select('date, status, patient_id, dentist')
+          .gte('date', priorStart)
+          .lt('date', nextAfterCurrent)
+          .neq('status', 'cancelled');
+        const weekdayNames = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+        const weekdayCounts = new Map<number, number>();
+        const eventRows = (eventsResult || []) as Array<{ date?: string; status?: string }>;
+        const attendedStatuses = new Set(['completed', 'attended']);
+        for (const event of eventRows) {
+          if (!attendedStatuses.has(String(event.status || '').toLowerCase())) continue;
+          const date = toClinicDateKey(event.date);
+          if (!date) continue;
+          const dayOfWeek = new Date(`${date}T00:00:00.000Z`).getUTCDay();
+          if (dayOfWeek >= 1 && dayOfWeek <= 6 && !weekdayCounts.has(dayOfWeek)) {
+            weekdayCounts.set(dayOfWeek, 0);
+          }
+        }
+        for (const event of eventRows) {
+          if (!attendedStatuses.has(String(event.status || '').toLowerCase())) continue;
+          const date = toClinicDateKey(event.date);
+          if (!date) continue;
+          const dayOfWeek = new Date(`${date}T00:00:00.000Z`).getUTCDay();
+          if (weekdayCounts.has(dayOfWeek)) {
+            weekdayCounts.set(dayOfWeek, (weekdayCounts.get(dayOfWeek) || 0) + 1);
+          }
+        }
+        let lowestDay: number | null = null;
+        let lowestCount = Number.POSITIVE_INFINITY;
+        for (const dayOfWeek of [1, 2, 3, 4, 5, 6]) {
+          if (!weekdayCounts.has(dayOfWeek)) continue;
+          const count = weekdayCounts.get(dayOfWeek) || 0;
+          if (count < lowestCount) {
+            lowestCount = count;
+            lowestDay = dayOfWeek;
+          }
+        }
+        agendaInsight = {
+          type: 'optimization',
+          title: 'Distribución de Agenda',
+          description: lowestDay !== null
+            ? `El día con menor demanda es ${weekdayNames[lowestDay]} con ${lowestCount} ${lowestCount === 1 ? 'cita programada' : 'citas programadas'}.`
+            : 'No hay días de lunes a sábado en el período seleccionado.',
+        };
+      }
+
+      // Outstanding balances come from the existing JS path (getDetailedPatientAnalytics,
+      // now paginated) so the Resumen KPIs and Cartera insight never drop to zero
+      // just because the SQL RPC hardcodes them.
+      const outstandingBalances = !hasDoctorScope
+        ? await this.getOutstandingBalancesSummary()
+        : { totalOutstandingHNL: 0, patientsWithBalance: 0 };
+
+      const thirdInsight: OverviewSummaryInsight = !hasDoctorScope
+        ? {
+            type: 'info',
+            title: 'Cartera por Cobrar',
+            description: outstandingBalances.patientsWithBalance > 0
+              ? `${outstandingBalances.patientsWithBalance} ${outstandingBalances.patientsWithBalance === 1 ? 'paciente tiene' : 'pacientes tienen'} un saldo pendiente total de ${formatHnl(outstandingBalances.totalOutstandingHNL)}.`
+              : 'No hay pacientes con saldos pendientes por cobrar.',
+          }
+        : {
+            type: 'info',
+            title: 'Resumen de Actividad',
+            description: `${rpcPayload.tratamientos} ${rpcPayload.tratamientos === 1 ? 'tratamiento completado' : 'tratamientos completados'} y ${rpcPayload.pacientes} ${rpcPayload.pacientes === 1 ? 'paciente con pagos' : 'pacientes con pagos'} en el período.`,
+          };
+
+      return {
+        kpis: {
+          ingresos: { value: rpcPayload.ingresos, deltaPercent: deltaPercent(rpcPayload.ingresos, rpcPayload.prior_ingresos) },
+          pacientes: { value: rpcPayload.pacientes, deltaPercent: deltaPercent(rpcPayload.pacientes, rpcPayload.prior_pacientes) },
+          tratamientos: {
+            value: rpcPayload.tratamientos,
+            deltaPercent: deltaPercent(rpcPayload.tratamientos, rpcPayload.prior_tratamientos),
+            promedio: rpcPayload.promedio,
+          },
+          ...(!hasDoctorScope
+            ? {
+                outstandingBalances: {
+                  value: Number(outstandingBalances.totalOutstandingHNL.toFixed(2)),
+                  totalOutstandingHNL: Number(outstandingBalances.totalOutstandingHNL.toFixed(2)),
+                  patientsWithBalance: outstandingBalances.patientsWithBalance,
+                },
+              }
+            : {}),
+        },
+        series,
+        insights: [collectionInsight, agendaInsight, thirdInsight],
       };
     }
 
