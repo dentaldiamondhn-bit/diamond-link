@@ -305,12 +305,16 @@ doctor_treatments AS (
     coalesce(sum(v.precio_final), 0) AS facturado
   FROM doctors_list dl
   CROSS JOIN bounds b
-  LEFT JOIN deduplicated_details v
-    ON v.creado_en >= b.start_ts
-   AND v.creado_en < b.end_ts
+  LEFT JOIN deduplicated_details v ON true
   LEFT JOIN public.tratamientos_completados tc ON tc.id = v.tratamiento_completado_id
   LEFT JOIN public.patients pt ON pt.paciente_id = coalesce(v.paciente_id, tc.paciente_id)
-  WHERE coalesce(nullif(v.doctor_name, ''), pt.doctor) = dl.name
+  WHERE regexp_replace(
+          lower(regexp_replace(trim(coalesce(nullif(v.doctor_name, ''), pt.doctor)), '\s+', ' ', 'g')),
+          '^(dra|dr)\.?\s*', '', 'i'
+        ) = regexp_replace(
+          lower(regexp_replace(trim(dl.name), '\s+', ' ', 'g')),
+          '^(dra|dr)\.?\s*', '', 'i'
+        )
      OR v.id IS NULL
   GROUP BY dl.id, dl.name, dl.specialty, dl.is_owner
 ),
