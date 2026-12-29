@@ -53,7 +53,8 @@ END;
 $$;
 
 -- 2. Cancellation: active or expired cards only; reason is required and
---    non-blank. Payments and credits are left untouched.
+--    non-blank. The issuance payment (Pago Adelanto) and any related credits
+--    or fee splits are removed by migration 20261220030000.
 CREATE OR REPLACE FUNCTION public.cancel_gift_certificate(
     p_certificate_id uuid,
     p_actor_id text,

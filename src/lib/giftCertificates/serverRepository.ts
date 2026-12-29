@@ -29,7 +29,7 @@ function mapCertificateRow(row: Record<string, unknown>): GiftCertificateRecord 
     issued_by: String(row.issued_by),
     issued_at: String(row.issued_at),
     expires_at: String(row.expires_at),
-    issuance_payment_id: String(row.issuance_payment_id),
+    issuance_payment_id: nullableString(row.issuance_payment_id),
     redeemed_at: nullableString(row.redeemed_at),
     redemption_patient_id: nullableString(row.redemption_patient_id),
     redemption_patient_name: nullableString(row.redemption_patient_name),

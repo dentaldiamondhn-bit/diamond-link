@@ -12,6 +12,7 @@ export interface Treatment {
   activo: boolean;
   default_specialist_split_mode?: 'percentage' | 'fixed_amount' | null;
   default_specialist_split_value?: number | null;
+  doctor_id?: string | null;
   creado_en?: string;
   actualizado_en?: string;
 }

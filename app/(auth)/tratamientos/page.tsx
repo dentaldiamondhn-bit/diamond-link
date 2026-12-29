@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { useUser } from '@clerk/nextjs';
 import { Treatment, Promotion } from '../../../types/treatment';
 import { Paquete } from '../../../types/paquete';
 import { formatCurrency, getCurrencySymbol, getAvailableCurrencies, type Currency } from '../../../utils/currencyUtils';
@@ -36,6 +37,7 @@ function formatDefaultSplitBadge(treatment: Treatment): string | null {
 
 export default function TratamientosPage() {
   const { userRole, isLoaded } = useRoleBasedAccess();
+  const { user } = useUser();
   const { resolvedTheme } = useTheme();
   const [treatments, setTreatments] = useState<Treatment[]>([]);
   const [promotions, setPromotions] = useState<Promotion[]>([]);
@@ -63,7 +65,8 @@ export default function TratamientosPage() {
     veces_realizado: 0,
     activo: true,
     default_specialist_split_mode: null,
-    default_specialist_split_value: null
+    default_specialist_split_value: null,
+    doctor_id: null
   });
   const [promotionFormData, setPromotionFormData] = useState<Promotion>({
     codigo: '',
@@ -504,7 +507,8 @@ export default function TratamientosPage() {
       veces_realizado: treatment.veces_realizado || 0,
       activo: treatment.activo !== false,
       default_specialist_split_mode: treatment.default_specialist_split_mode || null,
-      default_specialist_split_value: treatment.default_specialist_split_value ?? null
+      default_specialist_split_value: treatment.default_specialist_split_value ?? null,
+      doctor_id: treatment.doctor_id ?? null
     });
     // Clear autocomplete suggestions when editing
     setShowCodigoSuggestions(false);
@@ -793,7 +797,8 @@ export default function TratamientosPage() {
           veces_realizado: treatmentFormData.veces_realizado || 0,
           activo: treatmentFormData.activo !== false,
           default_specialist_split_mode: hasDefaultSplit ? splitMode : null,
-          default_specialist_split_value: normalizedSplitValue
+          default_specialist_split_value: normalizedSplitValue,
+          doctor_id: userRole === 'doctor' ? (user?.id ?? null) : (treatmentFormData.doctor_id ?? null)
         };
 
         if (selectedTreatment) {

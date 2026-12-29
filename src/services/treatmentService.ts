@@ -116,6 +116,7 @@ export class TreatmentService {
           activo: treatmentData.activo,
           default_specialist_split_mode: treatmentData.default_specialist_split_mode || null,
           default_specialist_split_value: treatmentData.default_specialist_split_value ?? null,
+          doctor_id: treatmentData.doctor_id ?? null,
           creado_en: new Date().toISOString(),
           actualizado_en: new Date().toISOString()
         }])
@@ -133,12 +134,23 @@ export class TreatmentService {
     }
   }
 
-  static async getTreatments() {
+  static async getTreatments(options: { doctorId?: string; role?: string } = {}) {
     try {
-      const { data, error } = await supabase
+      let query = supabase
         .from('tratamientos')
         .select('*')
         .order('creado_en', { ascending: false });
+
+      // Doctor-scoped visibility: doctors see only their own treatments plus
+      // global (doctor_id IS NULL) legacy treatments. Admin and tech_support
+      // see everything; no filter applied.
+      if (options.role === 'doctor' && options.doctorId) {
+        query = query.or(`doctor_id.is.null,doctor_id.eq.${options.doctorId}`);
+      } else if (options.doctorId) {
+        query = query.eq('doctor_id', options.doctorId);
+      }
+
+      const { data, error } = await query;
 
       if (error) {
         console.error('Error fetching treatments:', error);

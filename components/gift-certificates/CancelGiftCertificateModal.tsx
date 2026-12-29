@@ -96,8 +96,10 @@ export function CancelGiftCertificateModal({ record, onClose, onCancelled }: Can
               <div className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300">
                 <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden />
                 <p>
-                  La cancelación desactiva la tarjeta de inmediato. No genera un reembolso
-                  automático ni elimina pagos o créditos existentes.
+                  La cancelación desactiva la tarjeta de inmediato y elimina el
+                  pago de adelanto (Pago Adelanto) generado al emitirla, junto
+                  con los créditos o fraccionamientos relacionados. No genera un
+                  reembolso automático.
                 </p>
               </div>
 
