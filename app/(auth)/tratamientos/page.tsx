@@ -1215,7 +1215,7 @@ export default function TratamientosPage() {
                         placeholder={activeTab === 'tratamientos' ? 'Buscar por nombre, código o especialidad...' : 'Buscar por nombre o código...'}
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
-                        className="w-full px-4 py-3 pl-10 pr-10 border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 bg-white/60 dark:bg-white/[0.05] placeholder-slate-400 dark:placeholder-slate-500"
+                        className="w-full px-4 py-3 pl-10 pr-10 border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 bg-white/70 dark:bg-white/[0.05] placeholder-slate-400 dark:placeholder-slate-500"
                       />
                       <i className="fas fa-search absolute left-3 top-3 text-slate-400"></i>
                     </div>
@@ -1227,7 +1227,7 @@ export default function TratamientosPage() {
                         <select
                           value={sortBy}
                           onChange={(e) => setSortBy(e.target.value as any)}
-                          className="px-3 py-2 border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 bg-white/60 dark:bg-white/[0.05]"
+                          className="px-3 py-2 border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 bg-white/70 dark:bg-white/[0.05]"
                         >
                           <option value="nombre">Nombre</option>
                           <option value="especialidad">Especialidad</option>
@@ -1236,7 +1236,7 @@ export default function TratamientosPage() {
                         </select>
                         <button
                           onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
-                          className="px-3 py-2 border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03] focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 bg-white/60 dark:bg-white/[0.05]"
+                          className="px-3 py-2 border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03] focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 bg-white/70 dark:bg-white/[0.05]"
                         >
                           <i className={`fas fa-sort-${sortOrder === 'asc' ? 'up' : 'down'}`}></i>
                         </button>
@@ -2036,7 +2036,7 @@ export default function TratamientosPage() {
                     <select
                       value={recordsPerPagePref}
                       onChange={(e) => handleRecordsPerPageChange(Number(e.target.value))}
-                      className="appearance-none bg-white/60 dark:bg-white/[0.05] border border-slate-900/15 dark:border-white/10 rounded-xl px-4 py-2 pr-8 text-sm font-medium text-slate-900 dark:text-slate-100 hover:border-teal-500/40 dark:hover:border-teal-400/30 focus:outline-none focus:ring-2 focus:ring-teal-500/60 cursor-pointer transition-colors duration-200"
+                      className="appearance-none bg-white/70 dark:bg-white/[0.05] border border-slate-900/15 dark:border-white/10 rounded-xl px-4 py-2 pr-8 text-sm font-medium text-slate-900 dark:text-slate-100 hover:border-teal-500/40 dark:hover:border-teal-400/30 focus:outline-none focus:ring-2 focus:ring-teal-500/60 cursor-pointer transition-colors duration-200"
                     >
                       <option value={10}>10</option>
                       <option value={25}>25</option>
@@ -2136,7 +2136,7 @@ export default function TratamientosPage() {
                 {/* Scrollable body */}
                 <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
                     <div>
-                      <label htmlFor="codigo" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                      <label htmlFor="codigo" className="block text-left text-sm font-medium text-slate-700 dark:text-slate-300">
                         Código <span className="text-red-500">*</span>
                       </label>
                       <div className="relative">
@@ -2149,7 +2149,7 @@ export default function TratamientosPage() {
                             (activeTab === 'promociones' && !selectedPromotion) ||
                             (activeTab === 'paquetes' && !selectedPaquete)
                           }
-                          className={`mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05] ${
+                          className={`mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/70 dark:bg-white/[0.05] ${
                             (activeTab === 'tratamientos' && !selectedTreatment && treatmentFormData.especialidad !== '') ||
                             (activeTab === 'promociones' && !selectedPromotion) ||
                             (activeTab === 'paquetes' && !selectedPaquete)
@@ -2240,14 +2240,14 @@ export default function TratamientosPage() {
                       </div>
                     </div>
                     <div>
-                      <label htmlFor="nombre" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                      <label htmlFor="nombre" className="block text-left text-sm font-medium text-slate-700 dark:text-slate-300">
                         Nombre <span className="text-red-500">*</span>
                       </label>
                       <input
                         type="text"
                         id="nombre"
                         required
-                        className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
+                        className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/70 dark:bg-white/[0.05]"
                         value={
                             activeTab === 'tratamientos' ? (treatmentFormData.nombre || '') : 
                             activeTab === 'promociones' ? (promotionFormData.nombre || '') :
@@ -2268,17 +2268,17 @@ export default function TratamientosPage() {
                       />
                     </div>
                     {activeTab === 'tratamientos' ? (
-                      <>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                          {/* Especialidad (full width on desktop) */}
-                          <div className="col-span-2 md:col-span-2">
-                            <label htmlFor="especialidad" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          {/* Especialidad */}
+                          <div>
+                            <label htmlFor="especialidad" className="block text-left text-sm font-medium text-slate-700 dark:text-slate-300">
                               Especialidad <span className="text-red-500">*</span>
                             </label>
                             <select
                               id="especialidad"
                               required
-                              className="mt-1 h-10 px-3.5 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 bg-white/60 dark:bg-white/[0.05]"
+                              className="mt-1 h-10 px-3.5 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 bg-white/70 dark:bg-white/[0.05]"
                               value={treatmentFormData.especialidad || ''}
                               onChange={async (e) => await handleSpecialtyChange(e.target.value)}
                             >
@@ -2291,13 +2291,13 @@ export default function TratamientosPage() {
                             </select>
                           </div>
                           {!selectedTreatment && (
-                            <p className="col-span-2 md:col-span-2 mt-1 text-sm text-slate-500 dark:text-slate-400">
+                            <p className="col-span-2 sm:col-span-2 mt-1 text-xs text-slate-500 dark:text-slate-400">
                               El código se generará automáticamente al seleccionar una especialidad
                             </p>
                           )}
                           {/* Precio | Moneda side by side */}
                           <div>
-                            <label htmlFor="precio" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                            <label htmlFor="precio" className="block text-left text-sm font-medium text-slate-700 dark:text-slate-300">
                               Precio <span className="text-red-500">*</span>
                             </label>
                             <div className="mt-1 relative rounded-xl">
@@ -2308,7 +2308,7 @@ export default function TratamientosPage() {
                                 id="precio"
                                 required
                                 min={0}
-                                className="pl-8 h-10 px-3 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 bg-white/60 dark:bg-white/[0.05]"
+                                className="pl-8 h-10 px-3 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 bg-white/70 dark:bg-white/[0.05]"
                                 value={treatmentFormData.precio ?? 0}
                                 onValueChange={(value) => setTreatmentFormData({ ...treatmentFormData, precio: value ?? 0 })}
                               />
@@ -2325,13 +2325,13 @@ export default function TratamientosPage() {
                             </div>
                           </div>
                           <div>
-                            <label htmlFor="moneda" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                            <label htmlFor="moneda" className="block text-left text-sm font-medium text-slate-700 dark:text-slate-300">
                               Moneda <span className="text-red-500">*</span>
                             </label>
                             <select
                               id="moneda"
                               required
-                              className="mt-1 h-10 px-3.5 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 bg-white/60 dark:bg-white/[0.05]"
+                              className="mt-1 h-10 px-3.5 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 bg-white/70 dark:bg-white/[0.05]"
                               value={treatmentFormData.moneda || 'HNL'}
                               onChange={(e) => setTreatmentFormData({ ...treatmentFormData, moneda: e.target.value as 'HNL' | 'USD' })}
                             >
@@ -2343,9 +2343,9 @@ export default function TratamientosPage() {
                             </select>
                           </div>
                           {/* Honorarios de Especialista (full width) */}
-                          <div className="col-span-2 md:col-span-2">
+                          <div className="col-span-2 sm:col-span-2">
                             <div className="flex items-center justify-between gap-2">
-                              <label htmlFor="default-specialist-split-value" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                              <label htmlFor="default-specialist-split-value" className="block text-left text-sm font-medium text-slate-700 dark:text-slate-300">
                                 Honorarios de Especialista <span className="text-xs font-normal text-slate-400">(Opcional)</span>
                               </label>
                               {hasDefaultSplit ? (
@@ -2368,7 +2368,7 @@ export default function TratamientosPage() {
                               <div
                                 role="group"
                                 aria-label="Tipo de honorarios de especialista"
-                                className="inline-flex shrink-0 rounded-md border border-slate-900/15 dark:border-white/10 bg-slate-900/[0.04] dark:bg-white/[0.03] p-0.5"
+                                className="inline-flex shrink-0 rounded-xl border border-slate-900/15 dark:border-white/10 bg-slate-900/[0.04] dark:bg-white/[0.03] p-0.5"
                               >
                                 <button
                                   type="button"
@@ -2380,11 +2380,11 @@ export default function TratamientosPage() {
                                       default_specialist_split_value: null
                                     })
                                   }
-                                  className={`rounded px-3 py-1.5 text-sm font-medium transition-colors ${
+                                  className={`h-10 px-3 rounded-l-xl text-sm font-medium transition-colors ${
                                     splitMode === 'percentage'
                                       ? 'bg-teal-600 text-white'
                                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                                  }`}
+                                }`}
                                 >
                                   %
                                 </button>
@@ -2398,7 +2398,7 @@ export default function TratamientosPage() {
                                       default_specialist_split_value: null
                                     })
                                   }
-                                  className={`rounded px-3 py-1.5 text-sm font-medium transition-colors ${
+                                  className={`h-10 px-3 rounded-r-xl text-sm font-medium transition-colors ${
                                     splitMode === 'fixed_amount'
                                       ? 'bg-teal-600 text-white'
                                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
@@ -2407,7 +2407,7 @@ export default function TratamientosPage() {
                                   L
                                 </button>
                               </div>
-                              <div className="relative flex-1 rounded-md shadow-sm">
+                              <div className="relative flex-1 rounded-xl">
                                 {splitMode === 'fixed_amount' ? (
                                   <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                                     <span className="text-slate-500 sm:text-sm">{getCurrencySymbol(treatmentFormData.moneda || 'HNL')}</span>
@@ -2422,7 +2422,7 @@ export default function TratamientosPage() {
                                     setTreatmentFormData({ ...treatmentFormData, default_specialist_split_value: value })
                                   }
                                   placeholder="Opcional"
-                                  className={`block h-10 px-3 border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 bg-white/60 dark:bg-white/[0.05] ${splitMode === 'fixed_amount' ? 'pl-8' : ''}`}
+                                  className={`block h-10 px-3 border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 bg-white/70 dark:bg-white/[0.05] ${splitMode === 'fixed_amount' ? 'pl-8' : ''}`}
                                 />
                               </div>
                             </div>
@@ -2437,65 +2437,73 @@ export default function TratamientosPage() {
                             )}
                           </div>
                           {/* Notas (full width) */}
-                          <div className="col-span-2 md:col-span-2">
-                            <label htmlFor="notas" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                          <div className="col-span-2 sm:col-span-2">
+                            <label htmlFor="notas" className="block text-left text-sm font-medium text-slate-700 dark:text-slate-300">
                               Notas
                             </label>
                             <textarea
                               id="notas"
-                              rows={3}
-                              className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
+                              rows={2}
+                              className="mt-1 h-10 px-3.5 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 bg-white/70 dark:bg-white/[0.05]"
                               value={treatmentFormData.notas || ''}
                               onChange={(e) => setTreatmentFormData({ ...treatmentFormData, notas: e.target.value })}
                               placeholder="Notas adicionales sobre el tratamiento..."
                             />
                             <p className="mt-1 text-xs text-slate-500">Notas internas sobre el tratamiento, similares a comentarios en odontograma</p>
                           </div>
-                          {/* Veces Realizado | Activo side by side */}
-                          <div className="col-span-2 md:col-span-2">
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                              <div>
-                                <label htmlFor="veces_realizado" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                                  Veces Realizado <span className="text-slate-400 text-xs">(Contador)</span>
-                                </label>
-                                <input
-                                  type="number"
-                                  id="veces_realizado"
-                                  min="0"
-                                  className="mt-1 h-10 px-3 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 bg-white/60 dark:bg-white/[0.05]"
-                                  value={treatmentFormData.veces_realizado || 0}
-                                  readOnly
+                          {/* Row 6: Veces Realizado */}
+                          <div>
+                            <label htmlFor="veces_realizado" className="block text-left text-sm font-medium text-slate-700 dark:text-slate-300">
+                              Veces Realizado <span className="text-slate-400 text-xs">(Contador)</span>
+                            </label>
+                            <input
+                              type="number"
+                              id="veces_realizado"
+                              min="0"
+                              className="mt-1 h-10 px-3 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 bg-white/70 dark:bg-white/[0.05]"
+                              value={treatmentFormData.veces_realizado || 0}
+                              readOnly
+                            />
+                            <p className="mt-1 text-xs text-slate-500">Se incrementa automáticamente cuando se realiza el tratamiento</p>
+                          </div>
+                          {/* Row 6: Activo */}
+                          <div className="flex items-end gap-2 whitespace-nowrap">
+                            <div className="flex items-center gap-2 whitespace-nowrap">
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-checked={treatmentFormData.activo}
+                                aria-label="Activo"
+                                onClick={() =>
+                                  setTreatmentFormData({ ...treatmentFormData, activo: !treatmentFormData.activo })
+                                }
+                                className={`relative inline-block w-10 h-5 rounded-full transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-teal-500/40 dark:focus:ring-teal-400/40 ${
+                                  treatmentFormData.activo ? 'bg-teal-600 dark:bg-teal-500' : 'bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/15 dark:border-white/10'
+                                }`}
+                              >
+                                <span
+                                  className={`block w-3 h-3 rounded-full bg-white shadow-md transform transition-transform duration-200 ${
+                                    treatmentFormData.activo ? 'translate-x-5' : 'translate-x-1'
+                                  }`}
                                 />
-                                <p className="mt-1 text-xs text-slate-500">Se incrementa automáticamente cuando se realiza el tratamiento</p>
-                              </div>
-                              <div className="flex items-center">
-                                <input
-                                  type="checkbox"
-                                  id="activo"
-                                  className="h-4 w-4 rounded border-slate-900/15 dark:border-white/10 text-teal-600 focus:ring-teal-500 bg-white/60 dark:bg-white/[0.05]"
-                                  checked={treatmentFormData.activo}
-                                  onChange={(e) =>
-                                    setTreatmentFormData({ ...treatmentFormData, activo: e.target.checked })
-                                  }
-                                />
-                                <label htmlFor="activo" className="ml-2 block text-sm text-slate-900 dark:text-slate-100">
-                                  Activo
-                                </label>
-                              </div>
+                              </button>
+                              <label htmlFor="activo" className="block text-sm font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                                Activo
+                              </label>
                             </div>
                           </div>
                         </div>
-                      </>
+                      </div>
                     ) : activeTab === 'paquetes' ? (
                       <>
                         <div>
-                          <label htmlFor="descripcion" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                          <label htmlFor="descripcion" className="block text-left text-sm font-medium text-slate-700 dark:text-slate-300">
                             Descripción
                           </label>
                           <textarea
                             id="descripcion"
                             rows={3}
-                            className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
+                            className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/70 dark:bg-white/[0.05]"
                             value={paqueteFormData.descripcion || ''}
                             onChange={(e) => setPaqueteFormData({ ...paqueteFormData, descripcion: e.target.value })}
                             placeholder="Describe los tratamientos incluidos en el paquete..."
@@ -2503,7 +2511,7 @@ export default function TratamientosPage() {
                         </div>
                         <div className="grid grid-cols-2 gap-4">
                           <div>
-                            <label htmlFor="precio_total" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                            <label htmlFor="precio_total" className="block text-left text-sm font-medium text-slate-700 dark:text-slate-300">
                               Precio Paquete <span className="text-red-500">*</span>
                             </label>
                             <div className="mt-1 relative rounded-md shadow-sm">
@@ -2516,14 +2524,14 @@ export default function TratamientosPage() {
                                 required
                                 min="0"
                                 step="0.01"
-                                className="pl-8 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
+                                className="pl-8 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/70 dark:bg-white/[0.05]"
                                 value={paqueteFormData.precio_total || 0}
                                 onChange={(e) => setPaqueteFormData({ ...paqueteFormData, precio_total: parseFloat(e.target.value) || 0 })}
                               />
                             </div>
                           </div>
                           <div>
-                            <label htmlFor="max_pacientes" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                            <label htmlFor="max_pacientes" className="block text-left text-sm font-medium text-slate-700 dark:text-slate-300">
                               Máx. Pacientes <span className="text-red-500">*</span>
                             </label>
                             <div className="mt-1 relative rounded-md shadow-sm">
@@ -2536,7 +2544,7 @@ export default function TratamientosPage() {
                                 required
                                 min="1"
                                 max="100"
-                                className="pl-8 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
+                                className="pl-8 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/70 dark:bg-white/[0.05]"
                                 value={paqueteFormData.max_pacientes || 1}
                                 onChange={(e) => setPaqueteFormData({ ...paqueteFormData, max_pacientes: parseInt(e.target.value) || 1 })}
                               />
@@ -2548,13 +2556,13 @@ export default function TratamientosPage() {
                     ) : activeTab === 'insumos' ? (
                       <>
                         <div>
-                          <label htmlFor="descripcion" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                          <label htmlFor="descripcion" className="block text-left text-sm font-medium text-slate-700 dark:text-slate-300">
                             Descripción
                           </label>
                           <textarea
                             id="descripcion"
                             rows={3}
-                            className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
+                            className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/70 dark:bg-white/[0.05]"
                             value={insumoFormData.descripcion || ''}
                             onChange={(e) => setInsumoFormData({ ...insumoFormData, descripcion: e.target.value })}
                             placeholder="Describe el insumo..."
@@ -2562,7 +2570,7 @@ export default function TratamientosPage() {
                         </div>
                         <div className="grid grid-cols-2 gap-4">
                           <div>
-                            <label htmlFor="precio" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                            <label htmlFor="precio" className="block text-left text-sm font-medium text-slate-700 dark:text-slate-300">
                               Precio <span className="text-red-500">*</span>
                             </label>
                             <div className="mt-1 relative rounded-md shadow-sm">
@@ -2575,7 +2583,7 @@ export default function TratamientosPage() {
                                 required
                                 min="0"
                                 step="0.01"
-                                className="pl-8 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
+                                className="pl-8 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/70 dark:bg-white/[0.05]"
                                 value={insumoFormData.precio || 0}
                                 onChange={(e) => setInsumoFormData({ ...insumoFormData, precio: parseFloat(e.target.value) || 0 })}
                                 style={{ MozAppearance: "textfield", appearance: "textfield" }}
@@ -2593,13 +2601,13 @@ export default function TratamientosPage() {
                             </div>
                           </div>
                           <div>
-                            <label htmlFor="moneda" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                            <label htmlFor="moneda" className="block text-left text-sm font-medium text-slate-700 dark:text-slate-300">
                               Moneda <span className="text-red-500">*</span>
                             </label>
                             <select
                               id="moneda"
                               required
-                              className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
+                              className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/70 dark:bg-white/[0.05]"
                               value={insumoFormData.moneda || 'HNL'}
                               onChange={(e) => setInsumoFormData({ ...insumoFormData, moneda: e.target.value as 'HNL' | 'USD' })}
                             >
@@ -2615,7 +2623,7 @@ export default function TratamientosPage() {
                     ) : (
                       <div className="grid grid-cols-2 gap-4">
                         <div>
-                          <label htmlFor="descuento" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                          <label htmlFor="descuento" className="block text-left text-sm font-medium text-slate-700 dark:text-slate-300">
                             Descuento (%)
                           </label>
                           <div className="mt-1 relative rounded-md shadow-sm">
@@ -2624,7 +2632,7 @@ export default function TratamientosPage() {
                               id="descuento"
                               min="0"
                               max="100"
-                              className="block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
+                              className="block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/70 dark:bg-white/[0.05]"
                               value={promotionFormData.descuento || 0}
                               readOnly
                             />
@@ -2635,7 +2643,7 @@ export default function TratamientosPage() {
                           <p className="mt-1 text-xs text-slate-500">Calculado automáticamente</p>
                         </div>
                         <div>
-                          <label htmlFor="precio_original" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                          <label htmlFor="precio_original" className="block text-left text-sm font-medium text-slate-700 dark:text-slate-300">
                             Precio Original <span className="text-red-500">*</span>
                           </label>
                           <div className="mt-1 relative rounded-md shadow-sm">
@@ -2648,7 +2656,7 @@ export default function TratamientosPage() {
                               required
                               min="0"
                               step="0.01"
-                              className="pl-8 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
+                              className="pl-8 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/70 dark:bg-white/[0.05]"
                               value={promotionFormData.precio_original || 0}
                               onChange={(e) => {
   const newPrecioOriginal = parseFloat(e.target.value) || 0;
@@ -2677,7 +2685,7 @@ export default function TratamientosPage() {
                           </div>
                         </div>
                         <div>
-                          <label htmlFor="precio_promocional" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                          <label htmlFor="precio_promocional" className="block text-left text-sm font-medium text-slate-700 dark:text-slate-300">
                             Precio Promocional <span className="text-red-500">*</span>
                           </label>
                           <div className="mt-1 relative rounded-md shadow-sm">
@@ -2690,7 +2698,7 @@ export default function TratamientosPage() {
                               required
                               min="0"
                               step="0.01"
-                              className="pl-8 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
+                              className="pl-8 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/70 dark:bg-white/[0.05]"
                               value={promotionFormData.precio_promocional || 0}
                               onChange={(e) => {
   const newPrecioPromocional = parseFloat(e.target.value) || 0;
@@ -2719,13 +2727,13 @@ export default function TratamientosPage() {
                           </div>
                         </div>
                         <div>
-                          <label htmlFor="moneda_promocion" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                          <label htmlFor="moneda_promocion" className="block text-left text-sm font-medium text-slate-700 dark:text-slate-300">
                             Moneda <span className="text-red-500">*</span>
                           </label>
                           <select
                             id="moneda_promocion"
                             required
-                            className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
+                            className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/70 dark:bg-white/[0.05]"
                             value={promotionFormData.moneda || 'HNL'}
                             onChange={(e) => setPromotionFormData({ ...promotionFormData, moneda: e.target.value as 'HNL' | 'USD' })}
                           >
@@ -2737,13 +2745,13 @@ export default function TratamientosPage() {
                           </select>
                         </div>
                         <div>
-                          <label htmlFor="fecha_inicio" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                          <label htmlFor="fecha_inicio" className="block text-left text-sm font-medium text-slate-700 dark:text-slate-300">
                             Fecha Inicio
                           </label>
                           <input
                             type="date"
                             id="fecha_inicio"
-                            className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
+                            className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/70 dark:bg-white/[0.05]"
                             value={promotionFormData.fecha_inicio || ''}
                             onChange={(e) => setPromotionFormData({ ...promotionFormData, fecha_inicio: e.target.value })}
                             style={{
@@ -2752,13 +2760,13 @@ export default function TratamientosPage() {
                           />
                         </div>
                         <div>
-                          <label htmlFor="fecha_fin" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                          <label htmlFor="fecha_fin" className="block text-left text-sm font-medium text-slate-700 dark:text-slate-300">
                             Fecha Fin
                           </label>
                           <input
                             type="date"
                             id="fecha_fin"
-                            className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
+                            className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/70 dark:bg-white/[0.05]"
                             value={promotionFormData.fecha_fin || ''}
                             onChange={(e) => setPromotionFormData({ ...promotionFormData, fecha_fin: e.target.value })}
                             style={{
@@ -2767,14 +2775,14 @@ export default function TratamientosPage() {
                           />
                         </div>
                         <div>
-                          <label htmlFor="veces_realizado" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                          <label htmlFor="veces_realizado" className="block text-left text-sm font-medium text-slate-700 dark:text-slate-300">
                             Veces Realizado <span className="text-slate-400 text-xs">(Contador)</span>
                           </label>
                           <input
                             type="number"
                             id="veces_realizado"
                             min="0"
-                            className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
+                            className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/70 dark:bg-white/[0.05]"
                             value={promotionFormData.veces_realizado || 0}
                             readOnly
                           />
@@ -2787,7 +2795,7 @@ export default function TratamientosPage() {
                         <input
                           type="checkbox"
                           id="activo"
-                          className="h-4 w-4 rounded border-slate-900/15 dark:border-white/10 text-teal-600 focus:ring-teal-500 bg-white/60 dark:bg-white/[0.05]"
+                          className="h-4 w-4 rounded border-slate-900/15 dark:border-white/10 text-teal-600 focus:ring-teal-500 bg-white/70 dark:bg-white/[0.05]"
                           checked={
                               activeTab === 'promociones' ? promotionFormData.activo :
                               activeTab === 'paquetes' ? paqueteFormData.activo :
@@ -2813,7 +2821,7 @@ export default function TratamientosPage() {
                 <div className="border-t border-slate-900/[0.08] dark:border-white/[0.06] bg-white/60 dark:bg-white/[0.04] px-6 py-4 flex-shrink-0 flex items-center justify-end gap-2">
                   <button
                     type="button"
-                    className="inline-flex items-center justify-center rounded-xl border border-slate-900/15 dark:border-white/10 px-3.5 py-2 bg-white/60 dark:bg-white/[0.05] text-base font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03] transition-colors"
+                    className="inline-flex items-center justify-center rounded-xl border border-slate-900/15 dark:border-white/10 px-3.5 py-2 bg-white/70 dark:bg-white/[0.05] text-base font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03] transition-colors"
                     onClick={() => setShowAddModal(false)}
                   >
                     Cancelar
@@ -2882,7 +2890,7 @@ export default function TratamientosPage() {
                 </button>
                 <button
                   type="button"
-                  className="mt-3 w-full inline-flex justify-center rounded-md border border-slate-900/15 dark:border-white/10 shadow-sm px-4 py-2 bg-white/60 dark:bg-white/[0.05] text-base font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-teal-500 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm"
+                  className="mt-3 w-full inline-flex justify-center rounded-md border border-slate-900/15 dark:border-white/10 shadow-sm px-4 py-2 bg-white/70 dark:bg-white/[0.05] text-base font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-teal-500 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm"
                   onClick={() => setShowDeleteModal(false)}
                 >
                   Cancelar
