@@ -2102,14 +2102,14 @@ export default function TratamientosPage() {
         <div className="fixed inset-0 z-50 overflow-y-auto">
           <div className="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
             <div className="fixed inset-0 transition-opacity" aria-hidden="true">
-              <div className="absolute inset-0 bg-gray-500 opacity-75"></div>
+              <div className="absolute inset-0 bg-slate-900/35 dark:bg-slate-950/60 backdrop-blur-md"></div>
             </div>
             <span className="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
-            <div className="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
+            <div className="inline-block align-bottom bg-white/85 dark:bg-slate-900/75 backdrop-blur-2xl border border-slate-900/10 dark:border-white/10 rounded-2xl shadow-2xl text-left overflow-hidden transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
               <form onSubmit={handleSubmit}>
-                <div className="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
-                  <div className="mb-4">
-                    <h3 className="text-lg leading-6 font-medium text-gray-900 dark:text-white">
+                <div className="bg-white/70 dark:bg-white/[0.05] px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="text-lg leading-6 font-medium text-slate-900 dark:text-slate-100">
                       {activeTab === 'tratamientos' 
                         ? (selectedTreatment ? 'Editar Tratamiento' : 'Nuevo Tratamiento')
                         : activeTab === 'promociones'
@@ -2119,6 +2119,14 @@ export default function TratamientosPage() {
                         : (selectedInsumo ? 'Editar Insumo' : 'Nuevo Insumo')
                       }
                     </h3>
+                    <button
+                      type="button"
+                      onClick={() => setShowAddModal(false)}
+                      className="rounded-lg p-1.5 text-slate-500 dark:text-slate-400 hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.05] transition-colors"
+                      aria-label="Cerrar modal"
+                    >
+                      <i className="fas fa-times"></i>
+                    </button>
                   </div>
                   <div className="space-y-4">
                     <div>
@@ -2135,11 +2143,11 @@ export default function TratamientosPage() {
                             (activeTab === 'promociones' && !selectedPromotion) ||
                             (activeTab === 'paquetes' && !selectedPaquete)
                           }
-                          className={`mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white ${
+                          className={`mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500/20 sm:text-sm bg-white/70 dark:bg-white/[0.05] text-slate-900 dark:text-slate-100 focus:border-teal-500/60 dark:focus:border-teal-400/50 ${
                             (activeTab === 'tratamientos' && !selectedTreatment && treatmentFormData.especialidad !== '') ||
                             (activeTab === 'promociones' && !selectedPromotion) ||
                             (activeTab === 'paquetes' && !selectedPaquete)
-                              ? 'bg-gray-100 dark:bg-gray-600' : ''
+                              ? 'bg-slate-900/[0.08] dark:bg-white/[0.03] opacity-60' : ''
                           }`}
                           value={
                             activeTab === 'tratamientos' ? (treatmentFormData.codigo || '') : 
@@ -2183,13 +2191,13 @@ export default function TratamientosPage() {
                         />
                         {/* Autocomplete suggestions dropdown */}
                         {activeTab === 'tratamientos' && showCodigoSuggestions && codigoSuggestions.length > 0 && (
-                          <div className="absolute z-10 w-full mt-1 bg-white border border-gray-300 rounded-md shadow-lg max-h-60 overflow-auto">
+                          <div className="absolute z-10 w-full mt-1 bg-white/80 dark:bg-slate-900/80 border border-slate-900/15 dark:border-white/10 rounded-xl shadow-lg max-h-60 overflow-auto backdrop-blur">
                             {codigoSuggestions.map((suggestion, index) => {
                               const treatment = treatments.find(t => t.codigo === suggestion);
                               return (
                                 <div
                                   key={index}
-                                  className="px-3 py-2 cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700 dark:bg-gray-800 dark:text-white border-b border-gray-100 dark:border-gray-700 last:border-b-0"
+                                  className="px-3 py-2 cursor-pointer hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03] dark:bg-slate-800 dark:text-white border-b border-slate-900/[0.06] dark:border-white/[0.04] last:border-b-0"
                                   onClick={() => handleCodigoSelect(suggestion)}
                                 >
                                   <div className="font-medium">{suggestion}</div>
@@ -2205,13 +2213,13 @@ export default function TratamientosPage() {
                         )}
                         {/* Promotion autocomplete suggestions dropdown */}
                         {activeTab === 'promociones' && showPromotionCodigoSuggestions && promotionCodigoSuggestions.length > 0 && (
-                          <div className="absolute z-10 w-full mt-1 bg-white border border-gray-300 rounded-md shadow-lg max-h-60 overflow-auto">
+                          <div className="absolute z-10 w-full mt-1 bg-white/80 dark:bg-slate-900/80 border border-slate-900/15 dark:border-white/10 rounded-xl shadow-lg max-h-60 overflow-auto backdrop-blur">
                             {promotionCodigoSuggestions.map((suggestion, index) => {
                               const promotion = promotions.find(p => p.codigo === suggestion);
                               return (
                                 <div
                                   key={index}
-                                  className="px-4 py-2 hover:bg-gray-100 cursor-pointer text-sm text-gray-700 dark:text-gray-300 dark:hover:bg-gray-600"
+                                  className="px-4 py-2 hover:bg-slate-900/[0.03] cursor-pointer text-sm text-slate-700 dark:text-slate-300 dark:hover:bg-white/[0.03]"
                                   onClick={() => handlePromotionCodigoSelect(suggestion)}
                                 >
                                   <div className="font-medium">{suggestion}</div>
@@ -2233,7 +2241,7 @@ export default function TratamientosPage() {
                         type="text"
                         id="nombre"
                         required
-                        className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                        className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500/20 sm:text-sm bg-white/70 dark:bg-white/[0.05] text-slate-900 dark:text-slate-100 focus:border-teal-500/60 dark:focus:border-teal-400/50"
                         value={
                             activeTab === 'tratamientos' ? (treatmentFormData.nombre || '') : 
                             activeTab === 'promociones' ? (promotionFormData.nombre || '') :
@@ -2262,7 +2270,7 @@ export default function TratamientosPage() {
                           <select
                             id="especialidad"
                             required
-                            className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                            className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500/20 sm:text-sm bg-white/70 dark:bg-white/[0.05] text-slate-900 dark:text-slate-100 focus:border-teal-500/60 dark:focus:border-teal-400/50"
                             value={treatmentFormData.especialidad || ''}
                             onChange={async (e) => await handleSpecialtyChange(e.target.value)}
                           >
@@ -2292,7 +2300,7 @@ export default function TratamientosPage() {
                                 id="precio"
                                 required
                                 min={0}
-                                className="pl-8 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                                className="pl-8 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500/20 sm:text-sm bg-white/70 dark:bg-white/[0.05] text-slate-900 dark:text-slate-100 focus:border-teal-500/60 dark:focus:border-teal-400/50"
                                 value={treatmentFormData.precio ?? 0}
                                 onValueChange={(value) => setTreatmentFormData({ ...treatmentFormData, precio: value ?? 0 })}
                               />
@@ -2315,7 +2323,7 @@ export default function TratamientosPage() {
                             <select
                               id="moneda"
                               required
-                              className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                              className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500/20 sm:text-sm bg-white/70 dark:bg-white/[0.05] text-slate-900 dark:text-slate-100 focus:border-teal-500/60 dark:focus:border-teal-400/50"
                               value={treatmentFormData.moneda || 'HNL'}
                               onChange={(e) => setTreatmentFormData({ ...treatmentFormData, moneda: e.target.value as 'HNL' | 'USD' })}
                             >
@@ -2352,7 +2360,7 @@ export default function TratamientosPage() {
                             <div
                               role="group"
                               aria-label="Tipo de honorarios de especialista"
-                              className="inline-flex shrink-0 rounded-md border border-gray-300 dark:border-gray-600 bg-gray-100 dark:bg-gray-700 p-0.5"
+                              className="inline-flex shrink-0 rounded-xl border border-slate-900/15 dark:border-white/10 bg-white/50 dark:bg-white/[0.04] p-0.5"
                             >
                               <button
                                 type="button"
@@ -2364,10 +2372,10 @@ export default function TratamientosPage() {
                                     default_specialist_split_value: null
                                   })
                                 }
-                                className={`rounded px-3 py-1.5 text-sm font-medium transition-colors ${
+                                className={`h-10 px-3 rounded-l-xl text-sm font-medium transition-colors ${
                                   splitMode === 'percentage'
-                                    ? 'bg-teal-600 text-white'
-                                    : 'text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white'
+                                    ? 'bg-teal-500/20 text-teal-700 border-teal-500/40 dark:bg-teal-400/20 dark:text-teal-300 dark:border-teal-400/30'
+                                    : 'bg-white/50 dark:bg-white/[0.04] text-slate-600 dark:text-slate-400 border-slate-900/10 dark:border-white/10'
                                 }`}
                               >
                                 %
@@ -2382,19 +2390,19 @@ export default function TratamientosPage() {
                                     default_specialist_split_value: null
                                   })
                                 }
-                                className={`rounded px-3 py-1.5 text-sm font-medium transition-colors ${
+                                className={`h-10 px-3 rounded-r-xl text-sm font-medium transition-colors ${
                                   splitMode === 'fixed_amount'
-                                    ? 'bg-teal-600 text-white'
-                                    : 'text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white'
+                                    ? 'bg-teal-500/20 text-teal-700 border-teal-500/40 dark:bg-teal-400/20 dark:text-teal-300 dark:border-teal-400/30'
+                                    : 'bg-white/50 dark:bg-white/[0.04] text-slate-600 dark:text-slate-400 border-slate-900/10 dark:border-white/10'
                                 }`}
                               >
                                 L
                               </button>
                             </div>
-                            <div className="relative flex-1 rounded-md shadow-sm">
+                            <div className="relative flex-1 rounded-xl">
                               {splitMode === 'fixed_amount' ? (
                                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                  <span className="text-gray-500 sm:text-sm">{getCurrencySymbol(treatmentFormData.moneda || 'HNL')}</span>
+                                  <span className="text-slate-500 sm:text-sm">{getCurrencySymbol(treatmentFormData.moneda || 'HNL')}</span>
                                 </div>
                               ) : null}
                               <CurrencyAmountInput
@@ -2406,7 +2414,7 @@ export default function TratamientosPage() {
                                   setTreatmentFormData({ ...treatmentFormData, default_specialist_split_value: value })
                                 }
                                 placeholder="Opcional"
-                                className={`block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white ${splitMode === 'fixed_amount' ? 'pl-8' : ''}`}
+                                className={`block w-full border border-slate-900/15 dark:border-white/10 rounded-xl py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500/20 sm:text-sm bg-white/70 dark:bg-white/[0.05] text-slate-900 dark:text-slate-100 focus:border-teal-500/60 dark:focus:border-teal-400/50 ${splitMode === 'fixed_amount' ? 'pl-8' : ''}`}
                               />
                             </div>
                           </div>
@@ -2427,7 +2435,7 @@ export default function TratamientosPage() {
                           <textarea
                             id="notas"
                             rows={3}
-                            className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                            className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500/20 sm:text-sm bg-white/70 dark:bg-white/[0.05] text-slate-900 dark:text-slate-100 focus:border-teal-500/60 dark:focus:border-teal-400/50"
                             value={treatmentFormData.notas || ''}
                             onChange={(e) => setTreatmentFormData({ ...treatmentFormData, notas: e.target.value })}
                             placeholder="Notas adicionales sobre el tratamiento..."
@@ -2442,7 +2450,7 @@ export default function TratamientosPage() {
                             type="number"
                             id="veces_realizado"
                             min="0"
-                            className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white bg-gray-100"
+                            className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500/20 sm:text-sm bg-white/70 dark:bg-white/[0.05] text-slate-900 dark:text-slate-100 focus:border-teal-500/60 dark:focus:border-teal-400/50 bg-slate-900/[0.08] dark:bg-white/[0.03] opacity-60"
                             value={treatmentFormData.veces_realizado || 0}
                             readOnly
                           />
@@ -2458,7 +2466,7 @@ export default function TratamientosPage() {
                           <textarea
                             id="descripcion"
                             rows={3}
-                            className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                            className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500/20 sm:text-sm bg-white/70 dark:bg-white/[0.05] text-slate-900 dark:text-slate-100 focus:border-teal-500/60 dark:focus:border-teal-400/50"
                             value={paqueteFormData.descripcion || ''}
                             onChange={(e) => setPaqueteFormData({ ...paqueteFormData, descripcion: e.target.value })}
                             placeholder="Describe los tratamientos incluidos en el paquete..."
@@ -2479,7 +2487,7 @@ export default function TratamientosPage() {
                                 required
                                 min="0"
                                 step="0.01"
-                                className="pl-8 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                                className="pl-8 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500/20 sm:text-sm bg-white/70 dark:bg-white/[0.05] text-slate-900 dark:text-slate-100 focus:border-teal-500/60 dark:focus:border-teal-400/50"
                                 value={paqueteFormData.precio_total || 0}
                                 onChange={(e) => setPaqueteFormData({ ...paqueteFormData, precio_total: parseFloat(e.target.value) || 0 })}
                               />
@@ -2499,7 +2507,7 @@ export default function TratamientosPage() {
                                 required
                                 min="1"
                                 max="100"
-                                className="pl-8 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                                className="pl-8 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500/20 sm:text-sm bg-white/70 dark:bg-white/[0.05] text-slate-900 dark:text-slate-100 focus:border-teal-500/60 dark:focus:border-teal-400/50"
                                 value={paqueteFormData.max_pacientes || 1}
                                 onChange={(e) => setPaqueteFormData({ ...paqueteFormData, max_pacientes: parseInt(e.target.value) || 1 })}
                               />
@@ -2517,7 +2525,7 @@ export default function TratamientosPage() {
                           <textarea
                             id="descripcion"
                             rows={3}
-                            className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                            className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500/20 sm:text-sm bg-white/70 dark:bg-white/[0.05] text-slate-900 dark:text-slate-100 focus:border-teal-500/60 dark:focus:border-teal-400/50"
                             value={insumoFormData.descripcion || ''}
                             onChange={(e) => setInsumoFormData({ ...insumoFormData, descripcion: e.target.value })}
                             placeholder="Describe el insumo..."
@@ -2538,7 +2546,7 @@ export default function TratamientosPage() {
                                 required
                                 min="0"
                                 step="0.01"
-                                className="pl-8 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                                className="pl-8 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500/20 sm:text-sm bg-white/70 dark:bg-white/[0.05] text-slate-900 dark:text-slate-100 focus:border-teal-500/60 dark:focus:border-teal-400/50"
                                 value={insumoFormData.precio || 0}
                                 onChange={(e) => setInsumoFormData({ ...insumoFormData, precio: parseFloat(e.target.value) || 0 })}
                                 style={{ MozAppearance: "textfield", appearance: "textfield" }}
@@ -2562,7 +2570,7 @@ export default function TratamientosPage() {
                             <select
                               id="moneda"
                               required
-                              className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                              className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500/20 sm:text-sm bg-white/70 dark:bg-white/[0.05] text-slate-900 dark:text-slate-100 focus:border-teal-500/60 dark:focus:border-teal-400/50"
                               value={insumoFormData.moneda || 'HNL'}
                               onChange={(e) => setInsumoFormData({ ...insumoFormData, moneda: e.target.value as 'HNL' | 'USD' })}
                             >
@@ -2587,7 +2595,7 @@ export default function TratamientosPage() {
                               id="descuento"
                               min="0"
                               max="100"
-                              className="block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white bg-gray-100"
+                              className="block w-full border border-slate-900/15 dark:border-white/10 rounded-xl py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500/20 sm:text-sm bg-white/70 dark:bg-white/[0.05] text-slate-900 dark:text-slate-100 focus:border-teal-500/60 dark:focus:border-teal-400/50 bg-slate-900/[0.08] dark:bg-white/[0.03] opacity-60"
                               value={promotionFormData.descuento || 0}
                               readOnly
                             />
@@ -2611,7 +2619,7 @@ export default function TratamientosPage() {
                               required
                               min="0"
                               step="0.01"
-                              className="pl-8 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                              className="pl-8 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500/20 sm:text-sm bg-white/70 dark:bg-white/[0.05] text-slate-900 dark:text-slate-100 focus:border-teal-500/60 dark:focus:border-teal-400/50"
                               value={promotionFormData.precio_original || 0}
                               onChange={(e) => {
   const newPrecioOriginal = parseFloat(e.target.value) || 0;
@@ -2653,7 +2661,7 @@ export default function TratamientosPage() {
                               required
                               min="0"
                               step="0.01"
-                              className="pl-8 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                              className="pl-8 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500/20 sm:text-sm bg-white/70 dark:bg-white/[0.05] text-slate-900 dark:text-slate-100 focus:border-teal-500/60 dark:focus:border-teal-400/50"
                               value={promotionFormData.precio_promocional || 0}
                               onChange={(e) => {
   const newPrecioPromocional = parseFloat(e.target.value) || 0;
@@ -2688,7 +2696,7 @@ export default function TratamientosPage() {
                           <select
                             id="moneda_promocion"
                             required
-                            className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                            className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500/20 sm:text-sm bg-white/70 dark:bg-white/[0.05] text-slate-900 dark:text-slate-100 focus:border-teal-500/60 dark:focus:border-teal-400/50"
                             value={promotionFormData.moneda || 'HNL'}
                             onChange={(e) => setPromotionFormData({ ...promotionFormData, moneda: e.target.value as 'HNL' | 'USD' })}
                           >
@@ -2706,7 +2714,7 @@ export default function TratamientosPage() {
                           <input
                             type="date"
                             id="fecha_inicio"
-                            className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                            className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500/20 sm:text-sm bg-white/70 dark:bg-white/[0.05] text-slate-900 dark:text-slate-100 focus:border-teal-500/60 dark:focus:border-teal-400/50"
                             value={promotionFormData.fecha_inicio || ''}
                             onChange={(e) => setPromotionFormData({ ...promotionFormData, fecha_inicio: e.target.value })}
                             style={{
@@ -2721,7 +2729,7 @@ export default function TratamientosPage() {
                           <input
                             type="date"
                             id="fecha_fin"
-                            className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                            className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500/20 sm:text-sm bg-white/70 dark:bg-white/[0.05] text-slate-900 dark:text-slate-100 focus:border-teal-500/60 dark:focus:border-teal-400/50"
                             value={promotionFormData.fecha_fin || ''}
                             onChange={(e) => setPromotionFormData({ ...promotionFormData, fecha_fin: e.target.value })}
                             style={{
@@ -2737,7 +2745,7 @@ export default function TratamientosPage() {
                             type="number"
                             id="veces_realizado"
                             min="0"
-                            className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white bg-gray-100"
+                            className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500/20 sm:text-sm bg-white/70 dark:bg-white/[0.05] text-slate-900 dark:text-slate-100 focus:border-teal-500/60 dark:focus:border-teal-400/50 bg-slate-900/[0.08] dark:bg-white/[0.03] opacity-60"
                             value={promotionFormData.veces_realizado || 0}
                             readOnly
                           />
@@ -2745,40 +2753,59 @@ export default function TratamientosPage() {
                         </div>
                       </div>
                     )}
-                    <div className="flex items-center">
-                      <input
-                        type="checkbox"
-                        id="activo"
-                        className="h-4 w-4 text-teal-600 focus:ring-teal-500 border-gray-300 rounded"
-                        checked={
-                            activeTab === 'tratamientos' ? treatmentFormData.activo : 
+                    <div className="flex items-center gap-2 whitespace-nowrap">
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={
+                          activeTab === 'tratamientos' ? treatmentFormData.activo :
+                          activeTab === 'promociones' ? promotionFormData.activo :
+                          activeTab === 'paquetes' ? paqueteFormData.activo :
+                          insumoFormData.activo
+                        }
+                        aria-label="Activo"
+                        onClick={() => {
+                          if (activeTab === 'tratamientos') {
+                            setTreatmentFormData({ ...treatmentFormData, activo: !treatmentFormData.activo });
+                          } else if (activeTab === 'promociones') {
+                            setPromotionFormData({ ...promotionFormData, activo: !promotionFormData.activo });
+                          } else if (activeTab === 'paquetes') {
+                            setPaqueteFormData({ ...paqueteFormData, activo: !paqueteFormData.activo });
+                          } else if (activeTab === 'insumos') {
+                            setInsumoFormData({ ...insumoFormData, activo: !insumoFormData.activo });
+                          }
+                        }}
+                        className={`relative inline-block w-10 h-5 rounded-full transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-teal-500/40 dark:focus:ring-teal-400/40 ${
+                          activeTab === 'tratamientos' ? treatmentFormData.activo :
+                          activeTab === 'promociones' ? promotionFormData.activo :
+                          activeTab === 'paquetes' ? paqueteFormData.activo :
+                          insumoFormData.activo
+                            ? 'bg-teal-600 dark:bg-teal-500'
+                            : 'bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/15 dark:border-white/10'
+                        }`}
+                      >
+                        <span
+                          className={`block w-3 h-3 rounded-full bg-white shadow-md transform transition-transform duration-200 ${
+                            activeTab === 'tratamientos' ? treatmentFormData.activo :
                             activeTab === 'promociones' ? promotionFormData.activo :
                             activeTab === 'paquetes' ? paqueteFormData.activo :
                             insumoFormData.activo
-                          }
-                        onChange={(e) => {
-                            if (activeTab === 'tratamientos') {
-                              setTreatmentFormData({ ...treatmentFormData, activo: e.target.checked });
-                            } else if (activeTab === 'promociones') {
-                              setPromotionFormData({ ...promotionFormData, activo: e.target.checked });
-                            } else if (activeTab === 'paquetes') {
-                              setPaqueteFormData({ ...paqueteFormData, activo: e.target.checked });
-                            } else if (activeTab === 'insumos') {
-                              setInsumoFormData({ ...insumoFormData, activo: e.target.checked });
-                            }
-                          }}
-                      />
-                      <label htmlFor="activo" className="ml-2 block text-sm text-gray-900 dark:text-white">
+                              ? 'translate-x-5'
+                              : 'translate-x-1'
+                          }`}
+                        />
+                      </button>
+                      <label htmlFor="activo" className="block text-sm font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">
                         Activo
                       </label>
                     </div>
                   </div>
                 </div>
-                <div className="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
+                <div className="bg-white/70 dark:bg-white/[0.04] px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse border-t border-slate-900/[0.08] dark:border-white/[0.06]">
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-teal-600 text-base font-medium text-white hover:bg-teal-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-teal-500 sm:ml-3 sm:w-auto sm:text-sm disabled:opacity-50"
+                    className="w-full inline-flex justify-center rounded-xl border border-teal-500/40 px-4 py-2 bg-teal-600/90 text-white dark:text-teal-200 hover:bg-teal-600 dark:hover:bg-teal-500/35 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-teal-500/40 sm:ml-3 sm:w-auto sm:text-sm disabled:opacity-50"
                   >
                     {isSubmitting ? (
                       <>
@@ -2791,7 +2818,7 @@ export default function TratamientosPage() {
                   </button>
                   <button
                     type="button"
-                    className="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-teal-500 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm"
+                    className="mt-3 w-full inline-flex justify-center rounded-xl border border-slate-900/10 dark:border-white/10 px-4 py-2 bg-slate-900/5 hover:bg-slate-900/10 dark:bg-white/[0.05] dark:hover:bg-white/[0.1] text-base font-medium text-slate-600 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-teal-500/40 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm"
                     onClick={() => setShowAddModal(false)}
                   >
                     Cancelar
