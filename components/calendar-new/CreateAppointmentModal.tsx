@@ -25,7 +25,10 @@ export interface PrefilledContact {
   id: string;
   first_name: string;
   last_name: string;
+  /** National number only (no country-code prefix). */
   phone?: string;
+  /** Dial code (e.g. '504'); stored separately so `events.phone` never duplicates it. */
+  phone_country?: string;
   email?: string;
   patient_id?: string;
 }
@@ -243,7 +246,7 @@ export function CreateAppointmentModal({
   const effectivePatientName = selectedPatient?.nombre_completo ?? patientName;
   const effectivePhone = selectedPatient?.telefono ?? prefilledContact?.phone ?? '';
   const phoneDigits = effectivePhone.replace(/\D/g, '');
-  const phoneCountry = selectedPatient?.codigopais || '504';
+  const phoneCountry = selectedPatient?.codigopais ?? prefilledContact?.phone_country ?? '504';
   const color = procedure ? PROCEDURE_COLORS[procedure] ?? NO_PROCEDURE_COLOR : NO_PROCEDURE_COLOR;
 
   const waMessage = useMemo(() => {
