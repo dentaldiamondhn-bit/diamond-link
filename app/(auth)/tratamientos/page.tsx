@@ -35,13 +35,6 @@ function formatDefaultSplitBadge(treatment: Treatment): string | null {
     : `Especialista: ${formatCurrency(value, treatment.moneda)}`;
 }
 
-/** Show the first two words of a long treatment name, ellipsis otherwise. */
-const shortenTreatmentName = (name: string): string => {
-  const words = (name || '').trim().split(/\s+/);
-  if (words.length <= 2) return name || '';
-  return `${words[0]} ${words[1]}...`;
-};
-
 export default function TratamientosPage() {
   const { userRole, isLoaded } = useRoleBasedAccess();
   const { user } = useUser();
@@ -1327,13 +1320,13 @@ export default function TratamientosPage() {
                               </span>
                             </div>
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full border bg-slate-900/[0.04] text-slate-700 border-slate-900/10 dark:bg-white/[0.03] dark:text-slate-300 dark:border-white/10">
+                              <span className="px-2 py-1 inline-flex items-center justify-center text-center whitespace-nowrap text-xs font-semibold rounded-full border bg-slate-900/[0.04] text-slate-700 border-slate-900/10 dark:bg-white/[0.03] dark:text-slate-300 dark:border-white/10">
                                 {treatment.especialidad}
                               </span>
                               {formatDefaultSplitBadge(treatment) ? (
-                                <span className="px-2 py-1 inline-flex text-xs leading-5 font-medium rounded-full border bg-teal-500/10 text-teal-700 border-teal-600/20 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-400/25">
-                                  {formatDefaultSplitBadge(treatment)}
-                                </span>
+                              <span className="px-2 py-1 inline-flex items-center justify-center text-center whitespace-nowrap text-xs font-medium rounded-full border bg-teal-500/10 text-teal-700 border-teal-600/20 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-400/25">
+                                {formatDefaultSplitBadge(treatment)}
+                              </span>
                               ) : null}
                             </div>
                             <div className="text-2xl font-bold text-teal-700 dark:text-teal-400 tabular-nums">
@@ -1345,11 +1338,11 @@ export default function TratamientosPage() {
                               {treatment.veces_realizado > 0 && (
                                 <button
                                   onClick={() => openUsageModal(treatment)}
-                                  className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-slate-900/10 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03] hover:text-teal-700 dark:hover:text-teal-400 transition-colors text-sm"
+                                  className="                                  inline-flex items-center gap-1 whitespace-nowrap px-2 py-1.5 rounded-lg border border-slate-900/10 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03] hover:text-teal-700 dark:hover:text-teal-400 transition-colors text-sm"
                                   title="Ver uso del tratamiento"
                                 >
                                   <i className="fas fa-chart-line text-xs"></i>
-                                  <span className="text-xs">Ver uso</span>
+                                  <span className="text-xs shrink-0 whitespace-nowrap">Ver uso</span>
                                 </button>
                               )}
                             </div>
@@ -1432,9 +1425,9 @@ export default function TratamientosPage() {
                             {treatment.codigo}
                           </td>
                           <td className="px-6 py-4 text-sm text-slate-900 dark:text-slate-100">
-                            <div className="flex items-center gap-2">
-                              <span className="truncate" title={treatment.nombre}>
-                                {shortenTreatmentName(treatment.nombre)}
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="block truncate min-w-0" title={treatment.nombre}>
+                                {treatment.nombre}
                               </span>
                               {treatment.notas && (
                                 <i 
@@ -1446,13 +1439,13 @@ export default function TratamientosPage() {
                           </td>
                           <td className="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full border bg-slate-900/[0.04] text-slate-700 border-slate-900/10 dark:bg-white/[0.03] dark:text-slate-300 dark:border-white/10">
+                              <span className="px-2 py-1 inline-flex items-center justify-center text-center whitespace-nowrap text-xs font-semibold rounded-full border bg-slate-900/[0.04] text-slate-700 border-slate-900/10 dark:bg-white/[0.03] dark:text-slate-300 dark:border-white/10">
                                 {treatment.especialidad}
                               </span>
                               {formatDefaultSplitBadge(treatment) ? (
-                                <span className="px-2 py-1 inline-flex text-xs leading-5 font-medium rounded-full border bg-teal-500/10 text-teal-700 border-teal-600/20 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-400/25">
-                                  {formatDefaultSplitBadge(treatment)}
-                                </span>
+                              <span className="px-2 py-1 inline-flex items-center justify-center text-center whitespace-nowrap text-xs font-medium rounded-full border bg-teal-500/10 text-teal-700 border-teal-600/20 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-400/25">
+                                {formatDefaultSplitBadge(treatment)}
+                              </span>
                               ) : null}
                             </div>
                           </td>
@@ -1466,11 +1459,11 @@ export default function TratamientosPage() {
                               {treatment.veces_realizado > 0 && (
                                 <button
                                   onClick={() => openUsageModal(treatment)}
-                                  className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-slate-900/10 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03] hover:text-teal-700 dark:hover:text-teal-400 transition-colors text-sm"
+                                  className="                                  inline-flex items-center gap-1 whitespace-nowrap px-2 py-1.5 rounded-lg border border-slate-900/10 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03] hover:text-teal-700 dark:hover:text-teal-400 transition-colors text-sm"
                                   title="Ver uso del tratamiento"
                                 >
                                   <i className="fas fa-chart-line text-xs"></i>
-                                  <span className="text-xs">Ver uso</span>
+                                  <span className="text-xs shrink-0 whitespace-nowrap">Ver uso</span>
                                 </button>
                               )}
                             </div>
@@ -1484,25 +1477,27 @@ export default function TratamientosPage() {
                               {treatment.activo ? 'Activo' : 'Inactivo'}
                             </span>
                           </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                            <button
-                              onClick={() => handleEditTreatment(treatment)}
-                              className="px-2 py-1.5 rounded-lg border border-teal-500/20 dark:border-teal-400/25 text-teal-700 dark:text-teal-400 hover:bg-teal-500/10 dark:hover:bg-teal-500/20 transition-colors text-sm"
-                              title="Editar tratamiento"
-                              aria-label="Editar tratamiento"
-                            >
-                              <i className="fas fa-edit"></i>
-                            </button>
-                            <button
-                              onClick={() => handleDeleteTreatment(treatment)}
-                              className="px-2 py-1.5 rounded-lg border border-rose-500/20 dark:border-rose-400/25 text-rose-700 dark:text-rose-400 hover:bg-rose-500/10 dark:hover:bg-rose-500/20 transition-colors text-sm"
-                              title="Eliminar tratamiento"
-                              aria-label="Eliminar tratamiento"
-                            >
-                              <div className="w-4 h-4 flex items-center justify-center">
-                                <AnimatedRubish />
-                              </div>
-                            </button>
+                          <td className="px-6 py-4 whitespace-nowrap">
+                            <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+                              <button
+                                onClick={() => handleEditTreatment(treatment)}
+                                className="px-2 py-1.5 rounded-lg text-teal-700 dark:text-teal-400 hover:bg-teal-500/10 dark:hover:bg-teal-500/20 transition-colors text-sm"
+                                title="Editar tratamiento"
+                                aria-label="Editar tratamiento"
+                              >
+                                <i className="fas fa-edit"></i>
+                              </button>
+                              <button
+                                onClick={() => handleDeleteTreatment(treatment)}
+                                className="px-2 py-1.5 rounded-lg text-rose-700 dark:text-rose-400 hover:bg-rose-500/10 dark:hover:bg-rose-500/20 transition-colors text-sm"
+                                title="Eliminar tratamiento"
+                                aria-label="Eliminar tratamiento"
+                              >
+                                <div className="w-4 h-4 flex items-center justify-center">
+                                  <AnimatedRubish />
+                                </div>
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))
@@ -2110,7 +2105,7 @@ export default function TratamientosPage() {
               <div className="absolute inset-0 bg-slate-900/35 dark:bg-slate-950/60 backdrop-blur-md"></div>
             </div>
             <span className="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
-            <div className="inline-block align-bottom h-[85vh] w-full max-w-xl rounded-2xl shadow-2xl border border-slate-900/10 dark:border-white/10 bg-white/85 dark:bg-slate-900/75 backdrop-blur-2xl flex flex-col overflow-hidden sm:w-full">
+            <div className="fixed z-[60] top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-[85vh] w-full max-w-xl rounded-2xl shadow-2xl border border-slate-900/10 dark:border-white/10 bg-white/85 dark:bg-slate-900/75 backdrop-blur-2xl flex flex-col overflow-hidden sm:w-full">
               <form onSubmit={handleSubmit} className="flex flex-col h-full">
                 {/* Fixed header */}
                 <div className="px-6 py-4 border-b border-slate-900/[0.08] dark:border-white/[0.06] bg-white/60 dark:bg-white/[0.04] flex-shrink-0">
