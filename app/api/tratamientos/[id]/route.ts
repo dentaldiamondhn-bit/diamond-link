@@ -19,7 +19,7 @@ async function getCurrentUser(): Promise<{ userId: string; role: string } | null
 
 async function authorizeTreatmentAccess(
   currentUser: { userId: string; role: string },
-  treatment: { doctor_id: string | null } | null
+  treatment: { doctor_id?: string | null } | null
 ): Promise<boolean> {
   if (!treatment) return false;
   // Admin and tech_support see any treatment.

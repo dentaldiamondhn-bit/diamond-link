@@ -19,7 +19,7 @@ async function getCurrentUser(): Promise<{ userId: string; role: string } | null
 }
 
 /** Doctor-scoped visibility rule applied server-side. */
-function isDoctorAllowed(treatment: { doctor_id: string | null }, userId: string): boolean {
+function isDoctorAllowed(treatment: { doctor_id?: string | null }, userId: string): boolean {
   return treatment.doctor_id === null || treatment.doctor_id === userId;
 }
 
