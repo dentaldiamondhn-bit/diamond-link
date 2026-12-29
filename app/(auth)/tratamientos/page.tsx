@@ -2101,22 +2101,36 @@ export default function TratamientosPage() {
               <div className="absolute inset-0 bg-slate-900/35 dark:bg-slate-950/60 backdrop-blur-md"></div>
             </div>
             <span className="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
-            <div className="inline-block align-bottom bg-white/85 dark:bg-slate-900/75 backdrop-blur-2xl border border-slate-900/10 dark:border-white/10 rounded-2xl shadow-2xl text-left overflow-hidden transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
-              <form onSubmit={handleSubmit}>
-                <div className="bg-white/60 dark:bg-white/[0.04] px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
-                  <div className="mb-4">
-                    <h3 className="text-lg leading-6 font-medium text-slate-900 dark:text-slate-100">
-                      {activeTab === 'tratamientos' 
-                        ? (selectedTreatment ? 'Editar Tratamiento' : 'Nuevo Tratamiento')
-                        : activeTab === 'promociones'
-                        ? (selectedPromotion ? 'Editar Promoción' : 'Nueva Promoción')
-                        : activeTab === 'paquetes'
-                        ? (selectedPaquete ? 'Editar Paquete' : 'Nuevo Paquete')
-                        : (selectedInsumo ? 'Editar Insumo' : 'Nuevo Insumo')
-                      }
-                    </h3>
+            <div className="inline-block align-bottom max-h-[85vh] w-full max-w-xl rounded-2xl shadow-2xl border border-slate-900/10 dark:border-white/10 bg-white/85 dark:bg-slate-900/75 backdrop-blur-2xl flex flex-col overflow-hidden sm:w-full">
+              <form onSubmit={handleSubmit} className="flex flex-col h-full">
+                {/* Fixed header */}
+                <div className="px-6 py-4 border-b border-slate-900/[0.08] dark:border-white/[0.06] bg-white/60 dark:bg-white/[0.04] flex-shrink-0">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <i className="fas fa-procedures text-teal-600 dark:text-teal-400"></i>
+                      <h3 className="text-lg font-medium text-slate-900 dark:text-slate-100">
+                        {activeTab === 'tratamientos' 
+                          ? (selectedTreatment ? 'Editar Tratamiento' : 'Nuevo Tratamiento')
+                          : activeTab === 'promociones'
+                          ? (selectedPromotion ? 'Editar Promoción' : 'Nueva Promoción')
+                          : activeTab === 'paquetes'
+                          ? (selectedPaquete ? 'Editar Paquete' : 'Nuevo Paquete')
+                          : (selectedInsumo ? 'Editar Insumo' : 'Nuevo Insumo')
+                        }
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowAddModal(false)}
+                      className="rounded-lg p-1.5 text-slate-500 dark:text-slate-400 hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.05] hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
+                      aria-label="Cerrar modal"
+                    >
+                      <i className="fas fa-times"></i>
+                    </button>
                   </div>
-                  <div className="space-y-4">
+                </div>
+                {/* Scrollable body */}
+                <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
                     <div>
                       <label htmlFor="codigo" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
                         Código <span className="text-red-500">*</span>
@@ -2251,36 +2265,38 @@ export default function TratamientosPage() {
                     </div>
                     {activeTab === 'tratamientos' ? (
                       <>
-                        <div>
-                          <label htmlFor="especialidad" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                            Especialidad <span className="text-red-500">*</span>
-                          </label>
-                          <select
-                            id="especialidad"
-                            required
-                            className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
-                            value={treatmentFormData.especialidad || ''}
-                            onChange={async (e) => await handleSpecialtyChange(e.target.value)}
-                          >
-                            <option value="">Selecciona una especialidad</option>
-                            {specialties.map((specialty) => (
-                              <option key={specialty} value={specialty}>
-                                {specialty}
-                              </option>
-                            ))}
-                          </select>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          {/* Especialidad (full width on desktop) */}
+                          <div className="col-span-2 md:col-span-2">
+                            <label htmlFor="especialidad" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                              Especialidad <span className="text-red-500">*</span>
+                            </label>
+                            <select
+                              id="especialidad"
+                              required
+                              className="mt-1 h-10 px-3.5 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 bg-white/60 dark:bg-white/[0.05]"
+                              value={treatmentFormData.especialidad || ''}
+                              onChange={async (e) => await handleSpecialtyChange(e.target.value)}
+                            >
+                              <option value="">Selecciona una especialidad</option>
+                              {specialties.map((specialty) => (
+                                <option key={specialty} value={specialty}>
+                                  {specialty}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
                           {!selectedTreatment && (
-                            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                            <p className="col-span-2 md:col-span-2 mt-1 text-sm text-slate-500 dark:text-slate-400">
                               El código se generará automáticamente al seleccionar una especialidad
                             </p>
                           )}
-                        </div>
-                        <div className="grid grid-cols-2 gap-4">
+                          {/* Precio | Moneda side by side */}
                           <div>
                             <label htmlFor="precio" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
                               Precio <span className="text-red-500">*</span>
                             </label>
-                            <div className="mt-1 relative rounded-md shadow-sm">
+                            <div className="mt-1 relative rounded-xl">
                               <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                                 <span className="text-slate-500 sm:text-sm">{getCurrencySymbol(treatmentFormData.moneda || 'HNL')}</span>
                               </div>
@@ -2288,7 +2304,7 @@ export default function TratamientosPage() {
                                 id="precio"
                                 required
                                 min={0}
-                                className="pl-8 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
+                                className="pl-8 h-10 px-3 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 bg-white/60 dark:bg-white/[0.05]"
                                 value={treatmentFormData.precio ?? 0}
                                 onValueChange={(value) => setTreatmentFormData({ ...treatmentFormData, precio: value ?? 0 })}
                               />
@@ -2311,7 +2327,7 @@ export default function TratamientosPage() {
                             <select
                               id="moneda"
                               required
-                              className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
+                              className="mt-1 h-10 px-3.5 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 bg-white/60 dark:bg-white/[0.05]"
                               value={treatmentFormData.moneda || 'HNL'}
                               onChange={(e) => setTreatmentFormData({ ...treatmentFormData, moneda: e.target.value as 'HNL' | 'USD' })}
                             >
@@ -2322,127 +2338,148 @@ export default function TratamientosPage() {
                               ))}
                             </select>
                           </div>
-                        </div>
-                        <div>
-                          <div className="flex items-center justify-between gap-2">
-                            <label htmlFor="default-specialist-split-value" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                              Honorarios de Especialista <span className="text-xs font-normal text-slate-400">(Opcional)</span>
-                            </label>
-                            {hasDefaultSplit ? (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setTreatmentFormData({
-                                    ...treatmentFormData,
-                                    default_specialist_split_mode: null,
-                                    default_specialist_split_value: null
-                                  })
-                                }
-                                className="text-xs font-medium text-slate-500 hover:text-red-600 dark:text-slate-400 dark:hover:text-red-400"
-                              >
-                                Limpiar
-                              </button>
-                            ) : null}
-                          </div>
-                          <div className="mt-1 flex items-center gap-2">
-                            <div
-                              role="group"
-                              aria-label="Tipo de honorarios de especialista"
-                              className="inline-flex shrink-0 rounded-md border border-slate-900/15 dark:border-white/10 bg-slate-900/[0.04] dark:bg-white/[0.03] p-0.5"
-                            >
-                              <button
-                                type="button"
-                                aria-pressed={splitMode === 'percentage'}
-                                onClick={() =>
-                                  setTreatmentFormData({
-                                    ...treatmentFormData,
-                                    default_specialist_split_mode: 'percentage',
-                                    default_specialist_split_value: null
-                                  })
-                                }
-                                className={`rounded px-3 py-1.5 text-sm font-medium transition-colors ${
-                                  splitMode === 'percentage'
-                                    ? 'bg-teal-600 text-white'
-                                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                                }`}
-                              >
-                                %
-                              </button>
-                              <button
-                                type="button"
-                                aria-pressed={splitMode === 'fixed_amount'}
-                                onClick={() =>
-                                  setTreatmentFormData({
-                                    ...treatmentFormData,
-                                    default_specialist_split_mode: 'fixed_amount',
-                                    default_specialist_split_value: null
-                                  })
-                                }
-                                className={`rounded px-3 py-1.5 text-sm font-medium transition-colors ${
-                                  splitMode === 'fixed_amount'
-                                    ? 'bg-teal-600 text-white'
-                                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                                }`}
-                              >
-                                L
-                              </button>
-                            </div>
-                            <div className="relative flex-1 rounded-md shadow-sm">
-                              {splitMode === 'fixed_amount' ? (
-                                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                  <span className="text-slate-500 sm:text-sm">{getCurrencySymbol(treatmentFormData.moneda || 'HNL')}</span>
-                                </div>
+                          {/* Honorarios de Especialista (full width) */}
+                          <div className="col-span-2 md:col-span-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <label htmlFor="default-specialist-split-value" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                                Honorarios de Especialista <span className="text-xs font-normal text-slate-400">(Opcional)</span>
+                              </label>
+                              {hasDefaultSplit ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setTreatmentFormData({
+                                      ...treatmentFormData,
+                                      default_specialist_split_mode: null,
+                                      default_specialist_split_value: null
+                                    })
+                                  }
+                                  className="text-xs font-medium text-slate-500 hover:text-red-600 dark:text-slate-400 dark:hover:text-red-400"
+                                >
+                                  Limpiar
+                                </button>
                               ) : null}
-                              <CurrencyAmountInput
-                                id="default-specialist-split-value"
-                                min={0}
-                                max={splitMode === 'percentage' ? 100 : (treatmentFormData.precio || 0)}
-                                value={splitValue}
-                                onValueChange={(value) =>
-                                  setTreatmentFormData({ ...treatmentFormData, default_specialist_split_value: value })
-                                }
-                                placeholder="Opcional"
-                                className={`block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05] ${splitMode === 'fixed_amount' ? 'pl-8' : ''}`}
-                              />
+                            </div>
+                            <div className="mt-1 flex items-center gap-2">
+                              <div
+                                role="group"
+                                aria-label="Tipo de honorarios de especialista"
+                                className="inline-flex shrink-0 rounded-md border border-slate-900/15 dark:border-white/10 bg-slate-900/[0.04] dark:bg-white/[0.03] p-0.5"
+                              >
+                                <button
+                                  type="button"
+                                  aria-pressed={splitMode === 'percentage'}
+                                  onClick={() =>
+                                    setTreatmentFormData({
+                                      ...treatmentFormData,
+                                      default_specialist_split_mode: 'percentage',
+                                      default_specialist_split_value: null
+                                    })
+                                  }
+                                  className={`rounded px-3 py-1.5 text-sm font-medium transition-colors ${
+                                    splitMode === 'percentage'
+                                      ? 'bg-teal-600 text-white'
+                                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                                  }`}
+                                >
+                                  %
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-pressed={splitMode === 'fixed_amount'}
+                                  onClick={() =>
+                                    setTreatmentFormData({
+                                      ...treatmentFormData,
+                                      default_specialist_split_mode: 'fixed_amount',
+                                      default_specialist_split_value: null
+                                    })
+                                  }
+                                  className={`rounded px-3 py-1.5 text-sm font-medium transition-colors ${
+                                    splitMode === 'fixed_amount'
+                                      ? 'bg-teal-600 text-white'
+                                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                                  }`}
+                                >
+                                  L
+                                </button>
+                              </div>
+                              <div className="relative flex-1 rounded-md shadow-sm">
+                                {splitMode === 'fixed_amount' ? (
+                                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                    <span className="text-slate-500 sm:text-sm">{getCurrencySymbol(treatmentFormData.moneda || 'HNL')}</span>
+                                  </div>
+                                ) : null}
+                                <CurrencyAmountInput
+                                  id="default-specialist-split-value"
+                                  min={0}
+                                  max={splitMode === 'percentage' ? 100 : (treatmentFormData.precio || 0)}
+                                  value={splitValue}
+                                  onValueChange={(value) =>
+                                    setTreatmentFormData({ ...treatmentFormData, default_specialist_split_value: value })
+                                  }
+                                  placeholder="Opcional"
+                                  className={`block h-10 px-3 border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 bg-white/60 dark:bg-white/[0.05] ${splitMode === 'fixed_amount' ? 'pl-8' : ''}`}
+                                />
+                              </div>
+                            </div>
+                            {hasDefaultSplit ? (
+                              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                                Especialista: {formatCurrency(splitPreview.specialistAmount, treatmentFormData.moneda || 'HNL')} · Clínica: {formatCurrency(splitPreview.clinicAmount, treatmentFormData.moneda || 'HNL')}
+                              </p>
+                            ) : (
+                              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                                Si se define, el modal de pago la usará como regla fija del tratamiento.
+                              </p>
+                            )}
+                          </div>
+                          {/* Notas (full width) */}
+                          <div className="col-span-2 md:col-span-2">
+                            <label htmlFor="notas" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                              Notas
+                            </label>
+                            <textarea
+                              id="notas"
+                              rows={3}
+                              className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
+                              value={treatmentFormData.notas || ''}
+                              onChange={(e) => setTreatmentFormData({ ...treatmentFormData, notas: e.target.value })}
+                              placeholder="Notas adicionales sobre el tratamiento..."
+                            />
+                            <p className="mt-1 text-xs text-slate-500">Notas internas sobre el tratamiento, similares a comentarios en odontograma</p>
+                          </div>
+                          {/* Veces Realizado | Activo side by side */}
+                          <div className="col-span-2 md:col-span-2">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                              <div>
+                                <label htmlFor="veces_realizado" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                                  Veces Realizado <span className="text-slate-400 text-xs">(Contador)</span>
+                                </label>
+                                <input
+                                  type="number"
+                                  id="veces_realizado"
+                                  min="0"
+                                  className="mt-1 h-10 px-3 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 bg-white/60 dark:bg-white/[0.05]"
+                                  value={treatmentFormData.veces_realizado || 0}
+                                  readOnly
+                                />
+                                <p className="mt-1 text-xs text-slate-500">Se incrementa automáticamente cuando se realiza el tratamiento</p>
+                              </div>
+                              <div className="flex items-center">
+                                <input
+                                  type="checkbox"
+                                  id="activo"
+                                  className="h-4 w-4 rounded border-slate-900/15 dark:border-white/10 text-teal-600 focus:ring-teal-500 bg-white/60 dark:bg-white/[0.05]"
+                                  checked={treatmentFormData.activo}
+                                  onChange={(e) =>
+                                    setTreatmentFormData({ ...treatmentFormData, activo: e.target.checked })
+                                  }
+                                />
+                                <label htmlFor="activo" className="ml-2 block text-sm text-slate-900 dark:text-slate-100">
+                                  Activo
+                                </label>
+                              </div>
                             </div>
                           </div>
-                          {hasDefaultSplit ? (
-                            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                              Especialista: {formatCurrency(splitPreview.specialistAmount, treatmentFormData.moneda || 'HNL')} · Clínica: {formatCurrency(splitPreview.clinicAmount, treatmentFormData.moneda || 'HNL')}
-                            </p>
-                          ) : (
-                            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                              Si se define, el modal de pago la usará como regla fija del tratamiento.
-                            </p>
-                          )}
-                        </div>
-                        <div>
-                          <label htmlFor="notas" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                            Notas
-                          </label>
-                          <textarea
-                            id="notas"
-                            rows={3}
-                            className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
-                            value={treatmentFormData.notas || ''}
-                            onChange={(e) => setTreatmentFormData({ ...treatmentFormData, notas: e.target.value })}
-                            placeholder="Notas adicionales sobre el tratamiento..."
-                          />
-                          <p className="mt-1 text-xs text-slate-500">Notas internas sobre el tratamiento, similares a comentarios en odontograma</p>
-                        </div>
-                        <div>
-                          <label htmlFor="veces_realizado" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                            Veces Realizado <span className="text-slate-400 text-xs">(Contador)</span>
-                          </label>
-                          <input
-                            type="number"
-                            id="veces_realizado"
-                            min="0"
-                            className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
-                            value={treatmentFormData.veces_realizado || 0}
-                            readOnly
-                          />
-                          <p className="mt-1 text-xs text-slate-500">Se incrementa automáticamente cuando se realiza el tratamiento</p>
                         </div>
                       </>
                     ) : activeTab === 'paquetes' ? (
@@ -2741,21 +2778,19 @@ export default function TratamientosPage() {
                         </div>
                       </div>
                     )}
-                    <div className="flex items-center">
-                      <input
-                        type="checkbox"
-                        id="activo"
-                        className="h-4 w-4 text-teal-600 focus:ring-teal-500 border-slate-900/15 dark:border-white/10 rounded"
-                        checked={
-                            activeTab === 'tratamientos' ? treatmentFormData.activo : 
-                            activeTab === 'promociones' ? promotionFormData.activo :
-                            activeTab === 'paquetes' ? paqueteFormData.activo :
-                            insumoFormData.activo
-                          }
+                    {activeTab !== 'tratamientos' ? (
+                      <div className="flex items-center">
+                        <input
+                          type="checkbox"
+                          id="activo"
+                          className="h-4 w-4 rounded border-slate-900/15 dark:border-white/10 text-teal-600 focus:ring-teal-500 bg-white/60 dark:bg-white/[0.05]"
+                          checked={
+                              activeTab === 'promociones' ? promotionFormData.activo :
+                              activeTab === 'paquetes' ? paqueteFormData.activo :
+                              insumoFormData.activo
+                            }
                         onChange={(e) => {
-                            if (activeTab === 'tratamientos') {
-                              setTreatmentFormData({ ...treatmentFormData, activo: e.target.checked });
-                            } else if (activeTab === 'promociones') {
+                            if (activeTab === 'promociones') {
                               setPromotionFormData({ ...promotionFormData, activo: e.target.checked });
                             } else if (activeTab === 'paquetes') {
                               setPaqueteFormData({ ...paqueteFormData, activo: e.target.checked });
@@ -2763,18 +2798,26 @@ export default function TratamientosPage() {
                               setInsumoFormData({ ...insumoFormData, activo: e.target.checked });
                             }
                           }}
-                      />
-                      <label htmlFor="activo" className="ml-2 block text-sm text-slate-900 dark:text-slate-100">
-                        Activo
-                      </label>
-                    </div>
+                        />
+                        <label htmlFor="activo" className="ml-2 block text-sm text-slate-900 dark:text-slate-100">
+                          Activo
+                        </label>
+                      </div>
+                    ) : null}
                   </div>
-                </div>
-                <div className="bg-slate-900/[0.02] dark:bg-white/[0.02] px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse border-t border-slate-900/[0.08] dark:border-white/[0.06]">
+                {/* Sticky footer */}
+                <div className="border-t border-slate-900/[0.08] dark:border-white/[0.06] bg-white/60 dark:bg-white/[0.04] px-6 py-4 flex-shrink-0 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    className="inline-flex items-center justify-center rounded-xl border border-slate-900/15 dark:border-white/10 px-3.5 py-2 bg-white/60 dark:bg-white/[0.05] text-base font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03] transition-colors"
+                    onClick={() => setShowAddModal(false)}
+                  >
+                    Cancelar
+                  </button>
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="w-full inline-flex justify-center rounded-xl border border-teal-500/20 dark:border-teal-400/25 px-4 py-2.5 bg-teal-500/10 text-teal-700 dark:text-teal-400 hover:bg-teal-500/20 dark:hover:bg-teal-500/25 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-teal-500/30 sm:ml-3 sm:w-auto sm:text-sm disabled:opacity-50 transition-colors"
+                    className="ml-2 inline-flex items-center justify-center rounded-xl border border-teal-500/20 dark:border-teal-400/25 px-3.5 py-2 bg-teal-500/10 text-teal-700 dark:text-teal-400 hover:bg-teal-500/20 dark:hover:bg-teal-500/25 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-teal-500/30 disabled:opacity-50 transition-colors"
                   >
                     {isSubmitting ? (
                       <>
@@ -2784,13 +2827,6 @@ export default function TratamientosPage() {
                     ) : (
                       'Guardar'
                     )}
-                  </button>
-                  <button
-                    type="button"
-                    className="mt-3 w-full inline-flex justify-center rounded-md border border-slate-900/15 dark:border-white/10 shadow-sm px-4 py-2 bg-white/60 dark:bg-white/[0.05] text-base font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-teal-500 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm"
-                    onClick={() => setShowAddModal(false)}
-                  >
-                    Cancelar
                   </button>
                 </div>
               </form>
