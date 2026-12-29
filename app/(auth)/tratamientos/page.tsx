@@ -2110,7 +2110,7 @@ export default function TratamientosPage() {
               <div className="absolute inset-0 bg-slate-900/35 dark:bg-slate-950/60 backdrop-blur-md"></div>
             </div>
             <span className="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
-            <div className="inline-block align-bottom max-h-[85vh] w-full max-w-xl rounded-2xl shadow-2xl border border-slate-900/10 dark:border-white/10 bg-white/85 dark:bg-slate-900/75 backdrop-blur-2xl flex flex-col overflow-hidden sm:w-full">
+            <div className="inline-block align-bottom h-[85vh] w-full max-w-xl rounded-2xl shadow-2xl border border-slate-900/10 dark:border-white/10 bg-white/85 dark:bg-slate-900/75 backdrop-blur-2xl flex flex-col overflow-hidden sm:w-full">
               <form onSubmit={handleSubmit} className="flex flex-col h-full">
                 {/* Fixed header */}
                 <div className="px-6 py-4 border-b border-slate-900/[0.08] dark:border-white/[0.06] bg-white/60 dark:bg-white/[0.04] flex-shrink-0">
