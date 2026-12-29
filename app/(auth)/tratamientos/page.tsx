@@ -35,6 +35,13 @@ function formatDefaultSplitBadge(treatment: Treatment): string | null {
     : `Especialista: ${formatCurrency(value, treatment.moneda)}`;
 }
 
+/** Show the first two words of a long treatment name, ellipsis otherwise. */
+const shortenTreatmentName = (name: string): string => {
+  const words = (name || '').trim().split(/\s+/);
+  if (words.length <= 2) return name || '';
+  return `${words[0]} ${words[1]}...`;
+};
+
 export default function TratamientosPage() {
   const { userRole, isLoaded } = useRoleBasedAccess();
   const { user } = useUser();
@@ -1320,7 +1327,7 @@ export default function TratamientosPage() {
                               </span>
                             </div>
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full border bg-indigo-500/10 text-indigo-700 border-indigo-600/20 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-400/25">
+                              <span className="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full border bg-slate-900/[0.04] text-slate-700 border-slate-900/10 dark:bg-white/[0.03] dark:text-slate-300 dark:border-white/10">
                                 {treatment.especialidad}
                               </span>
                               {formatDefaultSplitBadge(treatment) ? (
@@ -1426,7 +1433,9 @@ export default function TratamientosPage() {
                           </td>
                           <td className="px-6 py-4 text-sm text-slate-900 dark:text-slate-100">
                             <div className="flex items-center gap-2">
-                              <span className="truncate">{treatment.nombre}</span>
+                              <span className="truncate" title={treatment.nombre}>
+                                {shortenTreatmentName(treatment.nombre)}
+                              </span>
                               {treatment.notas && (
                                 <i 
                                   className="fas fa-sticky-note text-amber-500 text-sm cursor-help shrink-0" 
@@ -1437,7 +1446,7 @@ export default function TratamientosPage() {
                           </td>
                           <td className="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full border bg-indigo-500/10 text-indigo-700 border-indigo-600/20 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-400/25">
+                              <span className="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full border bg-slate-900/[0.04] text-slate-700 border-slate-900/10 dark:bg-white/[0.03] dark:text-slate-300 dark:border-white/10">
                                 {treatment.especialidad}
                               </span>
                               {formatDefaultSplitBadge(treatment) ? (
@@ -1478,21 +1487,21 @@ export default function TratamientosPage() {
                           <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                             <button
                               onClick={() => handleEditTreatment(treatment)}
-                              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-teal-500/20 dark:border-teal-400/25 text-teal-700 dark:text-teal-400 hover:bg-teal-500/10 dark:hover:bg-teal-500/20 transition-colors text-sm font-medium mr-2"
+                              className="px-2 py-1.5 rounded-lg border border-teal-500/20 dark:border-teal-400/25 text-teal-700 dark:text-teal-400 hover:bg-teal-500/10 dark:hover:bg-teal-500/20 transition-colors text-sm"
                               title="Editar tratamiento"
+                              aria-label="Editar tratamiento"
                             >
                               <i className="fas fa-edit"></i>
-                              <span className="text-xs">Editar</span>
                             </button>
                             <button
                               onClick={() => handleDeleteTreatment(treatment)}
-                              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-rose-500/20 dark:border-rose-400/25 text-rose-700 dark:text-rose-400 hover:bg-rose-500/10 dark:hover:bg-rose-500/20 transition-colors text-sm font-medium"
+                              className="px-2 py-1.5 rounded-lg border border-rose-500/20 dark:border-rose-400/25 text-rose-700 dark:text-rose-400 hover:bg-rose-500/10 dark:hover:bg-rose-500/20 transition-colors text-sm"
                               title="Eliminar tratamiento"
+                              aria-label="Eliminar tratamiento"
                             >
                               <div className="w-4 h-4 flex items-center justify-center">
                                 <AnimatedRubish />
                               </div>
-                              <span className="text-xs">Eliminar</span>
                             </button>
                           </td>
                         </tr>
