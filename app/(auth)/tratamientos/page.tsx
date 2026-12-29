@@ -1154,17 +1154,17 @@ export default function TratamientosPage() {
   return (
     <div data-rr-block className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
       {/* Search Bar - Moved up */}
-      <div className="bg-white dark:bg-gray-800 overflow-hidden shadow-xl rounded-2xl border border-gray-200 dark:border-gray-700 mb-6">
+      <div className="bg-white/80 dark:bg-slate-900/55 backdrop-blur-xl border border-slate-900/10 dark:border-white/10 shadow-sm mb-6">
             <div className="p-6">
               {/* Tabs */}
-              <div className="border-b border-gray-200 dark:border-gray-700 mb-4">
+              <div className="border-b border-slate-900/[0.08] dark:border-white/[0.06] mb-4">
                 <nav className="-mb-px flex space-x-8">
                   <button
                     onClick={() => setActiveTab('tratamientos')}
                     className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors ${
                       activeTab === 'tratamientos'
                         ? 'border-teal-500 text-teal-600 dark:text-teal-400'
-                        : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 dark:text-gray-400 dark:hover:text-gray-300'
+                        : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-900/20 dark:text-slate-400 dark:hover:text-slate-200 dark:hover:border-white/[0.06]'
                     }`}
                   >
                     <i className="fas fa-procedures mr-2"></i>
@@ -1175,7 +1175,7 @@ export default function TratamientosPage() {
                     className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors ${
                       activeTab === 'promociones'
                         ? 'border-teal-500 text-teal-600 dark:text-teal-400'
-                        : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 dark:text-gray-400 dark:hover:text-gray-300'
+                        : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-900/20 dark:text-slate-400 dark:hover:text-slate-200 dark:hover:border-white/[0.06]'
                     }`}
                   >
                     <i className="fas fa-tags mr-2"></i>
@@ -1186,7 +1186,7 @@ export default function TratamientosPage() {
                     className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors ${
                       activeTab === 'paquetes'
                         ? 'border-teal-500 text-teal-600 dark:text-teal-400'
-                        : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 dark:text-gray-400 dark:hover:text-gray-300'
+                        : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-900/20 dark:text-slate-400 dark:hover:text-slate-200 dark:hover:border-white/[0.06]'
                     }`}
                   >
                     <i className="fas fa-box mr-2"></i>
@@ -1197,7 +1197,7 @@ export default function TratamientosPage() {
                     className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors ${
                       activeTab === 'insumos'
                         ? 'border-teal-500 text-teal-600 dark:text-teal-400'
-                        : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 dark:text-gray-400 dark:hover:text-gray-300'
+                        : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-900/20 dark:text-slate-400 dark:hover:text-slate-200 dark:hover:border-white/[0.06]'
                     }`}
                   >
                     <i className="fas fa-syringe mr-2"></i>
@@ -1215,72 +1215,72 @@ export default function TratamientosPage() {
                         placeholder={activeTab === 'tratamientos' ? 'Buscar por nombre, código o especialidad...' : 'Buscar por nombre o código...'}
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
-                        className="w-full px-4 py-2 pl-10 pr-10 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500 dark:bg-gray-700 dark:text-white"
+                        className="w-full px-4 py-3 pl-10 pr-10 border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 bg-white/60 dark:bg-white/[0.05] placeholder-slate-400 dark:placeholder-slate-500"
                       />
-                      <i className="fas fa-search absolute left-3 top-3 text-gray-400"></i>
+                      <i className="fas fa-search absolute left-3 top-3 text-slate-400"></i>
                     </div>
                     
                     {/* Sort Controls */}
                     {activeTab === 'tratamientos' && (
-                  <div className="flex items-center space-x-2">
-                    <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Ordenar:</label>
-                    <select
-                      value={sortBy}
-                      onChange={(e) => setSortBy(e.target.value as any)}
-                      className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500 dark:bg-gray-700 dark:text-white"
-                    >
-                      <option value="nombre">Nombre</option>
-                      <option value="especialidad">Especialidad</option>
-                      <option value="precio">Precio</option>
-                      <option value="veces_realizado">Veces Realizado</option>
-                    </select>
+                      <div className="flex items-center space-x-2">
+                        <label className="text-sm font-medium text-slate-700 dark:text-slate-300">Ordenar:</label>
+                        <select
+                          value={sortBy}
+                          onChange={(e) => setSortBy(e.target.value as any)}
+                          className="px-3 py-2 border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 bg-white/60 dark:bg-white/[0.05]"
+                        >
+                          <option value="nombre">Nombre</option>
+                          <option value="especialidad">Especialidad</option>
+                          <option value="precio">Precio</option>
+                          <option value="veces_realizado">Veces Realizado</option>
+                        </select>
+                        <button
+                          onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
+                          className="px-3 py-2 border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03] focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 bg-white/60 dark:bg-white/[0.05]"
+                        >
+                          <i className={`fas fa-sort-${sortOrder === 'asc' ? 'up' : 'down'}`}></i>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+                
+                <div className="flex items-center gap-4">
+                  {/* Add Button */}
+                  <button
+                    onClick={activeTab === 'tratamientos' ? handleAddTreatment : activeTab === 'promociones' ? handleAddPromotion : activeTab === 'paquetes' ? handleAddPaquete : handleAddInsumo}
+                    className="inline-flex items-center px-4 py-2.5 bg-teal-500/10 text-teal-700 border border-teal-500/20 rounded-xl hover:bg-teal-500/20 dark:bg-teal-500/15 dark:text-teal-400 dark:border-teal-400/25 dark:hover:bg-teal-500/25 transition-colors"
+                  >
+                    <i className="fas fa-plus mr-2"></i>
+                    {activeTab === 'tratamientos' ? 'Nuevo Tratamiento' : activeTab === 'promociones' ? 'Nueva Promoción' : activeTab === 'paquetes' ? 'Nuevo Paquete' : 'Nuevo Insumo'}
+                  </button>
+                  
+                  {/* View Toggle */}
+                  <div className="flex items-center space-x-2 rounded-xl border border-slate-900/10 dark:border-white/10 bg-slate-900/[0.04] dark:bg-white/[0.02] p-0.5">
                     <button
-                      onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
-                      className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-teal-500 dark:bg-gray-700 dark:text-white"
+                      onClick={() => setViewMode('grid')}
+                      className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+                        viewMode === 'grid' ? 'bg-white/60 dark:bg-white/[0.08] border-teal-500/30 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                      }`}
                     >
-                      <i className={`fas fa-sort-${sortOrder === 'asc' ? 'up' : 'down'}`}></i>
+                      <i className="fas fa-th mr-2"></i>Cuadrícula
+                    </button>
+                    <button
+                      onClick={() => setViewMode('list')}
+                      className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+                        viewMode === 'list' ? 'bg-white/60 dark:bg-white/[0.08] border-teal-500/30 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      <i className="fas fa-list mr-2"></i>Lista
                     </button>
                   </div>
-                )}
-              </div>
-            </div>
-            
-            <div className="flex items-center gap-4">
-              {/* Add Button */}
-              <button
-                onClick={activeTab === 'tratamientos' ? handleAddTreatment : activeTab === 'promociones' ? handleAddPromotion : activeTab === 'paquetes' ? handleAddPaquete : handleAddInsumo}
-                className="inline-flex items-center px-4 py-2 bg-gradient-to-r from-teal-600 to-cyan-600 text-white rounded-lg hover:from-teal-700 hover:to-cyan-700 transition-all duration-200 shadow-lg hover:shadow-xl"
-              >
-                <i className="fas fa-plus mr-2"></i>
-                {activeTab === 'tratamientos' ? 'Nuevo Tratamiento' : activeTab === 'promociones' ? 'Nueva Promoción' : activeTab === 'paquetes' ? 'Nuevo Paquete' : 'Nuevo Insumo'}
-              </button>
-              
-              {/* View Toggle */}
-              <div className="flex items-center space-x-2 bg-gray-100 dark:bg-gray-700 rounded-lg p-1">
-                <button
-                  onClick={() => setViewMode('grid')}
-                  className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
-                    viewMode === 'grid' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
-                  }`}
-                >
-                  <i className="fas fa-th mr-2"></i>Cuadrícula
-                </button>
-                <button
-                  onClick={() => setViewMode('list')}
-                  className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
-                    viewMode === 'list' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
-                  }`}
-                >
-                  <i className="fas fa-list mr-2"></i>Lista
-                </button>
-              </div>
-            </div>
+                </div>
               </div>
             </div>
           </div>
 
           {/* Treatments/Promotions Table */}
-          <div className="bg-white dark:bg-gray-800 overflow-hidden shadow-xl rounded-2xl border border-gray-200 dark:border-gray-700">
+          <div className="bg-white/80 dark:bg-slate-900/55 backdrop-blur-xl border border-slate-900/10 dark:border-white/10 shadow-sm overflow-hidden rounded-2xl">
             <div className="overflow-x-auto">
               {activeTab === 'tratamientos' ? (
                 viewMode === 'grid' ? (
@@ -1290,55 +1290,55 @@ export default function TratamientosPage() {
                         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-teal-600"></div>
                       </div>
                     ) : filteredTreatments.length === 0 ? (
-                      <div className="text-center py-12 text-gray-500 dark:text-gray-400">
+                      <div className="text-center py-12 text-slate-500 dark:text-slate-400">
                         <i className="fas fa-inbox text-4xl mb-4"></i>
-                        <p className="text-lg">No se encontraron tratamientos</p>
-                        <p className="text-sm mt-2">
+                        <p className="text-lg text-slate-900 dark:text-slate-100">No se encontraron tratamientos</p>
+                        <p className="text-sm mt-2 text-slate-500 dark:text-slate-400">
                           {searchTerm ? 'Intenta con otra búsqueda' : 'Agrega tu primer tratamiento para comenzar'}
                         </p>
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                         {paginatedData.map((treatment) => (
-                          <div key={treatment.id} className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl shadow-sm hover:shadow-md transition-shadow p-5 flex flex-col gap-3">
+                          <div key={treatment.id} className="bg-white/70 dark:bg-slate-900/60 border border-slate-900/[0.08] dark:border-white/[0.06] rounded-2xl shadow-sm hover:border-teal-500/40 dark:hover:border-teal-400/30 hover:bg-white/90 dark:hover:bg-white/[0.06] transition-all duration-200 p-5 flex flex-col gap-3">
                             <div className="flex items-start justify-between gap-2">
                               <div className="flex-1 min-w-0">
                                 <div className="flex items-center gap-1.5">
-                                  <span className="text-sm font-medium text-gray-500 dark:text-gray-400">{treatment.codigo}</span>
+                                  <span className="text-xs font-mono font-medium text-slate-500 dark:text-slate-400 tracking-tight uppercase">{treatment.codigo}</span>
                                   {treatment.notas && (
                                     <i className="fas fa-sticky-note text-amber-500 text-sm cursor-help" title={`Notas: ${treatment.notas}`}></i>
                                   )}
                                 </div>
-                                <h3 className="text-lg font-semibold text-gray-900 dark:text-white truncate">{treatment.nombre}</h3>
+                                <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100 truncate leading-snug">{treatment.nombre}</h3>
                               </div>
-                              <span className={`shrink-0 px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${
+                              <span className={`shrink-0 px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full border ${
                                 treatment.activo
-                                  ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
-                                  : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
+                                  ? 'bg-emerald-500/10 text-emerald-700 border-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/25'
+                                  : 'bg-rose-500/10 text-rose-700 border-rose-600/20 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-400/25'
                               }`}>
                                 {treatment.activo ? 'Activo' : 'Inactivo'}
                               </span>
                             </div>
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">
+                              <span className="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full border bg-indigo-500/10 text-indigo-700 border-indigo-600/20 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-400/25">
                                 {treatment.especialidad}
                               </span>
                               {formatDefaultSplitBadge(treatment) ? (
-                                <span className="px-2 py-1 inline-flex text-xs leading-5 font-medium rounded-full bg-teal-50 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300">
+                                <span className="px-2 py-1 inline-flex text-xs leading-5 font-medium rounded-full border bg-teal-500/10 text-teal-700 border-teal-600/20 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-400/25">
                                   {formatDefaultSplitBadge(treatment)}
                                 </span>
                               ) : null}
                             </div>
-                            <div className="text-2xl font-bold text-teal-600 dark:text-teal-400">
+                            <div className="text-2xl font-bold text-teal-700 dark:text-teal-400 tabular-nums">
                               {formatCurrency(treatment.precio, treatment.moneda)}
                             </div>
-                            <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
-                              <span className="font-medium">{treatment.veces_realizado}</span>
-                              <span className="text-xs text-gray-500">veces realizado</span>
+                            <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
+                              <span className="font-medium text-slate-900 dark:text-slate-100">{treatment.veces_realizado}</span>
+                              <span className="text-xs">veces realizado</span>
                               {treatment.veces_realizado > 0 && (
                                 <button
                                   onClick={() => openUsageModal(treatment)}
-                                  className="text-blue-600 hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-300 inline-flex items-center gap-1 px-2 py-1 rounded hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors"
+                                  className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-slate-900/10 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03] hover:text-teal-700 dark:hover:text-teal-400 transition-colors text-sm"
                                   title="Ver uso del tratamiento"
                                 >
                                   <i className="fas fa-chart-line text-xs"></i>
@@ -1346,10 +1346,10 @@ export default function TratamientosPage() {
                                 </button>
                               )}
                             </div>
-                            <div className="mt-auto flex items-center gap-2 pt-3 border-t border-gray-100 dark:border-gray-700">
+                            <div className="mt-auto flex items-center gap-2 pt-3 border-t border-slate-900/[0.08] dark:border-white/[0.06]">
                               <button
                                 onClick={() => handleEditTreatment(treatment)}
-                                className="flex-1 text-teal-600 hover:text-teal-900 dark:text-teal-400 dark:hover:text-teal-300 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded hover:bg-teal-50 dark:hover:bg-teal-900/20 transition-colors"
+                                className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-teal-500/20 dark:border-teal-400/25 text-teal-700 dark:text-teal-400 hover:bg-teal-500/10 dark:hover:bg-teal-500/20 transition-colors text-sm font-medium"
                                 title="Editar tratamiento"
                               >
                                 <i className="fas fa-edit"></i>
@@ -1357,7 +1357,7 @@ export default function TratamientosPage() {
                               </button>
                               <button
                                 onClick={() => handleDeleteTreatment(treatment)}
-                                className="flex-1 text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+                                className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-rose-500/20 dark:border-rose-400/25 text-rose-700 dark:text-rose-400 hover:bg-rose-500/10 dark:hover:bg-rose-500/20 transition-colors text-sm font-medium"
                                 title="Eliminar tratamiento"
                               >
                                 <div className="w-4 h-4 flex items-center justify-center">
@@ -1372,92 +1372,92 @@ export default function TratamientosPage() {
                     )}
                   </div>
                 ) : (
-                <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-                  <thead className="bg-gray-50 dark:bg-gray-700">
+                <table className="min-w-full table-fixed divide-y divide-slate-900/[0.06] dark:divide-white/[0.06]">
+                  <thead className="bg-slate-900/[0.03] dark:bg-white/[0.03]">
                     <tr>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                      <th className="px-6 py-3 text-left w-20 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                         Código
                       </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                      <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                         Nombre
                       </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                      <th className="px-6 py-3 text-left w-48 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                         Especialidad
                       </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                      <th className="px-6 py-3 text-left w-32 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                         Precio
                       </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                      <th className="px-6 py-3 text-left w-32 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                         Veces Realizado
                       </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                      <th className="px-6 py-3 text-left w-24 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                         Estado
                       </th>
-                      <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                      <th className="px-6 py-3 text-right w-32 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                         Acciones
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                  <tbody className="divide-y divide-slate-900/[0.06] dark:divide-white/[0.06]">
                     {loading ? (
                       <tr>
                         <td colSpan={7} className="px-6 py-12 text-center">
                           <div className="inline-flex items-center">
                             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-teal-600"></div>
-                            <span className="ml-2 text-gray-500">Cargando...</span>
+                            <span className="ml-2 text-slate-500">Cargando...</span>
                           </div>
                         </td>
                       </tr>
                     ) : filteredTreatments.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="px-6 py-12 text-center text-gray-500 dark:text-gray-400">
+                        <td colSpan={7} className="px-6 py-12 text-center text-slate-500 dark:text-slate-400">
                           <i className="fas fa-inbox text-4xl mb-4"></i>
-                          <p className="text-lg">No se encontraron tratamientos</p>
-                          <p className="text-sm mt-2">
+                          <p className="text-lg text-slate-900 dark:text-slate-100">No se encontraron tratamientos</p>
+                          <p className="text-sm mt-2 text-slate-500 dark:text-slate-400">
                             {searchTerm ? 'Intenta con otra búsqueda' : 'Agrega tu primer tratamiento para comenzar'}
                           </p>
                         </td>
                       </tr>
                     ) : (
                       paginatedData.map((treatment) => (
-                        <tr key={treatment.id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
-                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                        <tr key={treatment.id} className="hover:bg-slate-900/[0.02] dark:hover:bg-white/[0.03] transition-colors">
+                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">
                             {treatment.codigo}
                           </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                          <td className="px-6 py-4 text-sm text-slate-900 dark:text-slate-100">
                             <div className="flex items-center gap-2">
-                              {treatment.nombre}
+                              <span className="truncate">{treatment.nombre}</span>
                               {treatment.notas && (
                                 <i 
-                                  className="fas fa-sticky-note text-amber-500 text-sm cursor-help" 
+                                  className="fas fa-sticky-note text-amber-500 text-sm cursor-help shrink-0" 
                                   title={`Notas: ${treatment.notas}`}
                                 ></i>
                               )}
                             </div>
                           </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+                          <td className="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">
+                              <span className="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full border bg-indigo-500/10 text-indigo-700 border-indigo-600/20 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-400/25">
                                 {treatment.especialidad}
                               </span>
                               {formatDefaultSplitBadge(treatment) ? (
-                                <span className="px-2 py-1 inline-flex text-xs leading-5 font-medium rounded-full bg-teal-50 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300">
+                                <span className="px-2 py-1 inline-flex text-xs leading-5 font-medium rounded-full border bg-teal-500/10 text-teal-700 border-teal-600/20 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-400/25">
                                   {formatDefaultSplitBadge(treatment)}
                                 </span>
                               ) : null}
                             </div>
                           </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                          <td className="px-6 py-4 text-sm text-slate-900 dark:text-slate-100 tabular-nums">
                             {formatCurrency(treatment.precio, treatment.moneda)}
                           </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                          <td className="px-6 py-4 text-sm text-slate-900 dark:text-slate-100">
                             <div className="flex items-center gap-2">
                               <span className="font-medium">{treatment.veces_realizado}</span>
-                              <span className="text-xs text-gray-500">veces</span>
+                              <span className="text-xs text-slate-500">veces</span>
                               {treatment.veces_realizado > 0 && (
                                 <button
                                   onClick={() => openUsageModal(treatment)}
-                                  className="text-blue-600 hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-300 inline-flex items-center gap-1 px-2 py-1 rounded hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors"
+                                  className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-slate-900/10 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03] hover:text-teal-700 dark:hover:text-teal-400 transition-colors text-sm"
                                   title="Ver uso del tratamiento"
                                 >
                                   <i className="fas fa-chart-line text-xs"></i>
@@ -1467,10 +1467,10 @@ export default function TratamientosPage() {
                             </div>
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap">
-                            <span className={`px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${
+                            <span className={`px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full border ${
                               treatment.activo 
-                                ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
-                                : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
+                                ? 'bg-emerald-500/10 text-emerald-700 border-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/25'
+                                : 'bg-rose-500/10 text-rose-700 border-rose-600/20 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-400/25'
                             }`}>
                               {treatment.activo ? 'Activo' : 'Inactivo'}
                             </span>
@@ -1478,7 +1478,7 @@ export default function TratamientosPage() {
                           <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                             <button
                               onClick={() => handleEditTreatment(treatment)}
-                              className="text-teal-600 hover:text-teal-900 dark:text-teal-400 dark:hover:text-teal-300 mr-3 inline-flex items-center gap-1 px-2 py-1 rounded hover:bg-teal-50 dark:hover:bg-teal-900/20 transition-colors"
+                              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-teal-500/20 dark:border-teal-400/25 text-teal-700 dark:text-teal-400 hover:bg-teal-500/10 dark:hover:bg-teal-500/20 transition-colors text-sm font-medium mr-2"
                               title="Editar tratamiento"
                             >
                               <i className="fas fa-edit"></i>
@@ -1486,7 +1486,7 @@ export default function TratamientosPage() {
                             </button>
                             <button
                               onClick={() => handleDeleteTreatment(treatment)}
-                              className="text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300 inline-flex items-center gap-1 px-2 py-1 rounded hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+                              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-rose-500/20 dark:border-rose-400/25 text-rose-700 dark:text-rose-400 hover:bg-rose-500/10 dark:hover:bg-rose-500/20 transition-colors text-sm font-medium"
                               title="Eliminar tratamiento"
                             >
                               <div className="w-4 h-4 flex items-center justify-center">
@@ -1509,49 +1509,49 @@ export default function TratamientosPage() {
                         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-teal-600"></div>
                       </div>
                     ) : filteredPromotions.length === 0 ? (
-                      <div className="text-center py-12 text-gray-500 dark:text-gray-400">
+                      <div className="text-center py-12 text-slate-500 dark:text-slate-400">
                         <i className="fas fa-inbox text-4xl mb-4"></i>
-                        <p className="text-lg">No se encontraron promociones</p>
-                        <p className="text-sm mt-2">
+                        <p className="text-lg text-slate-900 dark:text-slate-100">No se encontraron promociones</p>
+                        <p className="text-sm mt-2 text-slate-500 dark:text-slate-400">
                           {searchTerm ? 'Intenta con otra búsqueda' : 'Agrega tu primera promoción para comenzar'}
                         </p>
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                         {paginatedData.map((promotion) => (
-                          <div key={promotion.id} className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl shadow-sm hover:shadow-md transition-shadow p-5 flex flex-col gap-3">
+                          <div key={promotion.id} className="bg-white/70 dark:bg-slate-900/60 border border-slate-900/[0.08] dark:border-white/[0.06] rounded-2xl shadow-sm hover:border-teal-500/40 dark:hover:border-teal-400/30 hover:bg-white/90 dark:hover:bg-white/[0.06] transition-all duration-200 p-5 flex flex-col gap-3">
                             <div className="flex items-start justify-between gap-2">
                               <div className="flex-1 min-w-0">
-                                <span className="text-sm font-medium text-gray-500 dark:text-gray-400">{promotion.codigo}</span>
-                                <h3 className="text-lg font-semibold text-gray-900 dark:text-white truncate">{promotion.nombre}</h3>
+                                <span className="text-xs font-mono font-medium text-slate-500 dark:text-slate-400 tracking-tight uppercase">{promotion.codigo}</span>
+                                <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100 truncate leading-snug">{promotion.nombre}</h3>
                               </div>
-                              <span className={`shrink-0 px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${
+                              <span className={`shrink-0 px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full border ${
                                 promotion.activo
-                                  ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
-                                  : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
+                                  ? 'bg-emerald-500/10 text-emerald-700 border-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/25'
+                                  : 'bg-rose-500/10 text-rose-700 border-rose-600/20 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-400/25'
                               }`}>
                                 {promotion.activo ? 'Activa' : 'Inactiva'}
                               </span>
                             </div>
-                            <span className="self-start px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">
+                            <span className="self-start px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full border bg-emerald-500/10 text-emerald-700 border-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/25">
                               {promotion.descuento}% OFF
                             </span>
                             <div>
-                              <div className="text-sm text-gray-500 dark:text-gray-400 line-through">{formatCurrency(promotion.precio_original, promotion.moneda)}</div>
-                              <div className="text-2xl font-bold text-teal-600 dark:text-teal-400">{formatCurrency(promotion.precio_promocional, promotion.moneda)}</div>
+                              <div className="text-sm text-slate-500 line-through dark:text-slate-400">{formatCurrency(promotion.precio_original, promotion.moneda)}</div>
+                              <div className="text-2xl font-bold text-teal-700 dark:text-teal-400 tabular-nums">{formatCurrency(promotion.precio_promocional, promotion.moneda)}</div>
                             </div>
-                            <div className="flex items-center gap-1.5 text-sm text-gray-600 dark:text-gray-300">
-                              <span className="font-medium">{promotion.veces_realizado}</span>
-                              <span className="text-xs text-gray-500">veces</span>
+                            <div className="flex items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400">
+                              <span className="font-medium text-slate-900 dark:text-slate-100">{promotion.veces_realizado}</span>
+                              <span className="text-xs">veces</span>
                             </div>
-                            <div className="text-xs text-gray-500 dark:text-gray-400">
+                            <div className="text-xs text-slate-500 dark:text-slate-400">
                               <div>Desde: {promotion.fecha_inicio}</div>
                               <div>Hasta: {promotion.fecha_fin}</div>
                             </div>
-                            <div className="mt-auto flex items-center gap-2 pt-3 border-t border-gray-100 dark:border-gray-700">
+                            <div className="mt-auto flex items-center gap-2 pt-3 border-t border-slate-900/[0.08] dark:border-white/[0.06]">
                               <button
                                 onClick={() => handleEditPromotion(promotion)}
-                                className="flex-1 text-teal-600 hover:text-teal-900 dark:text-teal-400 dark:hover:text-teal-300 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded hover:bg-teal-50 dark:hover:bg-teal-900/20 transition-colors"
+                                className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-teal-500/20 dark:border-teal-400/25 text-teal-700 dark:text-teal-400 hover:bg-teal-500/10 dark:hover:bg-teal-500/20 transition-colors text-sm font-medium"
                                 title="Editar promoción"
                               >
                                 <i className="fas fa-edit"></i>
@@ -1559,7 +1559,7 @@ export default function TratamientosPage() {
                               </button>
                               <button
                                 onClick={() => handleDeletePromotion(promotion)}
-                                className="flex-1 text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+                                className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-rose-500/20 dark:border-rose-400/25 text-rose-700 dark:text-rose-400 hover:bg-rose-500/10 dark:hover:bg-rose-500/20 transition-colors text-sm font-medium"
                                 title="Eliminar promoción"
                               >
                                 <div className="w-4 h-4 flex items-center justify-center">
@@ -1574,95 +1574,95 @@ export default function TratamientosPage() {
                     )}
                   </div>
                 ) : (
-                <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-                  <thead className="bg-gray-50 dark:bg-gray-700">
+                <table className="min-w-full table-fixed divide-y divide-slate-900/[0.06] dark:divide-white/[0.06]">
+                  <thead className="bg-slate-900/[0.03] dark:bg-white/[0.03]">
                     <tr>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                      <th className="px-6 py-3 text-left w-20 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                         Código
                       </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                      <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                         Nombre
                       </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                      <th className="px-6 py-3 text-left w-32 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                         Descuento
                       </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                      <th className="px-6 py-3 text-left w-32 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                         Precio Original
                       </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                      <th className="px-6 py-3 text-left w-32 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                         Precio Promocional
                       </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                      <th className="px-6 py-3 text-left w-24 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                         Veces Realizado
                       </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                      <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                         Vigencia
                       </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                      <th className="px-6 py-3 text-left w-24 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                         Estado
                       </th>
-                      <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                      <th className="px-6 py-3 text-right w-24 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                         Acciones
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                  <tbody className="divide-y divide-slate-900/[0.06] dark:divide-white/[0.06]">
                     {loading ? (
                       <tr>
                         <td colSpan={9} className="px-6 py-12 text-center">
                           <div className="inline-flex items-center">
                             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-teal-600"></div>
-                            <span className="ml-2 text-gray-500">Cargando...</span>
+                            <span className="ml-2 text-slate-500">Cargando...</span>
                           </div>
                         </td>
                       </tr>
                     ) : filteredPromotions.length === 0 ? (
                       <tr>
-                        <td colSpan={9} className="px-6 py-12 text-center text-gray-500 dark:text-gray-400">
+                        <td colSpan={9} className="px-6 py-12 text-center text-slate-500 dark:text-slate-400">
                           <i className="fas fa-inbox text-4xl mb-4"></i>
-                          <p className="text-lg">No se encontraron promociones</p>
-                          <p className="text-sm mt-2">
+                          <p className="text-lg text-slate-900 dark:text-slate-100">No se encontraron promociones</p>
+                          <p className="text-sm mt-2 text-slate-500 dark:text-slate-400">
                             {searchTerm ? 'Intenta con otra búsqueda' : 'Agrega tu primera promoción para comenzar'}
                           </p>
                         </td>
                       </tr>
                     ) : (
                       paginatedData.map((promotion) => (
-                        <tr key={promotion.id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
-                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                        <tr key={promotion.id} className="hover:bg-slate-900/[0.02] dark:hover:bg-white/[0.03] transition-colors">
+                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">
                             {promotion.codigo}
                           </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                          <td className="px-6 py-4 text-sm text-slate-900 dark:text-slate-100 truncate">
                             {promotion.nombre}
                           </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
-                            <span className="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">
+                          <td className="px-6 py-4 text-sm text-slate-900 dark:text-slate-100">
+                            <span className="px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full border bg-emerald-500/10 text-emerald-700 border-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/25">
                               {promotion.descuento}% OFF
                             </span>
                           </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+                          <td className="px-6 py-4 text-sm text-slate-500 dark:text-slate-400 tabular-nums">
                             <span className="line-through">{formatCurrency(promotion.precio_original, promotion.moneda)}</span>
                           </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                          <td className="px-6 py-4 text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">
                             {formatCurrency(promotion.precio_promocional, promotion.moneda)}
                           </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                          <td className="px-6 py-4 text-sm text-slate-900 dark:text-slate-100">
                             <div className="flex items-center">
                               <span className="font-medium">{promotion.veces_realizado}</span>
-                              <span className="ml-2 text-xs text-gray-500">veces</span>
+                              <span className="ml-2 text-xs text-slate-500">veces</span>
                             </div>
                           </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+                          <td className="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">
                             <div>
                               <div>Desde: {promotion.fecha_inicio}</div>
                               <div>Hasta: {promotion.fecha_fin}</div>
                             </div>
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap">
-                            <span className={`px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${
+                            <span className={`px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full border ${
                               promotion.activo 
-                                ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
-                                : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
+                                ? 'bg-emerald-500/10 text-emerald-700 border-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/25'
+                                : 'bg-rose-500/10 text-rose-700 border-rose-600/20 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-400/25'
                             }`}>
                               {promotion.activo ? 'Activa' : 'Inactiva'}
                             </span>
@@ -1670,7 +1670,7 @@ export default function TratamientosPage() {
                           <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                             <button
                               onClick={() => handleEditPromotion(promotion)}
-                              className="text-teal-600 hover:text-teal-900 dark:text-teal-400 dark:hover:text-teal-300 mr-3 inline-flex items-center gap-1 px-2 py-1 rounded hover:bg-teal-50 dark:hover:bg-teal-900/20 transition-colors"
+                              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-teal-500/20 dark:border-teal-400/25 text-teal-700 dark:text-teal-400 hover:bg-teal-500/10 dark:hover:bg-teal-500/20 transition-colors text-sm font-medium mr-2"
                               title="Editar promoción"
                             >
                               <i className="fas fa-edit"></i>
@@ -1678,7 +1678,7 @@ export default function TratamientosPage() {
                             </button>
                             <button
                               onClick={() => handleDeletePromotion(promotion)}
-                              className="text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300 inline-flex items-center gap-1 px-2 py-1 rounded hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+                              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-rose-500/20 dark:border-rose-400/25 text-rose-700 dark:text-rose-400 hover:bg-rose-500/10 dark:hover:bg-rose-500/20 transition-colors text-sm font-medium"
                               title="Eliminar promoción"
                             >
                               <div className="w-4 h-4 flex items-center justify-center">
@@ -1701,49 +1701,49 @@ export default function TratamientosPage() {
                         <LoadingAnimation />
                       </div>
                     ) : filteredPaquetes.length === 0 ? (
-                      <div className="text-center py-12 text-gray-500 dark:text-gray-400">
+                      <div className="text-center py-12 text-slate-500 dark:text-slate-400">
                         <i className="fas fa-inbox text-4xl mb-4"></i>
-                        <p className="text-lg">No se encontraron paquetes</p>
-                        <p className="text-sm mt-2">
+                        <p className="text-lg text-slate-900 dark:text-slate-100">No se encontraron paquetes</p>
+                        <p className="text-sm mt-2 text-slate-500 dark:text-slate-400">
                           {searchTerm ? 'Intenta con otra búsqueda' : 'Agrega tu primer paquete para comenzar'}
                         </p>
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                         {paginatedData.map((paquete) => (
-                          <div key={paquete.id} className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl shadow-sm hover:shadow-md transition-shadow p-5 flex flex-col gap-3">
+                          <div key={paquete.id} className="bg-white/70 dark:bg-slate-900/60 border border-slate-900/[0.08] dark:border-white/[0.06] rounded-2xl shadow-sm hover:border-teal-500/40 dark:hover:border-teal-400/30 hover:bg-white/90 dark:hover:bg-white/[0.06] transition-all duration-200 p-5 flex flex-col gap-3">
                             <div className="flex items-start justify-between gap-2">
                               <div className="flex-1 min-w-0">
-                                <span className="text-sm font-medium text-gray-500 dark:text-gray-400">{paquete.codigo}</span>
-                                <h3 className="text-lg font-semibold text-gray-900 dark:text-white truncate">{paquete.nombre}</h3>
+                                <span className="text-xs font-mono font-medium text-slate-500 dark:text-slate-400 tracking-tight uppercase">{paquete.codigo}</span>
+                                <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100 truncate leading-snug">{paquete.nombre}</h3>
                                 {paquete.descripcion && (
-                                  <div className="text-xs text-gray-500 dark:text-gray-400 mt-1 line-clamp-2">{paquete.descripcion}</div>
+                                  <div className="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">{paquete.descripcion}</div>
                                 )}
                               </div>
-                              <span className={`shrink-0 px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${
+                              <span className={`shrink-0 px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full border ${
                                 paquete.activo
-                                  ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
-                                  : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
+                                  ? 'bg-emerald-500/10 text-emerald-700 border-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/25'
+                                  : 'bg-rose-500/10 text-rose-700 border-rose-600/20 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-400/25'
                               }`}>
                                 {paquete.activo ? 'Activo' : 'Inactivo'}
                               </span>
                             </div>
-                            <div className="text-2xl font-bold text-teal-600 dark:text-teal-400">{formatCurrency(paquete.precio_total, paquete.moneda)}</div>
-                            <div className="flex items-center gap-4 text-sm text-gray-600 dark:text-gray-300">
+                            <div className="text-2xl font-bold text-teal-700 dark:text-teal-400 tabular-nums">{formatCurrency(paquete.precio_total, paquete.moneda)}</div>
+                            <div className="flex items-center gap-4 text-sm text-slate-500 dark:text-slate-400">
                               <div className="flex items-center">
-                                <i className="fas fa-users text-blue-500 mr-2"></i>
-                                <span className="font-medium">{paquete.max_pacientes}</span>
-                                <span className="ml-1 text-xs text-gray-500">máx</span>
+                                <i className="fas fa-users text-slate-400 mr-2"></i>
+                                <span className="font-medium text-slate-900 dark:text-slate-100">{paquete.max_pacientes}</span>
+                                <span className="ml-1 text-xs">máx</span>
                               </div>
                               <div className="flex items-center">
-                                <span className="font-medium">{paquete.veces_vendido}</span>
-                                <span className="ml-1 text-xs text-gray-500">vendidos</span>
+                                <span className="font-medium text-slate-900 dark:text-slate-100">{paquete.veces_vendido}</span>
+                                <span className="ml-1 text-xs text-slate-500">vendidos</span>
                               </div>
                             </div>
-                            <div className="mt-auto flex items-center gap-2 pt-3 border-t border-gray-100 dark:border-gray-700">
+                            <div className="mt-auto flex items-center gap-2 pt-3 border-t border-slate-900/[0.08] dark:border-white/[0.06]">
                               <button
                                 onClick={() => handleEditPaquete(paquete)}
-                                className="flex-1 text-teal-600 hover:text-teal-900 dark:text-teal-400 dark:hover:text-teal-300 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded hover:bg-teal-50 dark:hover:bg-teal-900/20 transition-colors"
+                                className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-teal-500/20 dark:border-teal-400/25 text-teal-700 dark:text-teal-400 hover:bg-teal-500/10 dark:hover:bg-teal-500/20 transition-colors text-sm font-medium"
                                 title="Editar paquete"
                               >
                                 <i className="fas fa-edit"></i>
@@ -1751,7 +1751,7 @@ export default function TratamientosPage() {
                               </button>
                               <button
                                 onClick={() => handleDeletePaquete(paquete)}
-                                className="flex-1 text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+                                className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-rose-500/20 dark:border-rose-400/25 text-rose-700 dark:text-rose-400 hover:bg-rose-500/10 dark:hover:bg-rose-500/20 transition-colors text-sm font-medium"
                                 title="Eliminar paquete"
                               >
                                 <div className="w-4 h-4 flex items-center justify-center">
@@ -1767,85 +1767,85 @@ export default function TratamientosPage() {
                   </div>
                 ) : (
                 <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-                    <thead className="bg-gray-50 dark:bg-gray-800">
+                  <table className="min-w-full table-fixed divide-y divide-slate-900/[0.06] dark:divide-white/[0.06]">
+                    <thead className="bg-slate-900/[0.03] dark:bg-white/[0.03]">
                       <tr>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                        <th className="px-6 py-3 text-left w-20 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                           Código
                         </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                        <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                           Nombre
                         </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                        <th className="px-6 py-3 text-left w-32 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                           Precio Total
                         </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                        <th className="px-6 py-3 text-left w-32 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                           Max. Pacientes
                         </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                        <th className="px-6 py-3 text-left w-32 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                           Veces Vendido
                         </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                        <th className="px-6 py-3 text-left w-24 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                           Estado
                         </th>
-                        <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                        <th className="px-6 py-3 text-right w-24 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                           Acciones
                         </th>
                       </tr>
                     </thead>
-                    <tbody className="bg-white dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-700">
+                    <tbody className="divide-y divide-slate-900/[0.06] dark:divide-white/[0.06]">
                       {loading ? (
                         <tr>
-                          <td colSpan={7} className="px-6 py-12 text-center text-gray-500 dark:text-gray-400">
+                          <td colSpan={7} className="px-6 py-12 text-center text-slate-500 dark:text-slate-400">
                             <LoadingAnimation />
                           </td>
                         </tr>
                       ) : filteredPaquetes.length === 0 ? (
                         <tr>
-                          <td colSpan={7} className="px-6 py-12 text-center text-gray-500 dark:text-gray-400">
+                          <td colSpan={7} className="px-6 py-12 text-center text-slate-500 dark:text-slate-400">
                             <i className="fas fa-inbox text-4xl mb-4"></i>
-                            <p className="text-lg">No se encontraron paquetes</p>
-                            <p className="text-sm mt-2">
+                            <p className="text-lg text-slate-900 dark:text-slate-100">No se encontraron paquetes</p>
+                            <p className="text-sm mt-2 text-slate-500 dark:text-slate-400">
                               {searchTerm ? 'Intenta con otra búsqueda' : 'Agrega tu primer paquete para comenzar'}
                             </p>
                           </td>
                         </tr>
                       ) : (
                         paginatedData.map((paquete) => (
-                          <tr key={paquete.id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
-                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                          <tr key={paquete.id} className="hover:bg-slate-900/[0.02] dark:hover:bg-white/[0.03] transition-colors">
+                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">
                               {paquete.codigo}
                             </td>
-                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                            <td className="px-6 py-4 text-sm text-slate-900 dark:text-slate-100 truncate">
                               <div>
                                 <div className="font-medium">{paquete.nombre}</div>
                                 {paquete.descripcion && (
-                                  <div className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                                  <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                                     {paquete.descripcion}
                                   </div>
                                 )}
                               </div>
                             </td>
-                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                            <td className="px-6 py-4 text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">
                               {formatCurrency(paquete.precio_total, paquete.moneda)}
                             </td>
-                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                            <td className="px-6 py-4 text-sm text-slate-900 dark:text-slate-100">
                               <div className="flex items-center">
-                                <i className="fas fa-users text-blue-500 mr-2"></i>
+                                <i className="fas fa-users text-slate-400 mr-2"></i>
                                 <span className="font-medium">{paquete.max_pacientes}</span>
                               </div>
                             </td>
-                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                            <td className="px-6 py-4 text-sm text-slate-900 dark:text-slate-100">
                               <div className="flex items-center">
                                 <span className="font-medium">{paquete.veces_vendido}</span>
-                                <span className="ml-2 text-xs text-gray-500">veces</span>
+                                <span className="ml-2 text-xs text-slate-500">veces</span>
                               </div>
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap">
-                              <span className={`px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${
+                              <span className={`px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full border ${
                                 paquete.activo 
-                                  ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
-                                  : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
+                                  ? 'bg-emerald-500/10 text-emerald-700 border-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/25'
+                                  : 'bg-rose-500/10 text-rose-700 border-rose-600/20 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-400/25'
                               }`}>
                                 {paquete.activo ? 'Activo' : 'Inactivo'}
                               </span>
@@ -1853,7 +1853,7 @@ export default function TratamientosPage() {
                             <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                               <button
                                 onClick={() => handleEditPaquete(paquete)}
-                                className="text-teal-600 hover:text-teal-900 dark:text-teal-400 dark:hover:text-teal-300 mr-3 inline-flex items-center gap-1 px-2 py-1 rounded hover:bg-teal-50 dark:hover:bg-teal-900/20 transition-colors"
+                                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-teal-500/20 dark:border-teal-400/25 text-teal-700 dark:text-teal-400 hover:bg-teal-500/10 dark:hover:bg-teal-500/20 transition-colors text-sm font-medium mr-2"
                                 title="Editar paquete"
                               >
                                 <i className="fas fa-edit"></i>
@@ -1861,7 +1861,7 @@ export default function TratamientosPage() {
                               </button>
                               <button
                                 onClick={() => handleDeletePaquete(paquete)}
-                                className="text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300 inline-flex items-center gap-1 px-2 py-1 rounded hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+                                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-rose-500/20 dark:border-rose-400/25 text-rose-700 dark:text-rose-400 hover:bg-rose-500/10 dark:hover:bg-rose-500/20 transition-colors text-sm font-medium"
                                 title="Eliminar paquete"
                               >
                                 <div className="w-4 h-4 flex items-center justify-center">
@@ -1885,38 +1885,38 @@ export default function TratamientosPage() {
                         <LoadingAnimation />
                       </div>
                     ) : filteredInsumos.length === 0 ? (
-                      <div className="text-center py-12 text-gray-500 dark:text-gray-400">
+                      <div className="text-center py-12 text-slate-500 dark:text-slate-400">
                         <i className="fas fa-inbox text-4xl mb-4"></i>
-                        <p className="text-lg">No se encontraron insumos</p>
-                        <p className="text-sm mt-2">
+                        <p className="text-lg text-slate-900 dark:text-slate-100">No se encontraron insumos</p>
+                        <p className="text-sm mt-2 text-slate-500 dark:text-slate-400">
                           {searchTerm ? 'Intenta con otra búsqueda' : 'Agrega tu primer insumo para comenzar'}
                         </p>
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                         {paginatedData.map((insumo) => (
-                          <div key={insumo.id} className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl shadow-sm hover:shadow-md transition-shadow p-5 flex flex-col gap-3">
+                          <div key={insumo.id} className="bg-white/70 dark:bg-slate-900/60 border border-slate-900/[0.08] dark:border-white/[0.06] rounded-2xl shadow-sm hover:border-teal-500/40 dark:hover:border-teal-400/30 hover:bg-white/90 dark:hover:bg-white/[0.06] transition-all duration-200 p-5 flex flex-col gap-3">
                             <div className="flex items-start justify-between gap-2">
                               <div className="flex-1 min-w-0">
-                                <span className="text-sm font-medium text-gray-500 dark:text-gray-400">{insumo.codigo}</span>
-                                <h3 className="text-lg font-semibold text-gray-900 dark:text-white truncate">{insumo.nombre}</h3>
+                                <span className="text-xs font-mono font-medium text-slate-500 dark:text-slate-400 tracking-tight uppercase">{insumo.codigo}</span>
+                                <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100 truncate leading-snug">{insumo.nombre}</h3>
                                 {insumo.descripcion && (
-                                  <div className="text-xs text-gray-500 dark:text-gray-400 mt-1 line-clamp-2">{insumo.descripcion}</div>
+                                  <div className="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">{insumo.descripcion}</div>
                                 )}
                               </div>
-                              <span className={`shrink-0 px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${
+                              <span className={`shrink-0 px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full border ${
                                 insumo.activo
-                                  ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
-                                  : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
+                                  ? 'bg-emerald-500/10 text-emerald-700 border-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/25'
+                                  : 'bg-rose-500/10 text-rose-700 border-rose-600/20 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-400/25'
                               }`}>
                                 {insumo.activo ? 'Activo' : 'Inactivo'}
                               </span>
                             </div>
-                            <div className="text-2xl font-bold text-teal-600 dark:text-teal-400">{formatCurrency(insumo.precio, insumo.moneda)}</div>
-                            <div className="mt-auto flex items-center gap-2 pt-3 border-t border-gray-100 dark:border-gray-700">
+                            <div className="text-2xl font-bold text-teal-700 dark:text-teal-400 tabular-nums">{formatCurrency(insumo.precio, insumo.moneda)}</div>
+                            <div className="mt-auto flex items-center gap-2 pt-3 border-t border-slate-900/[0.08] dark:border-white/[0.06]">
                               <button
                                 onClick={() => handleEditInsumo(insumo)}
-                                className="flex-1 text-teal-600 hover:text-teal-900 dark:text-teal-400 dark:hover:text-teal-300 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded hover:bg-teal-50 dark:hover:bg-teal-900/20 transition-colors"
+                                className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-teal-500/20 dark:border-teal-400/25 text-teal-700 dark:text-teal-400 hover:bg-teal-500/10 dark:hover:bg-teal-500/20 transition-colors text-sm font-medium"
                                 title="Editar insumo"
                               >
                                 <i className="fas fa-edit"></i>
@@ -1924,7 +1924,7 @@ export default function TratamientosPage() {
                               </button>
                               <button
                                 onClick={() => handleDeleteInsumo(insumo)}
-                                className="flex-1 text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+                                className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-rose-500/20 dark:border-rose-400/25 text-rose-700 dark:text-rose-400 hover:bg-rose-500/10 dark:hover:bg-rose-500/20 transition-colors text-sm font-medium"
                                 title="Eliminar insumo"
                               >
                                 <div className="w-4 h-4 flex items-center justify-center">
@@ -1940,63 +1940,63 @@ export default function TratamientosPage() {
                   </div>
                 ) : (
                 <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
-                    <thead className="bg-gray-50 dark:bg-gray-800">
+                  <table className="min-w-full table-fixed divide-y divide-slate-900/[0.06] dark:divide-white/[0.06]">
+                    <thead className="bg-slate-900/[0.03] dark:bg-white/[0.03]">
                       <tr>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Código</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Nombre</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Precio</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Estado</th>
-                        <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Acciones</th>
+                        <th className="px-6 py-3 text-left w-20 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">Código</th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">Nombre</th>
+                        <th className="px-6 py-3 text-left w-32 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">Precio</th>
+                        <th className="px-6 py-3 text-left w-24 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">Estado</th>
+                        <th className="px-6 py-3 text-right w-24 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">Acciones</th>
                       </tr>
                     </thead>
-                    <tbody className="bg-white dark:bg-gray-900 divide-y divide-gray-200 dark:divide-gray-700">
+                    <tbody className="divide-y divide-slate-900/[0.06] dark:divide-white/[0.06]">
                       {loading ? (
                         <tr>
-                          <td colSpan={5} className="px-6 py-12 text-center text-gray-500 dark:text-gray-400">
+                          <td colSpan={5} className="px-6 py-12 text-center text-slate-500 dark:text-slate-400">
                             <LoadingAnimation />
                           </td>
                         </tr>
                       ) : filteredInsumos.length === 0 ? (
                         <tr>
-                          <td colSpan={5} className="px-6 py-12 text-center text-gray-500 dark:text-gray-400">
+                          <td colSpan={5} className="px-6 py-12 text-center text-slate-500 dark:text-slate-400">
                             <i className="fas fa-inbox text-4xl mb-4"></i>
-                            <p className="text-lg">No se encontraron insumos</p>
-                            <p className="text-sm mt-2">
+                            <p className="text-lg text-slate-900 dark:text-slate-100">No se encontraron insumos</p>
+                            <p className="text-sm mt-2 text-slate-500 dark:text-slate-400">
                               {searchTerm ? 'Intenta con otra búsqueda' : 'Agrega tu primer insumo para comenzar'}
                             </p>
                           </td>
                         </tr>
                       ) : (
                         paginatedData.map((insumo) => (
-                          <tr key={insumo.id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
-                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">{insumo.codigo}</td>
-                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                          <tr key={insumo.id} className="hover:bg-slate-900/[0.02] dark:hover:bg-white/[0.03] transition-colors">
+                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">{insumo.codigo}</td>
+                            <td className="px-6 py-4 text-sm text-slate-900 dark:text-slate-100 truncate">
                               <div>
                                 <div className="font-medium">{insumo.nombre}</div>
                                 {insumo.descripcion && (
-                                  <div className="text-xs text-gray-500 dark:text-gray-400 mt-1">{insumo.descripcion}</div>
+                                  <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">{insumo.descripcion}</div>
                                 )}
                               </div>
                             </td>
-                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                            <td className="px-6 py-4 text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">
                               {formatCurrency(insumo.precio, insumo.moneda)}
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap">
-                              <span className={`px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${
+                              <span className={`px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full border ${
                                 insumo.activo
-                                  ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
-                                  : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
+                                  ? 'bg-emerald-500/10 text-emerald-700 border-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/25'
+                                  : 'bg-rose-500/10 text-rose-700 border-rose-600/20 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-400/25'
                               }`}>
                                 {insumo.activo ? 'Activo' : 'Inactivo'}
                               </span>
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                              <button onClick={() => handleEditInsumo(insumo)} className="text-teal-600 hover:text-teal-900 dark:text-teal-400 dark:hover:text-teal-300 mr-3 inline-flex items-center gap-1 px-2 py-1 rounded hover:bg-teal-50 dark:hover:bg-teal-900/20 transition-colors" title="Editar insumo">
+                              <button onClick={() => handleEditInsumo(insumo)} className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-teal-500/20 dark:border-teal-400/25 text-teal-700 dark:text-teal-400 hover:bg-teal-500/10 dark:hover:bg-teal-500/20 transition-colors text-sm font-medium mr-2" title="Editar insumo">
                                 <i className="fas fa-edit"></i>
                                 <span className="text-xs">Editar</span>
                               </button>
-                              <button onClick={() => handleDeleteInsumo(insumo)} className="text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300 inline-flex items-center gap-1 px-2 py-1 rounded hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors" title="Eliminar insumo">
+                              <button onClick={() => handleDeleteInsumo(insumo)} className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-rose-500/20 dark:border-rose-400/25 text-rose-700 dark:text-rose-400 hover:bg-rose-500/10 dark:hover:bg-rose-500/20 transition-colors text-sm font-medium" title="Eliminar insumo">
                                 <div className="w-4 h-4 flex items-center justify-center">
                                   <AnimatedRubish />
                                 </div>
@@ -2016,23 +2016,23 @@ export default function TratamientosPage() {
 
           {/* Pagination and Records Counter */}
           {totalRecords > 0 && (
-            <div className="mt-6 bg-white rounded-lg shadow border border-gray-200 p-4">
+            <div className="mt-6 bg-white/70 dark:bg-slate-900/60 border border-slate-900/[0.08] dark:border-white/[0.06] rounded-2xl shadow-sm p-4">
               <div className="flex flex-col sm:flex-row items-center justify-between space-y-4 sm:space-y-0">
                 {/* Records Counter */}
-                <div className="text-sm text-gray-700">
-                  <span className="font-medium">Total {activeTab === 'tratamientos' ? 'Tratamientos' : activeTab === 'promociones' ? 'Promociones' : activeTab === 'paquetes' ? 'Paquetes' : 'Insumos'}: {totalRecords}</span>
-                  <span className="mx-2">|</span>
-                  <span>Mostrando: {startIndex + 1}-{Math.min(endIndex, totalRecords)} de {totalRecords}</span>
+                <div className="text-sm text-slate-500 dark:text-slate-400">
+                  <span className="font-medium text-slate-900 dark:text-slate-100">Total {activeTab === 'tratamientos' ? 'Tratamientos' : activeTab === 'promociones' ? 'Promociones' : activeTab === 'paquetes' ? 'Paquetes' : 'Insumos'}: {totalRecords}</span>
+                  <span className="mx-2 text-slate-400 dark:text-slate-500">|</span>
+                  <span className="text-slate-900 dark:text-slate-100">Mostrando: {startIndex + 1}-{Math.min(endIndex, totalRecords)} de {totalRecords}</span>
                 </div>
 
                 {/* Records Per Page Dropdown */}
                 <div className="flex items-center space-x-2">
-                  <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Registros por página:</label>
+                  <label className="text-sm font-medium text-slate-700 dark:text-slate-300">Registros por página:</label>
                   <div className="relative">
                     <select
                       value={recordsPerPagePref}
                       onChange={(e) => handleRecordsPerPageChange(Number(e.target.value))}
-                      className="appearance-none bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md px-4 py-2 pr-8 text-sm font-medium text-gray-900 dark:text-white hover:border-gray-400 dark:hover:border-gray-500 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 cursor-pointer transition-colors duration-200"
+                      className="appearance-none bg-white/60 dark:bg-white/[0.05] border border-slate-900/15 dark:border-white/10 rounded-xl px-4 py-2 pr-8 text-sm font-medium text-slate-900 dark:text-slate-100 hover:border-teal-500/40 dark:hover:border-teal-400/30 focus:outline-none focus:ring-2 focus:ring-teal-500/60 cursor-pointer transition-colors duration-200"
                     >
                       <option value={10}>10</option>
                       <option value={25}>25</option>
@@ -2041,7 +2041,7 @@ export default function TratamientosPage() {
                       <option value={250}>250</option>
                       <option value={500}>500</option>
                     </select>
-                    <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-gray-700 dark:text-gray-300">
+                    <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-slate-500 dark:text-slate-400">
                       <i className="fas fa-chevron-down text-xs"></i>
                     </div>
                   </div>
@@ -2054,7 +2054,7 @@ export default function TratamientosPage() {
                     <button
                       onClick={() => handlePageChange(currentPage - 1)}
                       disabled={currentPage === 1}
-                      className="px-3 py-1 text-sm border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-1 focus:ring-teal-500"
+                      className="px-3 py-1 text-sm border border-slate-900/15 dark:border-white/10 rounded-xl hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03] disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-1 focus:ring-teal-500/60 text-slate-600 dark:text-slate-400"
                     >
                       <i className="fas fa-chevron-left"></i>
                     </button>
@@ -2063,14 +2063,14 @@ export default function TratamientosPage() {
                     {getPaginationNumbers().map((page, index) => (
                       <span key={index}>
                         {page === '...' ? (
-                          <span className="px-3 py-1 text-sm text-gray-500">...</span>
+                          <span className="px-3 py-1 text-sm text-slate-500 dark:text-slate-400">...</span>
                         ) : (
                           <button
                             onClick={() => handlePageChange(page as number)}
-                            className={`px-3 py-1 text-sm border rounded-md focus:outline-none focus:ring-1 focus:ring-teal-500 ${
+                            className={`px-3 py-1 text-sm border rounded-xl focus:outline-none focus:ring-1 focus:ring-teal-500/60 text-slate-600 dark:text-slate-400 ${
                               currentPage === page
-                                ? 'bg-teal-600 text-white border-teal-600'
-                                : 'border-gray-300 hover:bg-gray-50'
+                                ? 'bg-teal-500 text-white border-teal-500'
+                                : 'border-slate-900/15 dark:border-white/10 hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03]'
                             }`}
                           >
                             {page}
@@ -2083,7 +2083,7 @@ export default function TratamientosPage() {
                     <button
                       onClick={() => handlePageChange(currentPage + 1)}
                       disabled={currentPage === totalPages}
-                      className="px-3 py-1 text-sm border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-1 focus:ring-teal-500"
+                      className="px-3 py-1 text-sm border border-slate-900/15 dark:border-white/10 rounded-xl hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03] disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-1 focus:ring-teal-500/60 text-slate-600 dark:text-slate-400"
                     >
                       <i className="fas fa-chevron-right"></i>
                     </button>
@@ -2098,14 +2098,14 @@ export default function TratamientosPage() {
         <div className="fixed inset-0 z-50 overflow-y-auto">
           <div className="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
             <div className="fixed inset-0 transition-opacity" aria-hidden="true">
-              <div className="absolute inset-0 bg-gray-500 opacity-75"></div>
+              <div className="absolute inset-0 bg-slate-900/35 dark:bg-slate-950/60 backdrop-blur-md"></div>
             </div>
             <span className="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
-            <div className="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
+            <div className="inline-block align-bottom bg-white/85 dark:bg-slate-900/75 backdrop-blur-2xl border border-slate-900/10 dark:border-white/10 rounded-2xl shadow-2xl text-left overflow-hidden transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
               <form onSubmit={handleSubmit}>
-                <div className="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
+                <div className="bg-white/60 dark:bg-white/[0.04] px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
                   <div className="mb-4">
-                    <h3 className="text-lg leading-6 font-medium text-gray-900 dark:text-white">
+                    <h3 className="text-lg leading-6 font-medium text-slate-900 dark:text-slate-100">
                       {activeTab === 'tratamientos' 
                         ? (selectedTreatment ? 'Editar Tratamiento' : 'Nuevo Tratamiento')
                         : activeTab === 'promociones'
@@ -2118,7 +2118,7 @@ export default function TratamientosPage() {
                   </div>
                   <div className="space-y-4">
                     <div>
-                      <label htmlFor="codigo" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                      <label htmlFor="codigo" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
                         Código <span className="text-red-500">*</span>
                       </label>
                       <div className="relative">
@@ -2131,11 +2131,11 @@ export default function TratamientosPage() {
                             (activeTab === 'promociones' && !selectedPromotion) ||
                             (activeTab === 'paquetes' && !selectedPaquete)
                           }
-                          className={`mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white ${
+                          className={`mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05] ${
                             (activeTab === 'tratamientos' && !selectedTreatment && treatmentFormData.especialidad !== '') ||
                             (activeTab === 'promociones' && !selectedPromotion) ||
                             (activeTab === 'paquetes' && !selectedPaquete)
-                              ? 'bg-gray-100 dark:bg-gray-600' : ''
+                              ? 'bg-slate-900/[0.08] dark:bg-white/[0.03] opacity-60' : ''
                           }`}
                           value={
                             activeTab === 'tratamientos' ? (treatmentFormData.codigo || '') : 
@@ -2179,18 +2179,18 @@ export default function TratamientosPage() {
                         />
                         {/* Autocomplete suggestions dropdown */}
                         {activeTab === 'tratamientos' && showCodigoSuggestions && codigoSuggestions.length > 0 && (
-                          <div className="absolute z-10 w-full mt-1 bg-white border border-gray-300 rounded-md shadow-lg max-h-60 overflow-auto">
+                          <div className="absolute z-10 w-full mt-1 bg-white/80 dark:bg-slate-900/80 border border-slate-900/15 dark:border-white/10 rounded-xl shadow-lg max-h-60 overflow-auto backdrop-blur">
                             {codigoSuggestions.map((suggestion, index) => {
                               const treatment = treatments.find(t => t.codigo === suggestion);
                               return (
                                 <div
                                   key={index}
-                                  className="px-3 py-2 cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700 dark:bg-gray-800 dark:text-white border-b border-gray-100 dark:border-gray-700 last:border-b-0"
+                                  className="px-3 py-2 cursor-pointer hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03] dark:bg-slate-800 dark:text-slate-100 border-b border-slate-900/[0.06] dark:border-white/[0.04] last:border-b-0"
                                   onClick={() => handleCodigoSelect(suggestion)}
                                 >
                                   <div className="font-medium">{suggestion}</div>
                                   {treatment && (
-                                    <div className="text-sm text-gray-500 dark:text-gray-400">
+                                    <div className="text-sm text-slate-500 dark:text-slate-400">
                                       {treatment.nombre} - {treatment.especialidad}
                                     </div>
                                   )}
@@ -2201,18 +2201,18 @@ export default function TratamientosPage() {
                         )}
                         {/* Promotion autocomplete suggestions dropdown */}
                         {activeTab === 'promociones' && showPromotionCodigoSuggestions && promotionCodigoSuggestions.length > 0 && (
-                          <div className="absolute z-10 w-full mt-1 bg-white border border-gray-300 rounded-md shadow-lg max-h-60 overflow-auto">
+                          <div className="absolute z-10 w-full mt-1 bg-white/80 dark:bg-slate-900/80 border border-slate-900/15 dark:border-white/10 rounded-xl shadow-lg max-h-60 overflow-auto backdrop-blur">
                             {promotionCodigoSuggestions.map((suggestion, index) => {
                               const promotion = promotions.find(p => p.codigo === suggestion);
                               return (
                                 <div
                                   key={index}
-                                  className="px-4 py-2 hover:bg-gray-100 cursor-pointer text-sm text-gray-700 dark:text-gray-300 dark:hover:bg-gray-600"
+                                  className="px-4 py-2 hover:bg-slate-900/[0.03] cursor-pointer text-sm text-slate-700 dark:text-slate-300 dark:hover:bg-white/[0.03]"
                                   onClick={() => handlePromotionCodigoSelect(suggestion)}
                                 >
                                   <div className="font-medium">{suggestion}</div>
                                   {promotion && (
-                                    <div className="text-xs text-gray-500">{promotion.nombre}</div>
+                                    <div className="text-xs text-slate-500">{promotion.nombre}</div>
                                   )}
                                 </div>
                               );
@@ -2222,14 +2222,14 @@ export default function TratamientosPage() {
                       </div>
                     </div>
                     <div>
-                      <label htmlFor="nombre" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                      <label htmlFor="nombre" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
                         Nombre <span className="text-red-500">*</span>
                       </label>
                       <input
                         type="text"
                         id="nombre"
                         required
-                        className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                        className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
                         value={
                             activeTab === 'tratamientos' ? (treatmentFormData.nombre || '') : 
                             activeTab === 'promociones' ? (promotionFormData.nombre || '') :
@@ -2252,13 +2252,13 @@ export default function TratamientosPage() {
                     {activeTab === 'tratamientos' ? (
                       <>
                         <div>
-                          <label htmlFor="especialidad" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                          <label htmlFor="especialidad" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
                             Especialidad <span className="text-red-500">*</span>
                           </label>
                           <select
                             id="especialidad"
                             required
-                            className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                            className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
                             value={treatmentFormData.especialidad || ''}
                             onChange={async (e) => await handleSpecialtyChange(e.target.value)}
                           >
@@ -2270,25 +2270,25 @@ export default function TratamientosPage() {
                             ))}
                           </select>
                           {!selectedTreatment && (
-                            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                               El código se generará automáticamente al seleccionar una especialidad
                             </p>
                           )}
                         </div>
                         <div className="grid grid-cols-2 gap-4">
                           <div>
-                            <label htmlFor="precio" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                            <label htmlFor="precio" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
                               Precio <span className="text-red-500">*</span>
                             </label>
                             <div className="mt-1 relative rounded-md shadow-sm">
                               <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                <span className="text-gray-500 sm:text-sm">{getCurrencySymbol(treatmentFormData.moneda || 'HNL')}</span>
+                                <span className="text-slate-500 sm:text-sm">{getCurrencySymbol(treatmentFormData.moneda || 'HNL')}</span>
                               </div>
                               <CurrencyAmountInput
                                 id="precio"
                                 required
                                 min={0}
-                                className="pl-8 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                                className="pl-8 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
                                 value={treatmentFormData.precio ?? 0}
                                 onValueChange={(value) => setTreatmentFormData({ ...treatmentFormData, precio: value ?? 0 })}
                               />
@@ -2305,13 +2305,13 @@ export default function TratamientosPage() {
                             </div>
                           </div>
                           <div>
-                            <label htmlFor="moneda" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                            <label htmlFor="moneda" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
                               Moneda <span className="text-red-500">*</span>
                             </label>
                             <select
                               id="moneda"
                               required
-                              className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                              className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
                               value={treatmentFormData.moneda || 'HNL'}
                               onChange={(e) => setTreatmentFormData({ ...treatmentFormData, moneda: e.target.value as 'HNL' | 'USD' })}
                             >
@@ -2325,8 +2325,8 @@ export default function TratamientosPage() {
                         </div>
                         <div>
                           <div className="flex items-center justify-between gap-2">
-                            <label htmlFor="default-specialist-split-value" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-                              Honorarios de Especialista <span className="text-xs font-normal text-gray-400">(Opcional)</span>
+                            <label htmlFor="default-specialist-split-value" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                              Honorarios de Especialista <span className="text-xs font-normal text-slate-400">(Opcional)</span>
                             </label>
                             {hasDefaultSplit ? (
                               <button
@@ -2338,7 +2338,7 @@ export default function TratamientosPage() {
                                     default_specialist_split_value: null
                                   })
                                 }
-                                className="text-xs font-medium text-gray-500 hover:text-red-600 dark:text-gray-400 dark:hover:text-red-400"
+                                className="text-xs font-medium text-slate-500 hover:text-red-600 dark:text-slate-400 dark:hover:text-red-400"
                               >
                                 Limpiar
                               </button>
@@ -2348,7 +2348,7 @@ export default function TratamientosPage() {
                             <div
                               role="group"
                               aria-label="Tipo de honorarios de especialista"
-                              className="inline-flex shrink-0 rounded-md border border-gray-300 dark:border-gray-600 bg-gray-100 dark:bg-gray-700 p-0.5"
+                              className="inline-flex shrink-0 rounded-md border border-slate-900/15 dark:border-white/10 bg-slate-900/[0.04] dark:bg-white/[0.03] p-0.5"
                             >
                               <button
                                 type="button"
@@ -2363,7 +2363,7 @@ export default function TratamientosPage() {
                                 className={`rounded px-3 py-1.5 text-sm font-medium transition-colors ${
                                   splitMode === 'percentage'
                                     ? 'bg-teal-600 text-white'
-                                    : 'text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white'
+                                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                                 }`}
                               >
                                 %
@@ -2381,7 +2381,7 @@ export default function TratamientosPage() {
                                 className={`rounded px-3 py-1.5 text-sm font-medium transition-colors ${
                                   splitMode === 'fixed_amount'
                                     ? 'bg-teal-600 text-white'
-                                    : 'text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white'
+                                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                                 }`}
                               >
                                 L
@@ -2390,7 +2390,7 @@ export default function TratamientosPage() {
                             <div className="relative flex-1 rounded-md shadow-sm">
                               {splitMode === 'fixed_amount' ? (
                                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                  <span className="text-gray-500 sm:text-sm">{getCurrencySymbol(treatmentFormData.moneda || 'HNL')}</span>
+                                  <span className="text-slate-500 sm:text-sm">{getCurrencySymbol(treatmentFormData.moneda || 'HNL')}</span>
                                 </div>
                               ) : null}
                               <CurrencyAmountInput
@@ -2402,59 +2402,59 @@ export default function TratamientosPage() {
                                   setTreatmentFormData({ ...treatmentFormData, default_specialist_split_value: value })
                                 }
                                 placeholder="Opcional"
-                                className={`block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white ${splitMode === 'fixed_amount' ? 'pl-8' : ''}`}
+                                className={`block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05] ${splitMode === 'fixed_amount' ? 'pl-8' : ''}`}
                               />
                             </div>
                           </div>
                           {hasDefaultSplit ? (
-                            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                               Especialista: {formatCurrency(splitPreview.specialistAmount, treatmentFormData.moneda || 'HNL')} · Clínica: {formatCurrency(splitPreview.clinicAmount, treatmentFormData.moneda || 'HNL')}
                             </p>
                           ) : (
-                            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                               Si se define, el modal de pago la usará como regla fija del tratamiento.
                             </p>
                           )}
                         </div>
                         <div>
-                          <label htmlFor="notas" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                          <label htmlFor="notas" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
                             Notas
                           </label>
                           <textarea
                             id="notas"
                             rows={3}
-                            className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                            className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
                             value={treatmentFormData.notas || ''}
                             onChange={(e) => setTreatmentFormData({ ...treatmentFormData, notas: e.target.value })}
                             placeholder="Notas adicionales sobre el tratamiento..."
                           />
-                          <p className="mt-1 text-xs text-gray-500">Notas internas sobre el tratamiento, similares a comentarios en odontograma</p>
+                          <p className="mt-1 text-xs text-slate-500">Notas internas sobre el tratamiento, similares a comentarios en odontograma</p>
                         </div>
                         <div>
-                          <label htmlFor="veces_realizado" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-                            Veces Realizado <span className="text-gray-400 text-xs">(Contador)</span>
+                          <label htmlFor="veces_realizado" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                            Veces Realizado <span className="text-slate-400 text-xs">(Contador)</span>
                           </label>
                           <input
                             type="number"
                             id="veces_realizado"
                             min="0"
-                            className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white bg-gray-100"
+                            className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
                             value={treatmentFormData.veces_realizado || 0}
                             readOnly
                           />
-                          <p className="mt-1 text-xs text-gray-500">Se incrementa automáticamente cuando se realiza el tratamiento</p>
+                          <p className="mt-1 text-xs text-slate-500">Se incrementa automáticamente cuando se realiza el tratamiento</p>
                         </div>
                       </>
                     ) : activeTab === 'paquetes' ? (
                       <>
                         <div>
-                          <label htmlFor="descripcion" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                          <label htmlFor="descripcion" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
                             Descripción
                           </label>
                           <textarea
                             id="descripcion"
                             rows={3}
-                            className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                            className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
                             value={paqueteFormData.descripcion || ''}
                             onChange={(e) => setPaqueteFormData({ ...paqueteFormData, descripcion: e.target.value })}
                             placeholder="Describe los tratamientos incluidos en el paquete..."
@@ -2462,12 +2462,12 @@ export default function TratamientosPage() {
                         </div>
                         <div className="grid grid-cols-2 gap-4">
                           <div>
-                            <label htmlFor="precio_total" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                            <label htmlFor="precio_total" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
                               Precio Paquete <span className="text-red-500">*</span>
                             </label>
                             <div className="mt-1 relative rounded-md shadow-sm">
                               <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                <span className="text-gray-500 sm:text-sm">{getCurrencySymbol(paqueteFormData.moneda || 'HNL')}</span>
+                                <span className="text-slate-500 sm:text-sm">{getCurrencySymbol(paqueteFormData.moneda || 'HNL')}</span>
                               </div>
                               <input
                                 type="number"
@@ -2475,14 +2475,14 @@ export default function TratamientosPage() {
                                 required
                                 min="0"
                                 step="0.01"
-                                className="pl-8 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                                className="pl-8 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
                                 value={paqueteFormData.precio_total || 0}
                                 onChange={(e) => setPaqueteFormData({ ...paqueteFormData, precio_total: parseFloat(e.target.value) || 0 })}
                               />
                             </div>
                           </div>
                           <div>
-                            <label htmlFor="max_pacientes" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                            <label htmlFor="max_pacientes" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
                               Máx. Pacientes <span className="text-red-500">*</span>
                             </label>
                             <div className="mt-1 relative rounded-md shadow-sm">
@@ -2495,25 +2495,25 @@ export default function TratamientosPage() {
                                 required
                                 min="1"
                                 max="100"
-                                className="pl-8 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                                className="pl-8 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
                                 value={paqueteFormData.max_pacientes || 1}
                                 onChange={(e) => setPaqueteFormData({ ...paqueteFormData, max_pacientes: parseInt(e.target.value) || 1 })}
                               />
                             </div>
-                            <p className="mt-1 text-xs text-gray-500">Número máximo de pacientes que pueden beneficiarse del paquete</p>
+                            <p className="mt-1 text-xs text-slate-500">Número máximo de pacientes que pueden beneficiarse del paquete</p>
                           </div>
                         </div>
                       </>
                     ) : activeTab === 'insumos' ? (
                       <>
                         <div>
-                          <label htmlFor="descripcion" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                          <label htmlFor="descripcion" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
                             Descripción
                           </label>
                           <textarea
                             id="descripcion"
                             rows={3}
-                            className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                            className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
                             value={insumoFormData.descripcion || ''}
                             onChange={(e) => setInsumoFormData({ ...insumoFormData, descripcion: e.target.value })}
                             placeholder="Describe el insumo..."
@@ -2521,12 +2521,12 @@ export default function TratamientosPage() {
                         </div>
                         <div className="grid grid-cols-2 gap-4">
                           <div>
-                            <label htmlFor="precio" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                            <label htmlFor="precio" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
                               Precio <span className="text-red-500">*</span>
                             </label>
                             <div className="mt-1 relative rounded-md shadow-sm">
                               <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                <span className="text-gray-500 sm:text-sm">{getCurrencySymbol((insumoFormData.moneda || 'HNL') as Currency)}</span>
+                                <span className="text-slate-500 sm:text-sm">{getCurrencySymbol((insumoFormData.moneda || 'HNL') as Currency)}</span>
                               </div>
                               <input
                                 type="number"
@@ -2534,7 +2534,7 @@ export default function TratamientosPage() {
                                 required
                                 min="0"
                                 step="0.01"
-                                className="pl-8 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                                className="pl-8 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
                                 value={insumoFormData.precio || 0}
                                 onChange={(e) => setInsumoFormData({ ...insumoFormData, precio: parseFloat(e.target.value) || 0 })}
                                 style={{ MozAppearance: "textfield", appearance: "textfield" }}
@@ -2552,13 +2552,13 @@ export default function TratamientosPage() {
                             </div>
                           </div>
                           <div>
-                            <label htmlFor="moneda" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                            <label htmlFor="moneda" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
                               Moneda <span className="text-red-500">*</span>
                             </label>
                             <select
                               id="moneda"
                               required
-                              className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                              className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
                               value={insumoFormData.moneda || 'HNL'}
                               onChange={(e) => setInsumoFormData({ ...insumoFormData, moneda: e.target.value as 'HNL' | 'USD' })}
                             >
@@ -2574,7 +2574,7 @@ export default function TratamientosPage() {
                     ) : (
                       <div className="grid grid-cols-2 gap-4">
                         <div>
-                          <label htmlFor="descuento" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                          <label htmlFor="descuento" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
                             Descuento (%)
                           </label>
                           <div className="mt-1 relative rounded-md shadow-sm">
@@ -2583,23 +2583,23 @@ export default function TratamientosPage() {
                               id="descuento"
                               min="0"
                               max="100"
-                              className="block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white bg-gray-100"
+                              className="block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
                               value={promotionFormData.descuento || 0}
                               readOnly
                             />
                             <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
-                              <span className="text-gray-500 sm:text-sm">%</span>
+                              <span className="text-slate-500 sm:text-sm">%</span>
                             </div>
                           </div>
-                          <p className="mt-1 text-xs text-gray-500">Calculado automáticamente</p>
+                          <p className="mt-1 text-xs text-slate-500">Calculado automáticamente</p>
                         </div>
                         <div>
-                          <label htmlFor="precio_original" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                          <label htmlFor="precio_original" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
                             Precio Original <span className="text-red-500">*</span>
                           </label>
                           <div className="mt-1 relative rounded-md shadow-sm">
                             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                              <span className="text-gray-500 sm:text-sm">{getCurrencySymbol(promotionFormData.moneda || 'HNL')}</span>
+                              <span className="text-slate-500 sm:text-sm">{getCurrencySymbol(promotionFormData.moneda || 'HNL')}</span>
                             </div>
                             <input
                               type="number"
@@ -2607,7 +2607,7 @@ export default function TratamientosPage() {
                               required
                               min="0"
                               step="0.01"
-                              className="pl-8 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                              className="pl-8 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
                               value={promotionFormData.precio_original || 0}
                               onChange={(e) => {
   const newPrecioOriginal = parseFloat(e.target.value) || 0;
@@ -2636,12 +2636,12 @@ export default function TratamientosPage() {
                           </div>
                         </div>
                         <div>
-                          <label htmlFor="precio_promocional" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                          <label htmlFor="precio_promocional" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
                             Precio Promocional <span className="text-red-500">*</span>
                           </label>
                           <div className="mt-1 relative rounded-md shadow-sm">
                             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                              <span className="text-gray-500 sm:text-sm">{getCurrencySymbol(promotionFormData.moneda || 'HNL')}</span>
+                              <span className="text-slate-500 sm:text-sm">{getCurrencySymbol(promotionFormData.moneda || 'HNL')}</span>
                             </div>
                             <input
                               type="number"
@@ -2649,7 +2649,7 @@ export default function TratamientosPage() {
                               required
                               min="0"
                               step="0.01"
-                              className="pl-8 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                              className="pl-8 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
                               value={promotionFormData.precio_promocional || 0}
                               onChange={(e) => {
   const newPrecioPromocional = parseFloat(e.target.value) || 0;
@@ -2678,13 +2678,13 @@ export default function TratamientosPage() {
                           </div>
                         </div>
                         <div>
-                          <label htmlFor="moneda_promocion" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                          <label htmlFor="moneda_promocion" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
                             Moneda <span className="text-red-500">*</span>
                           </label>
                           <select
                             id="moneda_promocion"
                             required
-                            className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                            className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
                             value={promotionFormData.moneda || 'HNL'}
                             onChange={(e) => setPromotionFormData({ ...promotionFormData, moneda: e.target.value as 'HNL' | 'USD' })}
                           >
@@ -2696,13 +2696,13 @@ export default function TratamientosPage() {
                           </select>
                         </div>
                         <div>
-                          <label htmlFor="fecha_inicio" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                          <label htmlFor="fecha_inicio" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
                             Fecha Inicio
                           </label>
                           <input
                             type="date"
                             id="fecha_inicio"
-                            className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                            className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
                             value={promotionFormData.fecha_inicio || ''}
                             onChange={(e) => setPromotionFormData({ ...promotionFormData, fecha_inicio: e.target.value })}
                             style={{
@@ -2711,13 +2711,13 @@ export default function TratamientosPage() {
                           />
                         </div>
                         <div>
-                          <label htmlFor="fecha_fin" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                          <label htmlFor="fecha_fin" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
                             Fecha Fin
                           </label>
                           <input
                             type="date"
                             id="fecha_fin"
-                            className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                            className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
                             value={promotionFormData.fecha_fin || ''}
                             onChange={(e) => setPromotionFormData({ ...promotionFormData, fecha_fin: e.target.value })}
                             style={{
@@ -2726,18 +2726,18 @@ export default function TratamientosPage() {
                           />
                         </div>
                         <div>
-                          <label htmlFor="veces_realizado" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-                            Veces Realizado <span className="text-gray-400 text-xs">(Contador)</span>
+                          <label htmlFor="veces_realizado" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                            Veces Realizado <span className="text-slate-400 text-xs">(Contador)</span>
                           </label>
                           <input
                             type="number"
                             id="veces_realizado"
                             min="0"
-                            className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-teal-500 focus:border-teal-500 sm:text-sm dark:bg-gray-700 dark:border-gray-600 dark:text-white bg-gray-100"
+                            className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 sm:text-sm bg-white/60 dark:bg-white/[0.05]"
                             value={promotionFormData.veces_realizado || 0}
                             readOnly
                           />
-                          <p className="mt-1 text-xs text-gray-500">Se incrementa automáticamente cuando se usa la promoción</p>
+                          <p className="mt-1 text-xs text-slate-500">Se incrementa automáticamente cuando se usa la promoción</p>
                         </div>
                       </div>
                     )}
@@ -2745,7 +2745,7 @@ export default function TratamientosPage() {
                       <input
                         type="checkbox"
                         id="activo"
-                        className="h-4 w-4 text-teal-600 focus:ring-teal-500 border-gray-300 rounded"
+                        className="h-4 w-4 text-teal-600 focus:ring-teal-500 border-slate-900/15 dark:border-white/10 rounded"
                         checked={
                             activeTab === 'tratamientos' ? treatmentFormData.activo : 
                             activeTab === 'promociones' ? promotionFormData.activo :
@@ -2764,17 +2764,17 @@ export default function TratamientosPage() {
                             }
                           }}
                       />
-                      <label htmlFor="activo" className="ml-2 block text-sm text-gray-900 dark:text-white">
+                      <label htmlFor="activo" className="ml-2 block text-sm text-slate-900 dark:text-slate-100">
                         Activo
                       </label>
                     </div>
                   </div>
                 </div>
-                <div className="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
+                <div className="bg-slate-900/[0.02] dark:bg-white/[0.02] px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse border-t border-slate-900/[0.08] dark:border-white/[0.06]">
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-teal-600 text-base font-medium text-white hover:bg-teal-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-teal-500 sm:ml-3 sm:w-auto sm:text-sm disabled:opacity-50"
+                    className="w-full inline-flex justify-center rounded-xl border border-teal-500/20 dark:border-teal-400/25 px-4 py-2.5 bg-teal-500/10 text-teal-700 dark:text-teal-400 hover:bg-teal-500/20 dark:hover:bg-teal-500/25 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-teal-500/30 sm:ml-3 sm:w-auto sm:text-sm disabled:opacity-50 transition-colors"
                   >
                     {isSubmitting ? (
                       <>
@@ -2787,7 +2787,7 @@ export default function TratamientosPage() {
                   </button>
                   <button
                     type="button"
-                    className="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-teal-500 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm"
+                    className="mt-3 w-full inline-flex justify-center rounded-md border border-slate-900/15 dark:border-white/10 shadow-sm px-4 py-2 bg-white/60 dark:bg-white/[0.05] text-base font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-teal-500 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm"
                     onClick={() => setShowAddModal(false)}
                   >
                     Cancelar
@@ -2804,21 +2804,21 @@ export default function TratamientosPage() {
         <div className="fixed inset-0 z-50 overflow-y-auto">
           <div className="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
             <div className="fixed inset-0 transition-opacity" aria-hidden="true">
-              <div className="absolute inset-0 bg-gray-500 opacity-75"></div>
+              <div className="absolute inset-0 bg-slate-900/35 dark:bg-slate-950/60 backdrop-blur-md"></div>
             </div>
             <span className="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
-            <div className="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
-              <div className="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
+            <div className="inline-block align-bottom bg-white/85 dark:bg-slate-900/75 backdrop-blur-2xl border border-slate-900/10 dark:border-white/10 rounded-2xl shadow-2xl text-left overflow-hidden transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
+              <div className="bg-white/60 dark:bg-white/[0.04] px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
                 <div className="sm:flex sm:items-start">
-                  <div className="mx-auto flex-shrink-0 flex items-center justify-center h-12 w-12 rounded-full bg-red-100 sm:mx-0 sm:h-10 sm:w-10">
-                    <i className="fas fa-exclamation-triangle text-red-600"></i>
-                  </div>
+<div className="mx-auto flex-shrink-0 flex items-center justify-center h-12 w-12 rounded-full border bg-rose-500/10 text-rose-600 border-rose-500/20 sm:mx-0 sm:h-10 sm:w-10">
+  <i className="fas fa-exclamation-triangle"></i>
+</div>
                   <div className="mt-3 text-center sm:mt-0 sm:ml-4 sm:text-left">
-                    <h3 className="text-lg leading-6 font-medium text-gray-900 dark:text-white">
+                    <h3 className="text-lg leading-6 font-medium text-slate-900 dark:text-slate-100">
                       {activeTab === 'tratamientos' ? 'Eliminar Tratamiento' : activeTab === 'promociones' ? 'Eliminar Promoción' : activeTab === 'paquetes' ? 'Eliminar Paquete' : 'Eliminar Insumo'}
                     </h3>
                     <div className="mt-2">
-                      <p className="text-sm text-gray-500 dark:text-gray-400">
+                      <p className="text-sm text-slate-500 dark:text-slate-400">
                         ¿Está seguro de que desea eliminar {activeTab === 'tratamientos' 
                           ? `el tratamiento "${selectedTreatment?.nombre}"` 
                           : activeTab === 'promociones'
@@ -2832,17 +2832,17 @@ export default function TratamientosPage() {
                   </div>
                 </div>
               </div>
-              <div className="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
+              <div className="bg-slate-900/[0.02] dark:bg-white/[0.02] px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse border-t border-slate-900/[0.08] dark:border-white/[0.06]">
                 <button
                   type="button"
-                  className="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-red-600 text-base font-medium text-white hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 sm:ml-3 sm:w-auto sm:text-sm"
+                  className="w-full inline-flex justify-center rounded-xl border border-rose-500/30 dark:border-rose-400/30 px-4 py-2 bg-rose-600 text-base font-medium text-white hover:bg-rose-500 dark:bg-rose-500/85 dark:hover:bg-rose-500 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-rose-500/30 sm:ml-3 sm:w-auto sm:text-sm transition-colors"
                   onClick={confirmDelete}
                 >
                   Eliminar
                 </button>
                 <button
                   type="button"
-                  className="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-teal-500 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm"
+                  className="mt-3 w-full inline-flex justify-center rounded-md border border-slate-900/15 dark:border-white/10 shadow-sm px-4 py-2 bg-white/60 dark:bg-white/[0.05] text-base font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-teal-500 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm"
                   onClick={() => setShowDeleteModal(false)}
                 >
                   Cancelar
@@ -2857,14 +2857,14 @@ export default function TratamientosPage() {
       {showUsageModal && selectedTreatmentUsage && (
         <div className="fixed inset-0 z-50 overflow-y-auto">
           <div className="flex items-center justify-center min-h-screen p-4">
-            <div className="fixed inset-0 bg-gray-500 opacity-75" onClick={() => setShowUsageModal(false)}></div>
-            <div className="bg-white rounded-lg max-w-4xl w-full p-6 relative z-10">
+            <div className="fixed inset-0 bg-slate-900/35 dark:bg-slate-950/60 backdrop-blur-md" onClick={() => setShowUsageModal(false)}></div>
+            <div className="bg-white/85 dark:bg-slate-900/75 backdrop-blur-2xl border border-slate-900/10 dark:border-white/10 rounded-2xl shadow-2xl max-w-4xl w-full p-6 relative z-10">
               <div className="flex justify-between items-center mb-4">
                 <h3 className="text-lg font-medium">
-                  <i className="fas fa-chart-line mr-2 text-teal-600"></i>
+                  <i className="fas fa-chart-line mr-2 text-teal-600 dark:text-teal-400"></i>
                   {selectedTreatmentUsage.nombre} - {selectedTreatmentUsage.veces_realizado} usos
                 </h3>
-                <button onClick={() => setShowUsageModal(false)} className="text-gray-400 hover:text-gray-500">
+                <button onClick={() => setShowUsageModal(false)} className="text-slate-400 hover:text-slate-500">
                   <i className="fas fa-times"></i>
                 </button>
               </div>
@@ -2891,7 +2891,7 @@ export default function TratamientosPage() {
                           <td className="p-2">{usage.identificacion}</td>
                           <td className="p-2">
                             {usage.phone && (
-                              <a href={createWhatsAppUrl(usage.phone, usage.countryCode)} target="_blank" className="text-teal-600">
+                              <a href={createWhatsAppUrl(usage.phone, usage.countryCode)} target="_blank" className="text-teal-600 dark:text-teal-400">
                                 <div className="w-4 h-4 inline-flex items-center justify-center mr-1">
                                   <AnimatedWhatsApp />
                                 </div>{formatPhoneDisplay(usage.phone, usage.countryCode)}
@@ -2907,7 +2907,7 @@ export default function TratamientosPage() {
                   </table>
                 </div>
               ) : (
-                <p className="text-center text-gray-500">No hay registros de uso</p>
+                <p className="text-center text-slate-500">No hay registros de uso</p>
               )}
             </div>
           </div>
