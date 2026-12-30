@@ -116,11 +116,12 @@ interface SelectedTreatment {
   imagen_url?: string;
 }
 
-const SELECTOR_TABS: { id: 'tratamientos' | 'promociones' | 'paquetes' | 'insumos'; label: string }[] = [
+const SELECTOR_TABS: { id: 'tratamientos' | 'promociones' | 'paquetes' | 'insumos' | 'laboratorios'; label: string }[] = [
   { id: 'tratamientos', label: 'Tratamientos' },
   { id: 'promociones', label: 'Promociones' },
   { id: 'paquetes', label: 'Paquetes' },
   { id: 'insumos', label: 'Insumos' },
+  { id: 'laboratorios', label: 'Laboratorios' },
 ];
 
 
@@ -135,13 +136,14 @@ function NuevoTratamientoCompletadoPageContent() {
   const [promotions, setPromotions] = useState<Promotion[]>([]);
   const [paquetes, setPaquetes] = useState<Paquete[]>([]);
   const [insumos, setInsumos] = useState<any[]>([]);
+  const [laboratorios, setLaboratorios] = useState<any[]>([]);
   const [selectedTreatments, setSelectedTreatments] = useState<SelectedTreatment[]>([]);
   const [discountType, setDiscountType] = useState<'monto' | 'porcentaje' | 'ninguno'>('ninguno');
   const [discountValue, setDiscountValue] = useState(0);
   const [doctorNotes, setDoctorNotes] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedSpecialty, setSelectedSpecialty] = useState('');
-  const [activeTab, setActiveTab] = useState<'tratamientos' | 'promociones' | 'paquetes' | 'insumos'>('tratamientos');
+  const [activeTab, setActiveTab] = useState<'tratamientos' | 'promociones' | 'paquetes' | 'insumos' | 'laboratorios'>('tratamientos');
   const [showPatientSignatureModal, setShowPatientSignatureModal] = useState(false);
   const [patientSignature, setPatientSignature] = useState<string | null>(null);
   const [recordCategoryInfo, setRecordCategoryInfo] = useState<any>(null);
@@ -199,6 +201,7 @@ function NuevoTratamientoCompletadoPageContent() {
       loadPromotions();
       loadPaquetes();
       loadInsumos();
+      loadLaboratorios();
     } else {
       router.push('/tratamientos-completados');
     }
@@ -314,6 +317,21 @@ function NuevoTratamientoCompletadoPageContent() {
     } catch (error) {
       console.error('Error loading insumos:', error);
       setInsumos([]);
+    }
+  };
+
+  const loadLaboratorios = async () => {
+    try {
+      const response = await fetch('/api/laboratorios');
+      if (response.ok) {
+        const data = await response.json();
+        setLaboratorios(Array.isArray(data) ? data : []);
+      } else {
+        setLaboratorios([]);
+      }
+    } catch (error) {
+      console.error('Error loading laboratorios:', error);
+      setLaboratorios([]);
     }
   };
 
@@ -877,6 +895,11 @@ function NuevoTratamientoCompletadoPageContent() {
       return name.includes(q) || code.includes(q);
     });
 
+  const filteredLaboratorios = laboratorios.filter(lab =>
+    lab.nombre.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    lab.codigo?.toLowerCase().includes(searchTerm.toLowerCase())
+  );
+
   const addPaquete = (paquete: any) => {
     setSelectedTreatments(prev => {
       const existing = prev.find(item => item.tratamiento_id === paquete.id);
@@ -922,6 +945,29 @@ function NuevoTratamientoCompletadoPageContent() {
         doctor_id: '',
         doctor_name: '',
         imagen_url: invItem.imagen_url || undefined,
+      };
+      return [...prev, newItem];
+    });
+  };
+
+  const addLaboratorio = (lab: any) => {
+    setSelectedTreatments(prev => {
+      const existing = prev.find(item => item.tratamiento_id === `lab_${lab.id}`);
+      if (existing) {
+        return prev.filter(item => item.tratamiento_id !== `lab_${lab.id}`);
+      }
+      const newItem: SelectedTreatment = {
+        tratamiento_id: `lab_${lab.id}`,
+        nombre_tratamiento: lab.nombre,
+        codigo_tratamiento: lab.codigo,
+        precio_original: lab.precio,
+        precio_final: lab.precio,
+        moneda: lab.moneda || 'HNL' as Currency,
+        cantidad: 1,
+        notas: lab.notas || '',
+        doctor_id: '',
+        doctor_name: '',
+        imagen_url: undefined,
       };
       return [...prev, newItem];
     });
@@ -1270,6 +1316,57 @@ function NuevoTratamientoCompletadoPageContent() {
                     ) : (
                       <div className="p-4 text-center text-sm text-slate-500 dark:text-slate-400">
                         No se encontraron items en inventario
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Laboratorios Tab */}
+              {activeTab === 'laboratorios' && (
+                <div>
+                  <div className="mb-3 flex flex-col gap-2 sm:flex-row">
+                    <input
+                      type="text"
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      className={cn(GLASS_INSET, 'flex-1 px-3 py-2 text-sm')}
+                      placeholder="Buscar laboratorio..."
+                    />
+                  </div>
+                  <div className="max-h-60 space-y-1 overflow-y-auto pr-1">
+                    {filteredLaboratorios.length > 0 ? (
+                      filteredLaboratorios.map((lab) => (
+                        <div
+                          key={lab.id}
+                          onClick={() => addLaboratorio(lab)}
+                          className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-slate-100/80 dark:hover:bg-slate-800/50"
+                        >
+                          <div className="w-10 h-10 flex-shrink-0 rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-800/60">
+                            <div className="w-full h-full flex items-center justify-center text-slate-400">
+                              <Package className="h-5 w-5" aria-hidden="true" />
+                            </div>
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="font-medium text-sm text-slate-900 dark:text-white truncate">
+                              {lab.codigo} - {lab.nombre}
+                            </div>
+                            {lab.laboratorio_nombre && (
+                              <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                                Lab: {lab.laboratorio_nombre}
+                              </div>
+                            )}
+                          </div>
+                          <div className="text-right flex-shrink-0">
+                            <div className="text-sm font-medium text-emerald-600 dark:text-emerald-300">
+                              {formatCurrency(lab.precio, lab.moneda || 'HNL' as Currency)}
+                            </div>
+                          </div>
+                        </div>
+                      ))
+                    ) : (
+                      <div className="p-4 text-center text-sm text-slate-500 dark:text-slate-400">
+                        No se encontraron trabajos de laboratorio
                       </div>
                     )}
                   </div>

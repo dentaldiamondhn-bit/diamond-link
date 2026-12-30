@@ -95,7 +95,8 @@ function PresupuestosPageContent() {
   const [promotions, setPromotions] = useState<Promotion[]>([]);
   const [paquetes, setPaquetes] = useState<Paquete[]>([]);
   const [insumos, setInsumos] = useState<Insumo[]>([]);
-  const [activeTab, setActiveTab] = useState<'tratamientos' | 'promociones' | 'paquetes' | 'insumos'>('tratamientos');
+  const [laboratorios, setLaboratorios] = useState<any[]>([]);
+  const [activeTab, setActiveTab] = useState<'tratamientos' | 'promociones' | 'paquetes' | 'insumos' | 'laboratorios'>('tratamientos');
 
   // Load treatments from database
   const loadTreatments = async () => {
@@ -184,6 +185,26 @@ function PresupuestosPageContent() {
     }
   }, [activeTab]);
 
+  // Load laboratorios
+  const loadLaboratorios = async () => {
+    try {
+      const response = await fetch('/api/laboratorios');
+      if (response.ok) {
+        const data = await response.json();
+        setLaboratorios(Array.isArray(data) ? data : []);
+      }
+    } catch {
+      setLaboratorios([]);
+    };
+  };
+
+  // Load laboratorios when tab changes
+  useEffect(() => {
+    if (activeTab === 'laboratorios') {
+      loadLaboratorios();
+    }
+  }, [activeTab]);
+
   // Filter promotions based on search
   const filteredPromotions = promotions.filter(promotion =>
     promotion.nombre.toLowerCase().includes(treatmentSearch.toLowerCase()) ||
@@ -201,6 +222,24 @@ function PresupuestosPageContent() {
     insumo.nombre.toLowerCase().includes(treatmentSearch.toLowerCase()) ||
     insumo.codigo.toLowerCase().includes(treatmentSearch.toLowerCase())
   );
+
+  // Filter laboratorios based on search
+  const filteredLaboratorios = laboratorios.filter(lab =>
+    lab.nombre.toLowerCase().includes(treatmentSearch.toLowerCase()) ||
+    lab.codigo?.toLowerCase().includes(treatmentSearch.toLowerCase())
+  );
+
+  // Add laboratorio to quote
+  const addLaboratorioToQuote = (lab: any) => {
+    const newItem: QuoteItem = {
+      id: Date.now().toString(),
+      description: `${lab.codigo} - ${lab.nombre} (LABORATORIO)`,
+      quantity: 1,
+      unit_price: lab.precio,
+      total_price: lab.precio
+    };
+    addItemToQuote(newItem);
+  };
 
   // Load odontogram-pilot data
   const loadOdontogramPilot = async (pacienteId: string) => {
@@ -1225,6 +1264,16 @@ function PresupuestosPageContent() {
                   >
                     Insumos
                   </button>
+                  <button
+                    onClick={() => setActiveTab('laboratorios')}
+                    className={`flex-1 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+                      activeTab === 'laboratorios'
+                        ? 'bg-white text-gray-900 shadow-sm'
+                        : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+                    }`}
+                  >
+                    Laboratorios
+                  </button>
                 </div>
                 
                 {/* Treatments Tab */}
@@ -1419,6 +1468,53 @@ function PresupuestosPageContent() {
                       ) : (
                         <div className="p-4 text-center text-gray-500 dark:text-gray-400 text-sm">
                           No se encontraron insumos
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* Laboratorios Tab */}
+                {activeTab === 'laboratorios' && (
+                  <div>
+                    {/* Filters */}
+                    <div className="flex flex-col sm:flex-row gap-2 mb-3">
+                      <input
+                        type="text"
+                        value={treatmentSearch}
+                        onChange={(e) => setTreatmentSearch(e.target.value)}
+                        className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm"
+                        placeholder="Buscar laboratorio..."
+                      />
+                    </div>
+
+                    {/* Laboratorios List */}
+                    <div className="max-h-40 overflow-y-auto border border-gray-200 dark:border-gray-600 rounded-lg">
+                      {filteredLaboratorios.length > 0 ? (
+                        filteredLaboratorios.map(lab => (
+                          <div
+                            key={lab.id}
+                            onClick={() => addLaboratorioToQuote(lab)}
+                            className="flex items-center justify-between p-2 hover:bg-gray-100 dark:hover:bg-gray-600 cursor-pointer border-b border-gray-100 dark:border-gray-700 last:border-b-0"
+                          >
+                            <div className="flex-1">
+                              <div className="font-medium text-sm text-gray-900 dark:text-white">
+                                {lab.codigo} - {lab.nombre}
+                              </div>
+                              {lab.laboratorio_nombre && (
+                                <div className="text-xs text-gray-500 dark:text-gray-400">
+                                  Lab: {lab.laboratorio_nombre}
+                                </div>
+                              )}
+                            </div>
+                            <div className="text-sm font-medium text-teal-600 dark:text-teal-400">
+                              {lab.moneda === 'HNL' ? 'L ' : '$'}{formatNumber(lab.precio)}
+                            </div>
+                          </div>
+                        ))
+                      ) : (
+                        <div className="p-4 text-center text-gray-500 dark:text-gray-400 text-sm">
+                          No se encontraron trabajos de laboratorio
                         </div>
                       )}
                     </div>
