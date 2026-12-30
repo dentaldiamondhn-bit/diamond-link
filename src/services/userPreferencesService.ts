@@ -4,6 +4,10 @@ export interface UserPreferences {
   clerk_user_id: string;
   favorite_invitees?: string[];
   appointment_confirmation?: boolean;
+  active_location_id?: string | null;
+  professional_title?: string | null;
+  license_number?: string | null;
+  signature_url?: string | null;
   page_preferences: {
     [page: string]: {
       viewMode?: 'grid' | 'list';

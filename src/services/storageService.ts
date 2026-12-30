@@ -144,6 +144,38 @@ export class StorageService {
     }
   }
 
+  static async uploadClinicLogo(
+    file: File,
+    locationId: string
+  ): Promise<string | null> {
+    try {
+      const sanitized = StorageService.sanitizeFileName(file.name);
+      const fileName = `logos/${locationId}/${Date.now()}_${sanitized}`;
+      const fileBlob = new Blob([file], { type: file.type });
+
+      const { error } = await supabaseAdmin.storage
+        .from('clinic-logos')
+        .upload(fileName, fileBlob, {
+          contentType: file.type,
+          upsert: true,
+        });
+
+      if (error) {
+        console.error('Error uploading clinic logo:', error);
+        return null;
+      }
+
+      const { data: { publicUrl } } = supabase.storage
+        .from('clinic-logos')
+        .getPublicUrl(fileName);
+
+      return publicUrl;
+    } catch (error) {
+      console.error('Error in uploadClinicLogo:', error);
+      return null;
+    }
+  }
+
   static sanitizeFileName(name: string): string {
     const normalized = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     return normalized.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
@@ -499,7 +531,7 @@ export class StorageService {
         try {
           const fileBlob = new Blob([file], { type: mimeType });
           
-          const { data, error } = await supabaseAdmin.storage
+          const { error } = await supabaseAdmin.storage
             .from('ticket-documents')
             .upload(`${ticketId}/${fileName}`, fileBlob, {
               contentType: mimeType,

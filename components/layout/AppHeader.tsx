@@ -1,6 +1,7 @@
 'use client';
 
 import { memo, useMemo } from 'react';
+import Link from 'next/link';
 import { useUser } from '@clerk/nextjs';
 import { useRoleBasedAccess } from '@/hooks/useRoleBasedAccess';
 import HydratedUserButton from '@/components/HydratedUserButton';
@@ -107,6 +108,12 @@ function AppHeader() {
               <p className="text-xs text-slate-600 dark:text-slate-400 truncate max-w-[120px] lg:max-w-none">
                 {user?.emailAddresses?.[0]?.emailAddress || 'usuario@ejemplo.com'}
               </p>
+              <Link
+                href="/configuracion"
+                className="mt-1 text-xs font-medium text-teal-600 dark:text-teal-400 hover:underline"
+              >
+                Configuración
+              </Link>
             </div>
 
             <div className="relative flex-shrink-0">
