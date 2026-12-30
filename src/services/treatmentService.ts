@@ -2,7 +2,7 @@ import { Currency } from '../utils/currencyUtils';
 import { Treatment, Promotion } from '../types/treatment';
 import { Paquete, PaqueteTratamiento } from '../types/paquete';
 import { Insumo } from '../types/insumo';
-import { supabase } from '../lib/supabase';
+import { supabase, createServiceClient } from '../lib/supabase';
 
 export class TreatmentService {
   // Specialty to code prefix mapping
@@ -890,6 +890,303 @@ export class TreatmentService {
       return `I${nextNumber.toString().padStart(3, '0')}`;
     } catch (error) {
       console.error('Error generating next insumo code:', error);
+      throw error;
+    }
+  }
+
+  // Generate next available laboratorio code (RO prefix for Rehabilitación Oral)
+  static async generateNextLaboratorioCode(): Promise<string> {
+    try {
+      const { data: existingLaboratorios, error } = await supabase
+        .from('laboratorios')
+        .select('codigo')
+        .like('codigo', 'RO%')
+        .order('codigo', { ascending: false });
+
+      if (error) {
+        console.error('Error fetching existing laboratorios:', error);
+        if (error.code === 'PGRST116' || error.message.includes('does not exist')) {
+          console.log('laboratorios table does not exist, returning RO01');
+          return 'RO01';
+        }
+        throw error;
+      }
+
+      const existingNumbers = existingLaboratorios?.map(l => {
+        const match = l.codigo.match(/^RO(\d+)$/);
+        return match ? parseInt(match[1]) : 0;
+      }) || [];
+
+      const maxNumber = Math.max(...existingNumbers, 0);
+      const nextNumber = maxNumber + 1;
+
+      return `RO${nextNumber.toString().padStart(2, '0')}`;
+    } catch (error) {
+      console.error('Error generating next laboratorio code:', error);
+      throw error;
+    }
+  }
+
+  // Laboratorios catalog CRUD operations
+  static async getLaboratorios(): Promise<any[]> {
+    try {
+      const { data, error } = await supabase
+        .from('laboratorios')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        console.error('Error fetching laboratorios:', error);
+        if (error.code === 'PGRST116' || error.message.includes('does not exist')) {
+          console.log('laboratorios table does not exist, returning empty array');
+          return [];
+        }
+        throw error;
+      }
+
+      return data || [];
+    } catch (error) {
+      console.error('Unexpected error fetching laboratorios:', error);
+      if (error instanceof Error && error.message.includes('does not exist')) {
+        console.log('laboratorios table does not exist, returning empty array');
+        return [];
+      }
+      throw error;
+    }
+  }
+
+  static async createLaboratorio(laboratorioData: any) {
+    try {
+      const serviceSupabase = createServiceClient();
+      const { data, error } = await serviceSupabase
+        .from('laboratorios')
+        .insert([{
+          codigo: laboratorioData.codigo || null,
+          nombre: laboratorioData.nombre,
+          especialidad: laboratorioData.especialidad || 'Rehabilitación Oral',
+          laboratorio_nombre: laboratorioData.laboratorio_nombre || null,
+          precio: laboratorioData.precio || 0,
+          costo_laboratorio: laboratorioData.costo_laboratorio || 0,
+          moneda: laboratorioData.moneda || 'HNL',
+          descripcion: laboratorioData.descripcion || null,
+          veces_realizado: laboratorioData.veces_realizado || 0,
+          activo: laboratorioData.activo !== false,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        }])
+        .select();
+
+      if (error) {
+        console.error('Error creating laboratorio:', error);
+        if (error.code === 'PGRST116' || error.message.includes('does not exist')) {
+          console.log('laboratorios table does not exist');
+          throw new Error('La tabla de laboratorios no existe. Ejecuta la migración primero.');
+        }
+        throw error;
+      }
+
+      return data[0];
+    } catch (error) {
+      console.error('Unexpected error creating laboratorio:', error);
+      throw error;
+    }
+  }
+
+  static async updateLaboratorio(id: string, updates: any) {
+    try {
+      const serviceSupabase = createServiceClient();
+      const { data, error } = await serviceSupabase
+        .from('laboratorios')
+        .update({
+          ...updates,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', id)
+        .select();
+
+      if (error) {
+        console.error('Error updating laboratorio:', error);
+        if (error.code === 'PGRST116' || error.message.includes('does not exist')) {
+          throw new Error('La tabla de laboratorios no existe. Ejecuta la migración primero.');
+        }
+        throw error;
+      }
+
+      if (!data || data.length === 0) {
+        throw new Error('Laboratorio no encontrado');
+      }
+
+      return data[0];
+    } catch (error) {
+      console.error('Unexpected error updating laboratorio:', error);
+      throw error;
+    }
+  }
+
+  static async deleteLaboratorio(id: string) {
+    try {
+      const serviceSupabase = createServiceClient();
+      const { error } = await serviceSupabase
+        .from('laboratorios')
+        .delete()
+        .eq('id', id);
+
+      if (error) {
+        console.error('Error deleting laboratorio:', error);
+        if (error.code === 'PGRST116' || error.message.includes('does not exist')) {
+          throw new Error('La tabla de laboratorios no existe. Ejecuta la migración primero.');
+        }
+        throw error;
+      }
+
+      return true;
+    } catch (error) {
+      console.error('Unexpected error deleting laboratorio:', error);
+      throw error;
+    }
+  }
+
+  static async searchLaboratorios(searchTerm: string): Promise<any[]> {
+    try {
+      const { data, error } = await supabase
+        .from('laboratorios')
+        .select('*')
+        .or(`nombre.ilike.%${searchTerm}%,codigo.ilike.%${searchTerm}%,laboratorio_nombre.ilike.%${searchTerm}%`)
+        .order('nombre', { ascending: true });
+
+      if (error) {
+        console.error('Error searching laboratorios:', error);
+        if (error.code === 'PGRST116' || error.message.includes('does not exist')) {
+          console.log('laboratorios table does not exist, returning empty array');
+          return [];
+        }
+        throw error;
+      }
+
+      return data || [];
+    } catch (error) {
+      console.error('Error in searchLaboratorios:', error);
+      if (error instanceof Error && error.message.includes('does not exist')) {
+        console.log('laboratorios table does not exist, returning empty array');
+        return [];
+      }
+      throw error;
+    }
+  }
+
+  // Laboratorios ordenes CRUD operations
+  static async getLaboratoriosOrders(): Promise<any[]> {
+    try {
+      const { data, error } = await supabase
+        .from('laboratorios_ordenes')
+        .select('*')
+        .order('creado_en', { ascending: false });
+
+      if (error) {
+        console.error('Error fetching laboratorios_ordenes:', error);
+        if (error.code === 'PGRST116' || error.message.includes('does not exist')) {
+          console.log('laboratorios_ordenes table does not exist, returning empty array');
+          return [];
+        }
+        throw error;
+      }
+
+      return data || [];
+    } catch (error) {
+      console.error('Unexpected error fetching laboratorios_ordenes:', error);
+      if (error instanceof Error && error.message.includes('does not exist')) {
+        console.log('laboratorios_ordenes table does not exist, returning empty array');
+        return [];
+      }
+      throw error;
+    }
+  }
+
+  static async createLaboratoriosOrder(orderData: any) {
+    try {
+      const serviceSupabase = createServiceClient();
+      const { data, error } = await serviceSupabase
+        .from('laboratorios_ordenes')
+        .insert([{
+          paciente_id: orderData.paciente_id,
+          laboratorio_id: orderData.laboratorio_id || null,
+          nombre_trabajo: orderData.nombre_trabajo,
+          laboratorio: orderData.laboratorio,
+          color_guia: orderData.color_guia || null,
+          fecha_envio: orderData.fecha_envio || new Date().toISOString(),
+          fecha_entrega_estimada: orderData.fecha_entrega_estimada || null,
+          estado: orderData.estado || 'Pendiente',
+          notas: orderData.notas || null,
+          creado_en: new Date().toISOString(),
+          actualizado_en: new Date().toISOString()
+        }])
+        .select();
+
+      if (error) {
+        console.error('Error creating laboratorio order:', error);
+        if (error.code === 'PGRST116' || error.message.includes('does not exist')) {
+          throw new Error('La tabla de laboratorios_ordenes no existe. Ejecuta la migración primero.');
+        }
+        throw error;
+      }
+
+      return data[0];
+    } catch (error) {
+      console.error('Unexpected error creating laboratorio order:', error);
+      throw error;
+    }
+  }
+
+  static async updateLaboratoriosOrder(id: string, updates: any) {
+    try {
+      const serviceSupabase = createServiceClient();
+      const { data, error } = await serviceSupabase
+        .from('laboratorios_ordenes')
+        .update({
+          ...updates,
+          actualizado_en: new Date().toISOString()
+        })
+        .eq('id', id)
+        .select();
+
+      if (error) {
+        console.error('Error updating laboratorio order:', error);
+        if (error.code === 'PGRST116' || error.message.includes('does not exist')) {
+          throw new Error('La tabla de laboratorios_ordenes no existe. Ejecuta la migración primero.');
+        }
+        throw error;
+      }
+
+      if (!data || data.length === 0) {
+        throw new Error('Orden de laboratorio no encontrada');
+      }
+
+      return data[0];
+    } catch (error) {
+      console.error('Unexpected error updating laboratorio order:', error);
+      throw error;
+    }
+  }
+
+  static async deleteLaboratoriosOrder(id: string) {
+    try {
+      const serviceSupabase = createServiceClient();
+      const { error } = await serviceSupabase
+        .from('laboratorios_ordenes')
+        .delete()
+        .eq('id', id);
+
+      if (error) {
+        console.error('Error deleting laboratorio order:', error);
+        if (error.code === 'PGRST116' || error.message.includes('does not exist')) {
+          throw new Error('La tabla de laboratorios_ordenes no existe. Ejecuta la migración primero.');
+        }
+        throw error;
+      }
+
+      return true;
+    } catch (error) {
+      console.error('Unexpected error deleting laboratorio order:', error);
       throw error;
     }
   }

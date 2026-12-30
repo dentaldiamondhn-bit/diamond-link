@@ -24,6 +24,7 @@ import { useRoleBasedAccess } from '@/hooks/useRoleBasedAccess';
 import AccessDenied from '@/components/AccessDenied';
 import { resolveTreatmentDefaultSplit } from '../../../src/lib/feeSplitDefaults';
 import CurrencyAmountInput from '../../../components/ui/CurrencyAmountInput';
+import { Microscope } from 'lucide-react';
 
 function formatDefaultSplitBadge(treatment: Treatment): string | null {
   const value = Number(treatment.default_specialist_split_value ?? 0);
@@ -43,7 +44,9 @@ export default function TratamientosPage() {
   const [promotions, setPromotions] = useState<Promotion[]>([]);
   const [paquetes, setPaquetes] = useState<Paquete[]>([]);
   const [insumos, setInsumos] = useState<any[]>([]);
-  const [activeTab, setActiveTab] = useState<'tratamientos' | 'promociones' | 'paquetes' | 'insumos'>('tratamientos');
+  const [laboratorios, setLaboratorios] = useState<any[]>([]);
+  const [laboratoriosOrders, setLaboratoriosOrders] = useState<any[]>([]);
+  const [activeTab, setActiveTab] = useState<'tratamientos' | 'promociones' | 'paquetes' | 'insumos' | 'laboratorios'>('tratamientos');
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
@@ -52,6 +55,8 @@ export default function TratamientosPage() {
   const [selectedPromotion, setSelectedPromotion] = useState<Promotion | null>(null);
   const [selectedPaquete, setSelectedPaquete] = useState<Paquete | null>(null);
   const [selectedInsumo, setSelectedInsumo] = useState<any | null>(null);
+  const [selectedLaboratorio, setSelectedLaboratorio] = useState<any | null>(null);
+const [selectedLaboratorioType, setSelectedLaboratorioType] = useState<'catalogo' | 'orden'>('catalogo');
   const [selectedTreatments, setSelectedTreatments] = useState<TreatmentItem[]>([]);
   
   // Form data states
@@ -98,10 +103,22 @@ export default function TratamientosPage() {
     moneda: 'HNL',
     activo: true,
   });
+  const [laboratorioFormData, setLaboratorioFormData] = useState({
+    codigo: '',
+    nombre: '',
+    laboratorio_nombre: '',
+    precio: 0,
+    costo_laboratorio: 0,
+    moneda: 'HNL',
+    default_specialist_split_mode: null,
+    default_specialist_split_value: null,
+    activo: true,
+  });
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [labSubView, setLabSubView] = useState<'catalogo' | 'ordenes'>('catalogo');
   const [recordsPerPagePref, setRecordsPerPagePref] = useState(25);
   const [currentPage, setCurrentPage] = useState(1);
-  const [sortBy, setSortBy] = useState<'nombre' | 'especialidad' | 'precio' | 'veces_realizado'>('nombre');
+  const [sortBy, setSortBy] = useState<'nombre' | 'especialidad' | 'precio' | 'veces_realizado' | 'costo_laboratorio'>('nombre');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
   
   // Treatment usage modal state
@@ -140,6 +157,7 @@ export default function TratamientosPage() {
     loadPromotions();
     loadPaquetes();
     loadInsumos();
+    loadLaboratorios();
   }, []);
 
   const loadTreatments = async () => {
@@ -211,6 +229,31 @@ export default function TratamientosPage() {
     }
   };
 
+  const loadLaboratorios = async () => {
+    try {
+      // Load laboratorio catalog from dedicated laboratorios table
+      const response = await fetch('/api/laboratorios');
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+      const data = await response.json();
+      setLaboratorios(data);
+
+      // Load lab orders
+      const ordersResponse = await fetch('/api/laboratorios-ordenes');
+      if (ordersResponse.ok) {
+        const ordersData = await ordersResponse.json();
+        setLaboratoriosOrders(ordersData);
+      } else {
+        setLaboratoriosOrders([]);
+      }
+    } catch (error) {
+      console.error('Error loading laboratorios:', error);
+      setLaboratorios([]);
+      setLaboratoriosOrders([]);
+    }
+  };
+
   // Initialize preferences from pagePrefs
   useEffect(() => {
     if (pagePrefs && !prefsLoading) {
@@ -270,10 +313,17 @@ export default function TratamientosPage() {
     }
   }, [sortOrder, prefsLoading, updatePagePrefs]);
 
+  const isRehabilitacionOral = (especialidad: string | undefined) => {
+    if (!especialidad) return false;
+    const normalized = especialidad.trim().toLowerCase();
+    return normalized === 'rehabilitación oral' || normalized === 'rehabilitacion oral';
+  };
+
   const filteredTreatments = treatments.filter(treatment =>
-    treatment.nombre?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    !isRehabilitacionOral(treatment.especialidad) &&
+    (treatment.nombre?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     treatment.codigo?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    treatment.especialidad?.toLowerCase().includes(searchTerm.toLowerCase())
+    treatment.especialidad?.toLowerCase().includes(searchTerm.toLowerCase()))
   ).sort((a, b) => {
     let comparison = 0;
     
@@ -311,11 +361,18 @@ export default function TratamientosPage() {
     insumo.codigo?.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
+  const filteredLaboratorios = laboratorios.filter(lab =>
+    (lab.nombre?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    lab.codigo?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    lab.laboratorio_nombre?.toLowerCase().includes(searchTerm.toLowerCase()))
+  );
+
   // Pagination calculations
   const currentData = activeTab === 'tratamientos' ? filteredTreatments : 
                      activeTab === 'promociones' ? filteredPromotions : 
                      activeTab === 'paquetes' ? filteredPaquetes :
-                     filteredInsumos;
+                     activeTab === 'insumos' ? filteredInsumos :
+                     filteredLaboratorios;
   const totalRecords = currentData.length;
   const totalPages = Math.ceil(totalRecords / recordsPerPagePref);
   const startIndex = (currentPage - 1) * recordsPerPagePref;
@@ -679,6 +736,98 @@ export default function TratamientosPage() {
     setShowAddModal(true);
   };
 
+  // Laboratorio handlers
+  const handleAddLaboratorio = async () => {
+    setSelectedTreatment(null);
+    setSelectedPromotion(null);
+    setSelectedPaquete(null);
+    setSelectedInsumo(null);
+    setSelectedLaboratorio(null);
+    setLaboratorioFormData({
+      codigo: '',
+      nombre: '',
+      laboratorio_nombre: '',
+      precio: 0,
+      costo_laboratorio: 0,
+      moneda: 'HNL',
+      default_specialist_split_mode: null,
+      default_specialist_split_value: null,
+      activo: true,
+    });
+
+    // Auto-generate laboratorio code
+    try {
+      const nextCode = await TreatmentService.generateNextLaboratorioCode();
+      setLaboratorioFormData(prev => ({ ...prev, codigo: nextCode }));
+    } catch (error) {
+      console.error('Error generating next laboratorio code:', error);
+    }
+
+    setShowAddModal(true);
+  };
+
+  const handleEditLaboratorio = (lab: any) => {
+    setSelectedTreatment(null);
+    setSelectedPromotion(null);
+    setSelectedPaquete(null);
+    setSelectedInsumo(null);
+    setSelectedLaboratorio(lab);
+    setSelectedLaboratorioType('catalogo');
+    setLaboratorioFormData({
+      codigo: lab.codigo || '',
+      nombre: lab.nombre || '',
+      laboratorio_nombre: lab.laboratorio_nombre || '',
+      precio: lab.precio || 0,
+      costo_laboratorio: lab.costo_laboratorio || 0,
+      moneda: lab.moneda || 'HNL',
+      default_specialist_split_mode: lab.default_specialist_split_mode || null,
+      default_specialist_split_value: lab.default_specialist_split_value ?? null,
+      activo: lab.activo !== false,
+    });
+    setShowAddModal(true);
+  };
+
+  const handleDeleteLaboratorio = (lab: any) => {
+    setSelectedTreatment(null);
+    setSelectedPromotion(null);
+    setSelectedPaquete(null);
+    setSelectedInsumo(null);
+    setSelectedLaboratorio(lab);
+    setSelectedLaboratorioType('catalogo');
+    setShowDeleteModal(true);
+  };
+
+  const handleEditLaboratorioOrder = (order: any) => {
+    setSelectedTreatment(null);
+    setSelectedPromotion(null);
+    setSelectedPaquete(null);
+    setSelectedInsumo(null);
+    setSelectedLaboratorio(order);
+    setSelectedLaboratorioType('orden');
+    setLaboratorioFormData({
+      codigo: order.codigo || '',
+      nombre: order.nombre_trabajo || '',
+      laboratorio_nombre: order.laboratorio || '',
+      precio: 0,
+      costo_laboratorio: 0,
+      moneda: 'HNL',
+      default_specialist_split_mode: null,
+      default_specialist_split_value: null,
+      activo: true,
+    });
+    setShowAddModal(true);
+  };
+
+  const handleDeleteLaboratorioOrder = (order: any) => {
+    setSelectedTreatment(null);
+    setSelectedPromotion(null);
+    setSelectedPaquete(null);
+    setSelectedInsumo(null);
+    setSelectedLaboratorio(order);
+    setSelectedLaboratorioType('orden');
+    setShowDeleteModal(true);
+  };
+
   // Autocomplete function for codigo
   const handleCodigoChange = (value: string) => {
     setTreatmentFormData({ ...treatmentFormData, codigo: value });
@@ -938,6 +1087,85 @@ export default function TratamientosPage() {
         setShowAddModal(false);
         setSelectedInsumo(null);
         await loadInsumos();
+      } else if (activeTab === 'laboratorios') {
+        if (selectedLaboratorioType === 'orden' && selectedLaboratorio) {
+          // Update an existing lab order
+          const orderData = {
+            nombre_trabajo: laboratorioFormData.nombre,
+            laboratorio: laboratorioFormData.laboratorio_nombre || '',
+          };
+          const response = await fetch(`/api/laboratorios-ordenes?id=${selectedLaboratorio.id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(orderData),
+          });
+          if (!response.ok) throw new Error('Failed to update lab order');
+          const updated = await response.json();
+          setLaboratoriosOrders(prev => prev.map(o => o.id === selectedLaboratorio.id ? updated : o));
+        } else if (selectedLaboratorio) {
+          // Update a laboratorio catalog item
+          const laboratorioData = {
+            codigo: laboratorioFormData.codigo || null,
+            nombre: laboratorioFormData.nombre,
+            especialidad: 'Rehabilitación Oral',
+            laboratorio_nombre: laboratorioFormData.laboratorio_nombre || null,
+            precio: laboratorioFormData.precio || 0,
+            costo_laboratorio: laboratorioFormData.costo_laboratorio || 0,
+            moneda: laboratorioFormData.moneda || 'HNL',
+            descripcion: null,
+            veces_realizado: 0,
+            activo: laboratorioFormData.activo !== false,
+            default_specialist_split_mode: laboratorioFormData.default_specialist_split_mode || null,
+            default_specialist_split_value: laboratorioFormData.default_specialist_split_value ?? null,
+          };
+          const response = await fetch(`/api/laboratorios?id=${selectedLaboratorio.id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(laboratorioData),
+          });
+          if (!response.ok) throw new Error('Failed to update laboratorio');
+          const updated = await response.json();
+          setLaboratorios(prev => prev.map(l => l.id === selectedLaboratorio.id ? updated : l));
+        } else {
+          // Create a new laboratorio catalog item
+          const laboratorioData = {
+            codigo: laboratorioFormData.codigo || null,
+            nombre: laboratorioFormData.nombre,
+            especialidad: 'Rehabilitación Oral',
+            laboratorio_nombre: laboratorioFormData.laboratorio_nombre || null,
+            precio: laboratorioFormData.precio || 0,
+            costo_laboratorio: laboratorioFormData.costo_laboratorio || 0,
+            moneda: laboratorioFormData.moneda || 'HNL',
+            descripcion: null,
+            veces_realizado: 0,
+            activo: laboratorioFormData.activo !== false,
+            default_specialist_split_mode: laboratorioFormData.default_specialist_split_mode || null,
+            default_specialist_split_value: laboratorioFormData.default_specialist_split_value ?? null,
+          };
+          const response = await fetch('/api/laboratorios', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(laboratorioData),
+          });
+          if (!response.ok) throw new Error('Failed to create laboratorio');
+          const newLab = await response.json();
+          setLaboratorios(prev => [...prev, newLab]);
+        }
+        await loadLaboratorios();
+        setLaboratorioFormData({
+          codigo: '',
+          nombre: '',
+          laboratorio_nombre: '',
+          precio: 0,
+          costo_laboratorio: 0,
+          moneda: 'HNL',
+          default_specialist_split_mode: null,
+          default_specialist_split_value: null,
+          activo: true,
+        });
+        setShowAddModal(false);
+        setSelectedLaboratorio(null);
+        setSelectedLaboratorioType('catalogo');
       } else if (activeTab === 'promociones') {
         // Handle promotions
         const promotionData = {
@@ -1051,6 +1279,18 @@ export default function TratamientosPage() {
           moneda: 'HNL',
           activo: true,
         });
+      } else if (activeTab === 'laboratorios') {
+        setLaboratorioFormData({
+          codigo: '',
+          nombre: '',
+          laboratorio_nombre: '',
+          precio: 0,
+          costo_laboratorio: 0,
+          moneda: 'HNL',
+          default_specialist_split_mode: null,
+          default_specialist_split_value: null,
+          activo: true,
+        });
       }
     } catch (error) {
       console.error('Error submitting form:', error);
@@ -1107,12 +1347,38 @@ export default function TratamientosPage() {
 
         setInsumos(prev => prev.filter(i => i.id !== selectedInsumo.id));
         await loadInsumos();
+      } else if (activeTab === 'laboratorios' && selectedLaboratorio) {
+        if (selectedLaboratorioType === 'orden') {
+          const response = await fetch(`/api/laboratorios-ordenes?id=${selectedLaboratorio.id}`, {
+            method: 'DELETE',
+          });
+
+          if (!response.ok) {
+            throw new Error('Failed to delete lab order');
+          }
+
+          setLaboratoriosOrders(prev => prev.filter(o => o.id !== selectedLaboratorio.id));
+          await loadLaboratorios();
+        } else {
+          const response = await fetch(`/api/laboratorios?id=${selectedLaboratorio.id}`, {
+            method: 'DELETE',
+          });
+
+          if (!response.ok) {
+            throw new Error('Failed to delete laboratorio');
+          }
+
+          setLaboratorios(prev => prev.filter(l => l.id !== selectedLaboratorio.id));
+          await loadLaboratorios();
+        }
       }
       setShowDeleteModal(false);
       setSelectedTreatment(null);
       setSelectedPromotion(null);
       setSelectedPaquete(null);
       setSelectedInsumo(null);
+      setSelectedLaboratorio(null);
+      setSelectedLaboratorioType('catalogo');
     } catch (error) {
       console.error('Error deleting:', error);
       // You could show a toast notification here
@@ -1150,6 +1416,359 @@ export default function TratamientosPage() {
   const splitPreview = hasDefaultSplit
     ? resolveTreatmentDefaultSplit(splitMode, Number(splitValue), treatmentFormData.precio || 0)
     : { percentage: 0, specialistAmount: 0, clinicAmount: 0 };
+
+  const labSplitMode = laboratorioFormData.default_specialist_split_mode || 'percentage';
+  const labSplitValue = laboratorioFormData.default_specialist_split_value;
+  const labHasDefaultSplit = Boolean(
+    laboratorioFormData.default_specialist_split_mode &&
+    labSplitValue !== null &&
+    Number.isFinite(Number(labSplitValue)) &&
+    Number(labSplitValue) > 0
+  );
+  const labBase = (laboratorioFormData.precio || 0) - (laboratorioFormData.costo_laboratorio || 0);
+  const labSplitPreview = labHasDefaultSplit
+    ? resolveTreatmentDefaultSplit(labSplitMode, Number(labSplitValue), labBase)
+    : { percentage: 0, specialistAmount: 0, clinicAmount: 0 };
+
+  const labContent = labSubView === 'catalogo' ? (
+        viewMode === 'grid' ? (
+          <div className="p-4">
+            {loading ? (
+              <div className="flex justify-center py-12">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-teal-600"></div>
+              </div>
+            ) : filteredLaboratorios.length === 0 ? (
+              <div className="text-center py-12 text-slate-500 dark:text-slate-400">
+                <i className="fas fa-inbox text-4xl mb-4"></i>
+                <p className="text-lg text-slate-900 dark:text-slate-100">No se encontraron trabajos de laboratorio</p>
+                <p className="text-sm mt-2 text-slate-500 dark:text-slate-400">
+                  {searchTerm ? 'Intenta con otra búsqueda' : 'Agrega tu primer servicio de laboratorio para comenzar'}
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {paginatedData.map((lab) => (
+                  <div key={lab.id} className="bg-white/70 dark:bg-slate-900/60 border border-slate-900/[0.08] dark:border-white/[0.06] rounded-2xl shadow-sm hover:border-teal-500/40 dark:hover:border-teal-400/30 hover:bg-white/90 dark:hover:bg-white/[0.06] transition-all duration-200 p-5 flex flex-col gap-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-mono font-medium text-slate-500 dark:text-slate-400 tracking-tight uppercase">{lab.codigo}</span>
+                        </div>
+                        <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100 truncate leading-snug">{lab.nombre}</h3>
+                        {lab.laboratorio_nombre && (
+                          <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                            <i className="fas fa-building mr-1 text-slate-400"></i>
+                            Lab: {lab.laboratorio_nombre}
+                          </div>
+                        )}
+                      </div>
+                      <span className={`shrink-0 px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full border ${
+                        lab.activo
+                          ? 'bg-emerald-500/10 text-emerald-700 border-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/25'
+                          : 'bg-rose-500/10 text-rose-700 border-rose-600/20 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-400/25'
+                      }`}>
+                        {lab.activo ? 'Activo' : 'Inactivo'}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {lab.laboratorio_nombre && (
+                        <span className="px-2 py-1 inline-flex items-center justify-center text-center whitespace-nowrap text-xs font-semibold rounded-full border bg-slate-900/[0.04] text-slate-700 border-slate-900/10 dark:bg-white/[0.03] dark:text-slate-300 dark:border-white/10">
+                          {lab.laboratorio_nombre}
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-sm">
+                      <div className="flex items-center gap-1">
+                        <span className="font-medium text-slate-900 dark:text-slate-100">{formatCurrency(lab.precio || 0, lab.moneda || 'HNL')}</span>
+                        <span className="text-xs text-slate-500">Precio Paciente</span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <span className="font-medium text-slate-900 dark:text-slate-100">{formatCurrency(Number(lab.costo_laboratorio) || 0, lab.moneda || 'HNL')}</span>
+                        <span className="text-xs text-slate-500">Costo Lab</span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
+                      <span className="font-medium text-slate-900 dark:text-slate-100">{lab.veces_realizado || 0}</span>
+                      <span className="text-xs">veces realizado</span>
+                      {(lab.veces_realizado || 0) > 0 && (
+                        <button
+                          onClick={() => openUsageModal(lab)}
+                          className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-1.5 rounded-lg border border-slate-900/10 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03] hover:text-teal-700 dark:hover:text-teal-400 transition-colors text-sm"
+                          title="Ver uso del tratamiento"
+                        >
+                          <i className="fas fa-chart-line text-xs"></i>
+                          <span className="text-xs shrink-0 whitespace-nowrap">Ver uso</span>
+                        </button>
+                      )}
+                    </div>
+                    <div className="mt-auto flex items-center gap-2 pt-3 border-t border-slate-900/[0.08] dark:border-white/[0.06]">
+                      <button
+                        onClick={() => handleEditLaboratorio(lab)}
+                        className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-teal-500/20 dark:border-teal-400/25 text-teal-700 dark:text-teal-400 hover:bg-teal-500/10 dark:hover:bg-teal-500/20 transition-colors text-sm font-medium"
+                        title="Editar trabajo de lab"
+                      >
+                        <i className="fas fa-edit"></i>
+                        <span className="text-xs">Editar</span>
+                      </button>
+                      <button
+                        onClick={() => handleDeleteLaboratorio(lab)}
+                        className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-rose-500/20 dark:border-rose-400/25 text-rose-700 dark:text-rose-400 hover:bg-rose-500/10 dark:hover:bg-rose-500/20 transition-colors text-sm font-medium"
+                        title="Eliminar trabajo de lab"
+                      >
+                        <div className="w-4 h-4 flex items-center justify-center">
+                          <AnimatedRubish />
+                        </div>
+                        <span className="text-xs">Eliminar</span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : (
+          <table className="min-w-full table-fixed divide-y divide-slate-900/[0.06] dark:divide-white/[0.06]">
+            <thead className="bg-slate-900/[0.03] dark:bg-white/[0.03]">
+              <tr>
+                <th className="px-6 py-3 text-left w-20 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                  Código
+                </th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                  Nombre
+                </th>
+                <th className="px-6 py-3 text-left w-48 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                  Laboratorio
+                </th>
+                <th className="px-6 py-3 text-left w-32 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                  Precio Paciente
+                </th>
+                <th className="px-6 py-3 text-left w-32 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                  Costo Lab
+                </th>
+                <th className="px-6 py-3 text-left w-32 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                  Veces Realizado
+                </th>
+                <th className="px-6 py-3 text-left w-24 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                  Estado
+                </th>
+                <th className="px-6 py-3 text-right w-32 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                  Acciones
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-900/[0.06] dark:divide-white/[0.06]">
+              {loading ? (
+                <tr>
+                  <td colSpan={8} className="px-6 py-12 text-center">
+                    <div className="inline-flex items-center">
+                      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-teal-600"></div>
+                      <span className="ml-2 text-slate-500">Cargando...</span>
+                    </div>
+                  </td>
+                </tr>
+              ) : filteredLaboratorios.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="px-6 py-12 text-center text-slate-500 dark:text-slate-400">
+                    <i className="fas fa-inbox text-4xl mb-4"></i>
+                    <p className="text-lg text-slate-900 dark:text-slate-100">No se encontraron trabajos de laboratorio</p>
+                    <p className="text-sm mt-2 text-slate-500 dark:text-slate-400">
+                      {searchTerm ? 'Intenta con otra búsqueda' : 'Agrega tu primer servicio de laboratorio para comenzar'}
+                    </p>
+                  </td>
+                </tr>
+              ) : (
+                paginatedData.map((lab) => (
+                  <tr key={lab.id} className="hover:bg-slate-900/[0.02] dark:hover:bg-white/[0.03] transition-colors">
+                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">
+                      {lab.codigo}
+                    </td>
+                    <td className="px-6 py-4 text-sm text-slate-900 dark:text-slate-100">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="block truncate min-w-0" title={lab.nombre}>
+                          {lab.nombre}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">
+                      {lab.laboratorio_nombre || '-'}
+                    </td>
+                    <td className="px-6 py-4 text-sm text-slate-900 dark:text-slate-100 tabular-nums">
+                      {formatCurrency(lab.precio || 0, lab.moneda || 'HNL')}
+                    </td>
+                    <td className="px-6 py-4 text-sm text-slate-900 dark:text-slate-100 tabular-nums">
+                      {formatCurrency(Number(lab.costo_laboratorio) || 0, lab.moneda || 'HNL')}
+                    </td>
+                    <td className="px-6 py-4 text-sm text-slate-900 dark:text-slate-100">
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium">{lab.veces_realizado || 0}</span>
+                        <span className="text-xs text-slate-500">veces</span>
+                        {(lab.veces_realizado || 0) > 0 && (
+                          <button
+                            onClick={() => openUsageModal(lab)}
+                            className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-1.5 rounded-lg border border-slate-900/10 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03] hover:text-teal-700 dark:hover:text-teal-400 transition-colors text-sm"
+                            title="Ver uso del tratamiento"
+                          >
+                            <i className="fas fa-chart-line text-xs"></i>
+                            <span className="text-xs shrink-0 whitespace-nowrap">Ver uso</span>
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <span className={`px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full border ${
+                        lab.activo
+                          ? 'bg-emerald-500/10 text-emerald-700 border-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/25'
+                          : 'bg-rose-500/10 text-rose-700 border-rose-600/20 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-400/25'
+                      }`}>
+                        {lab.activo ? 'Activo' : 'Inactivo'}
+                      </span>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+                        <button
+                          onClick={() => handleEditLaboratorio(lab)}
+                          className="px-2 py-1.5 rounded-lg text-teal-700 dark:text-teal-400 hover:bg-teal-500/10 dark:hover:bg-teal-500/20 transition-colors text-sm"
+                          title="Editar trabajo de lab"
+                          aria-label="Editar trabajo de lab"
+                        >
+                          <i className="fas fa-edit"></i>
+                        </button>
+                        <button
+                          onClick={() => handleDeleteLaboratorio(lab)}
+                          className="px-2 py-1.5 rounded-lg text-rose-700 dark:text-rose-400 hover:bg-rose-500/10 dark:hover:bg-rose-500/20 transition-colors text-sm"
+                          title="Eliminar trabajo de lab"
+                          aria-label="Eliminar trabajo de lab"
+                        >
+                          <div className="w-4 h-4 flex items-center justify-center">
+                            <AnimatedRubish />
+                          </div>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        )
+      ) : (
+        // Órdenes en Curso - Lab Work Tracking
+        <div className="overflow-x-auto">
+          <table className="min-w-full table-fixed divide-y divide-slate-900/[0.06] dark:divide-white/[0.06]">
+            <thead className="bg-slate-900/[0.03] dark:bg-white/[0.03]">
+              <tr>
+                <th className="px-6 py-3 text-left w-40 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                  Paciente
+                </th>
+                <th className="px-6 py-3 text-left w-48 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                  Tratamiento / Trabajo
+                </th>
+                <th className="px-6 py-3 text-left w-40 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                  Laboratorio
+                </th>
+                <th className="px-6 py-3 text-left w-32 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                  Color / Guía
+                </th>
+                <th className="px-6 py-3 text-left w-32 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                  Fecha Envío
+                </th>
+                <th className="px-6 py-3 text-left w-32 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                  Entrega Estimada
+                </th>
+                <th className="px-6 py-3 text-left w-32 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                  Estado
+                </th>
+                <th className="px-6 py-3 text-right w-24 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                  Acciones
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-900/[0.06] dark:divide-white/[0.06]">
+              {loading ? (
+                <tr>
+                  <td colSpan={8} className="px-6 py-12 text-center">
+                    <div className="inline-flex items-center">
+                      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-teal-600"></div>
+                      <span className="ml-2 text-slate-500">Cargando...</span>
+                    </div>
+                  </td>
+                </tr>
+              ) : laboratoriosOrders.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="px-6 py-12 text-center text-slate-500 dark:text-slate-400">
+                    <i className="fas fa-inbox text-4xl mb-4"></i>
+                    <p className="text-lg text-slate-900 dark:text-slate-100">No hay órdenes de laboratorio en curso</p>
+                    <p className="text-sm mt-2 text-slate-500 dark:text-slate-400">
+                      Envía tu primer trabajo al laboratorio para comenzar a hacer seguimiento.
+                    </p>
+                  </td>
+                </tr>
+              ) : (
+                paginatedData.map((order) => (
+                  <tr key={order.id} className="hover:bg-slate-900/[0.02] dark:hover:bg-white/[0.03] transition-colors">
+                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-slate-900 dark:text-slate-100">
+                      {order.paciente_nombre || order.paciente_id || 'Sin paciente'}
+                    </td>
+                    <td className="px-6 py-4 text-sm text-slate-900 dark:text-slate-100 truncate">
+                      {order.nombre_trabajo}
+                    </td>
+                    <td className="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">
+                      {order.laboratorio}
+                    </td>
+                    <td className="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">
+                      {order.color_guia || '-'}
+                    </td>
+                    <td className="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">
+                      {order.fecha_envio ? formatDateForDisplay(order.fecha_envio, { includeTime: false }) : '-'}
+                    </td>
+                    <td className="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">
+                      {order.fecha_entrega_estimada ? formatDateForDisplay(order.fecha_entrega_estimada, { includeTime: false }) : '-'}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <span className={`px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full border ${
+                        order.estado === 'Entregado'
+                          ? 'bg-emerald-500/10 text-emerald-700 border-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/25'
+                          : order.estado === 'Listo para Prueba'
+                          ? 'bg-blue-500/10 text-blue-700 border-blue-600/20 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-400/25'
+                          : order.estado === 'En Laboratorio'
+                          ? 'bg-amber-500/10 text-amber-700 border-amber-600/20 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-400/25'
+                          : order.estado === 'Enviado'
+                          ? 'bg-indigo-500/10 text-indigo-700 border-indigo-600/20 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-400/25'
+                          : order.estado === 'Ajuste'
+                          ? 'bg-rose-500/10 text-rose-700 border-rose-600/20 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-400/25'
+                          : 'bg-slate-900/[0.04] text-slate-700 border-slate-900/10 dark:bg-white/[0.03] dark:text-slate-300 dark:border-white/10'
+                      }`}>
+                        {order.estado}
+                      </span>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                      <button
+                        onClick={() => handleEditLaboratorioOrder(order)}
+                        className="px-2 py-1.5 rounded-lg text-teal-700 dark:text-teal-400 hover:bg-teal-500/10 dark:hover:bg-teal-500/20 transition-colors text-sm"
+                        title="Editar orden"
+                        aria-label="Editar orden"
+                      >
+                        <i className="fas fa-edit"></i>
+                      </button>
+                      <button
+                        onClick={() => handleDeleteLaboratorioOrder(order)}
+                        className="px-2 py-1.5 rounded-lg text-rose-700 dark:text-rose-400 hover:bg-rose-500/10 dark:hover:bg-rose-500/20 transition-colors text-sm"
+                        title="Eliminar orden"
+                        aria-label="Eliminar orden"
+                      >
+                        <div className="w-4 h-4 flex items-center justify-center">
+                          <AnimatedRubish />
+                        </div>
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      )
+  ;
 
   return (
     <div data-rr-block className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -1203,6 +1822,19 @@ export default function TratamientosPage() {
                     <i className="fas fa-syringe mr-2"></i>
                     Insumos
                   </button>
+                  <button
+                    onClick={() => setActiveTab('laboratorios')}
+                    className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors ${
+                      activeTab === 'laboratorios'
+                        ? 'border-teal-500 text-teal-600 dark:text-teal-400'
+                        : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-900/20 dark:text-slate-400 dark:hover:text-slate-200 dark:hover:border-white/[0.06]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 whitespace-nowrap">
+                      <Microscope size={16} />
+                      Laboratorios
+                    </div>
+                  </button>
                 </nav>
               </div>
               
@@ -1212,7 +1844,7 @@ export default function TratamientosPage() {
                     <div className="relative flex-1">
                       <input
                         type="text"
-                        placeholder={activeTab === 'tratamientos' ? 'Buscar por nombre, código o especialidad...' : 'Buscar por nombre o código...'}
+                        placeholder={activeTab === 'tratamientos' ? 'Buscar por nombre, código o especialidad...' : activeTab === 'laboratorios' ? 'Buscar por nombre, código o laboratorio...' : 'Buscar por nombre o código...'}
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
                         className="w-full px-4 py-3 pl-10 pr-10 border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 bg-white/70 dark:bg-white/[0.05] placeholder-slate-400 dark:placeholder-slate-500"
@@ -1221,7 +1853,7 @@ export default function TratamientosPage() {
                     </div>
                     
                     {/* Sort Controls */}
-                    {activeTab === 'tratamientos' && (
+                    {(activeTab === 'tratamientos' || activeTab === 'laboratorios') && (
                       <div className="flex items-center space-x-2">
                         <label className="text-sm font-medium text-slate-700 dark:text-slate-300">Ordenar:</label>
                         <select
@@ -1230,9 +1862,19 @@ export default function TratamientosPage() {
                           className="px-3 py-2 border border-slate-900/15 dark:border-white/10 rounded-xl text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500/60 dark:focus:ring-teal-400/50 bg-white/70 dark:bg-white/[0.05]"
                         >
                           <option value="nombre">Nombre</option>
-                          <option value="especialidad">Especialidad</option>
-                          <option value="precio">Precio</option>
-                          <option value="veces_realizado">Veces Realizado</option>
+                          {activeTab === 'tratamientos' && (
+                            <>
+                              <option value="especialidad">Especialidad</option>
+                              <option value="precio">Precio</option>
+                              <option value="veces_realizado">Veces Realizado</option>
+                            </>
+                          )}
+                          {activeTab === 'laboratorios' && (
+                            <>
+                              <option value="costo_laboratorio">Costo Lab</option>
+                              <option value="veces_realizado">Veces Realizado</option>
+                            </>
+                          )}
                         </select>
                         <button
                           onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
@@ -1248,11 +1890,11 @@ export default function TratamientosPage() {
                 <div className="flex items-center gap-4">
                   {/* Add Button */}
                   <button
-                    onClick={activeTab === 'tratamientos' ? handleAddTreatment : activeTab === 'promociones' ? handleAddPromotion : activeTab === 'paquetes' ? handleAddPaquete : handleAddInsumo}
+                    onClick={activeTab === 'tratamientos' ? handleAddTreatment : activeTab === 'promociones' ? handleAddPromotion : activeTab === 'paquetes' ? handleAddPaquete : activeTab === 'insumos' ? handleAddInsumo : handleAddLaboratorio}
                     className="inline-flex items-center px-4 py-2.5 bg-teal-500/10 text-teal-700 border border-teal-500/20 rounded-xl hover:bg-teal-500/20 dark:bg-teal-500/15 dark:text-teal-400 dark:border-teal-400/25 dark:hover:bg-teal-500/25 transition-colors"
                   >
                     <i className="fas fa-plus mr-2"></i>
-                    {activeTab === 'tratamientos' ? 'Nuevo Tratamiento' : activeTab === 'promociones' ? 'Nueva Promoción' : activeTab === 'paquetes' ? 'Nuevo Paquete' : 'Nuevo Insumo'}
+                    {activeTab === 'tratamientos' ? 'Nuevo Tratamiento' : activeTab === 'promociones' ? 'Nueva Promoción' : activeTab === 'paquetes' ? 'Nuevo Paquete' : activeTab === 'insumos' ? 'Nuevo Insumo' : 'Nuevo Trabajo de Lab'}
                   </button>
                   
                   {/* View Toggle */}
@@ -2014,6 +2656,365 @@ export default function TratamientosPage() {
                   </table>
                 </div>
                 )
+              ) : activeTab === 'laboratorios' ? (
+                <>
+                  <div className="flex items-center space-x-2 rounded-xl border border-slate-900/10 dark:border-white/10 bg-slate-900/[0.04] dark:bg-white/[0.02] p-0.5 mb-4">
+                    <button
+                      onClick={() => setLabSubView('catalogo')}
+                      className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+                        labSubView === 'catalogo' ? 'bg-white/60 dark:bg-white/[0.08] border-teal-500/30 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      <i className="fas fa-box mr-2"></i>Catálogo
+                    </button>
+                    <button
+                      onClick={() => setLabSubView('ordenes')}
+                      className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+                        labSubView === 'ordenes' ? 'bg-white/60 dark:bg-white/[0.08] border-teal-500/30 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      <i className="fas fa-clipboard-list mr-2"></i>Órdenes en Curso
+                    </button>
+                  </div>
+                  {labSubView === 'catalogo' ? (
+                    viewMode === 'grid' ? (
+                      <div className="p-4">
+                        {loading ? (
+                          <div className="flex justify-center py-12">
+                            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-teal-600"></div>
+                          </div>
+                        ) : filteredLaboratorios.length === 0 ? (
+                          <div className="text-center py-12 text-slate-500 dark:text-slate-400">
+                            <i className="fas fa-inbox text-4xl mb-4"></i>
+                            <p className="text-lg text-slate-900 dark:text-slate-100">No se encontraron trabajos de laboratorio</p>
+                            <p className="text-sm mt-2 text-slate-500 dark:text-slate-400">
+                              {searchTerm ? 'Intenta con otra búsqueda' : 'Agrega tu primer servicio de laboratorio para comenzar'}
+                            </p>
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                            {paginatedData.map((lab) => (
+                              <div key={lab.id} className="bg-white/70 dark:bg-slate-900/60 border border-slate-900/[0.08] dark:border-white/[0.06] rounded-2xl shadow-sm hover:border-teal-500/40 dark:hover:border-teal-400/30 hover:bg-white/90 dark:hover:bg-white/[0.06] transition-all duration-200 p-5 flex flex-col gap-3">
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="flex-1 min-w-0">
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="text-xs font-mono font-medium text-slate-500 dark:text-slate-400 tracking-tight uppercase">{lab.codigo}</span>
+                                    </div>
+                                    <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100 truncate leading-snug">{lab.nombre}</h3>
+                                    {lab.laboratorio_nombre && (
+                                      <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                                        <i className="fas fa-building mr-1 text-slate-400"></i>
+                                        Lab: {lab.laboratorio_nombre}
+                                      </div>
+                                    )}
+                                  </div>
+                                  <span className={`shrink-0 px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full border ${
+                                    lab.activo
+                                      ? 'bg-emerald-500/10 text-emerald-700 border-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/25'
+                                      : 'bg-rose-500/10 text-rose-700 border-rose-600/20 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-400/25'
+                                  }`}>
+                                    {lab.activo ? 'Activo' : 'Inactivo'}
+                                  </span>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {lab.laboratorio_nombre && (
+                                    <span className="px-2 py-1 inline-flex items-center justify-center text-center whitespace-nowrap text-xs font-semibold rounded-full border bg-slate-900/[0.04] text-slate-700 border-slate-900/10 dark:bg-white/[0.03] dark:text-slate-300 dark:border-white/10">
+                                      {lab.laboratorio_nombre}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="grid grid-cols-2 gap-2 text-sm">
+                                  <div className="flex items-center gap-1">
+                                    <span className="font-medium text-slate-900 dark:text-slate-100">{formatCurrency(lab.precio || 0, lab.moneda || 'HNL')}</span>
+                                    <span className="text-xs text-slate-500">Precio Paciente</span>
+                                  </div>
+                                  <div className="flex items-center gap-1">
+                                    <span className="font-medium text-slate-900 dark:text-slate-100">{formatCurrency(Number(lab.costo_laboratorio) || 0, lab.moneda || 'HNL')}</span>
+                                    <span className="text-xs text-slate-500">Costo Lab</span>
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
+                                  <span className="font-medium text-slate-900 dark:text-slate-100">{lab.veces_realizado || 0}</span>
+                                  <span className="text-xs">veces realizado</span>
+                                  {(lab.veces_realizado || 0) > 0 && (
+                                    <button
+                                      onClick={() => openUsageModal(lab)}
+                                      className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-1.5 rounded-lg border border-slate-900/10 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03] hover:text-teal-700 dark:hover:text-teal-400 transition-colors text-sm"
+                                      title="Ver uso del tratamiento"
+                                    >
+                                      <i className="fas fa-chart-line text-xs"></i>
+                                      <span className="text-xs shrink-0 whitespace-nowrap">Ver uso</span>
+                                    </button>
+                                  )}
+                                </div>
+                                <div className="mt-auto flex items-center gap-2 pt-3 border-t border-slate-900/[0.08] dark:border-white/[0.06]">
+                                  <button
+                                    onClick={() => handleEditLaboratorio(lab)}
+                                    className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-teal-500/20 dark:border-teal-400/25 text-teal-700 dark:text-teal-400 hover:bg-teal-500/10 dark:hover:bg-teal-500/20 transition-colors text-sm font-medium"
+                                    title="Editar trabajo de lab"
+                                  >
+                                    <i className="fas fa-edit"></i>
+                                    <span className="text-xs">Editar</span>
+                                  </button>
+                                  <button
+                                    onClick={() => handleDeleteLaboratorio(lab)}
+                                    className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-rose-500/20 dark:border-rose-400/25 text-rose-700 dark:text-rose-400 hover:bg-rose-500/10 dark:hover:bg-rose-500/20 transition-colors text-sm font-medium"
+                                    title="Eliminar trabajo de lab"
+                                  >
+                                    <div className="w-4 h-4 flex items-center justify-center">
+                                      <AnimatedRubish />
+                                    </div>
+                                    <span className="text-xs">Eliminar</span>
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <table className="min-w-full table-fixed divide-y divide-slate-900/[0.06] dark:divide-white/[0.06]">
+                        <thead className="bg-slate-900/[0.03] dark:bg-white/[0.03]">
+                          <tr>
+                            <th className="px-3 py-2 text-left w-16 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                              Código
+                            </th>
+                            <th className="px-3 py-2 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                              Nombre
+                            </th>
+                            <th className="px-3 py-2 text-left w-40 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                              Laboratorio
+                            </th>
+                            <th className="px-3 py-2 text-left w-20 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                              Precio
+                            </th>
+                            <th className="px-3 py-2 text-left w-20 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                              Costo Lab
+                            </th>
+                            <th className="px-3 py-2 text-left w-20 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                              Veces
+                            </th>
+                            <th className="px-3 py-2 text-left w-20 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                              Estado
+                            </th>
+                            <th className="px-3 py-2 text-right w-20 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                              Acciones
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-900/[0.06] dark:divide-white/[0.06]">
+                          {loading ? (
+                            <tr>
+                              <td colSpan={8} className="px-3 py-12 text-center">
+                                <div className="inline-flex items-center">
+                                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-teal-600"></div>
+                                  <span className="ml-2 text-slate-500">Cargando...</span>
+                                </div>
+                              </td>
+                            </tr>
+                          ) : filteredLaboratorios.length === 0 ? (
+                            <tr>
+                              <td colSpan={8} className="px-3 py-12 text-center text-slate-500 dark:text-slate-400">
+                                <i className="fas fa-inbox text-4xl mb-4"></i>
+                                <p className="text-lg text-slate-900 dark:text-slate-100">No se encontraron trabajos de laboratorio</p>
+                                <p className="text-sm mt-2 text-slate-500 dark:text-slate-400">
+                                  {searchTerm ? 'Intenta con otra búsqueda' : 'Agrega tu primer servicio de laboratorio para comenzar'}
+                                </p>
+                              </td>
+                            </tr>
+                          ) : (
+                            paginatedData.map((lab) => (
+                              <tr key={lab.id} className="hover:bg-slate-900/[0.02] dark:hover:bg-white/[0.03] transition-colors">
+                                <td className="px-3 py-4 whitespace-nowrap text-sm font-medium text-slate-900 dark:text-slate-100 tabular-nums">
+                                  {lab.codigo}
+                                </td>
+                                <td className="px-3 py-4 text-sm text-slate-900 dark:text-slate-100">
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <span className="block truncate min-w-0" title={lab.nombre}>
+                                      {lab.nombre}
+                                    </span>
+                                  </div>
+                                </td>
+                                <td className="px-3 py-4 text-sm text-slate-500 dark:text-slate-400">
+                                  {lab.laboratorio_nombre || '-'}
+                                </td>
+                                <td className="px-3 py-4 text-sm text-slate-900 dark:text-slate-100 tabular-nums">
+                                  {formatCurrency(lab.precio || 0, lab.moneda || 'HNL')}
+                                </td>
+                                <td className="px-3 py-4 text-sm text-slate-900 dark:text-slate-100 tabular-nums">
+                                  {formatCurrency(Number(lab.costo_laboratorio) || 0, lab.moneda || 'HNL')}
+                                </td>
+                                <td className="px-3 py-4 text-sm text-slate-900 dark:text-slate-100">
+                                  <div className="flex items-center gap-2">
+                                    <span className="font-medium">{lab.veces_realizado || 0}</span>
+                                    <span className="text-xs text-slate-500">veces</span>
+                                    {(lab.veces_realizado || 0) > 0 && (
+                                      <button
+                                        onClick={() => openUsageModal(lab)}
+                                        className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-1.5 rounded-lg border border-slate-900/10 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03] hover:text-teal-700 dark:hover:text-teal-400 transition-colors text-sm"
+                                        title="Ver uso del tratamiento"
+                                      >
+                                        <i className="fas fa-chart-line text-xs"></i>
+                                        <span className="text-xs shrink-0 whitespace-nowrap">Ver uso</span>
+                                      </button>
+                                    )}
+                                  </div>
+                                </td>
+                                <td className="px-3 py-4 whitespace-nowrap">
+                                  <span className={`px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full border ${
+                                    lab.activo
+                                      ? 'bg-emerald-500/10 text-emerald-700 border-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/25'
+                                      : 'bg-rose-500/10 text-rose-700 border-rose-600/20 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-400/25'
+                                  }`}>
+                                    {lab.activo ? 'Activo' : 'Inactivo'}
+                                  </span>
+                                </td>
+                                <td className="px-3 py-4 whitespace-nowrap">
+                                  <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+                                    <button
+                                      onClick={() => handleEditLaboratorio(lab)}
+                                      className="px-2 py-1.5 rounded-lg text-teal-700 dark:text-teal-400 hover:bg-teal-500/10 dark:hover:bg-teal-500/20 transition-colors text-sm"
+                                      title="Editar trabajo de lab"
+                                      aria-label="Editar trabajo de lab"
+                                    >
+                                      <i className="fas fa-edit"></i>
+                                    </button>
+                                    <button
+                                      onClick={() => handleDeleteLaboratorio(lab)}
+                                      className="px-2 py-1.5 rounded-lg text-rose-700 dark:text-rose-400 hover:bg-rose-500/10 dark:hover:bg-rose-500/20 transition-colors text-sm"
+                                      title="Eliminar trabajo de lab"
+                                      aria-label="Eliminar trabajo de lab"
+                                    >
+                                      <div className="w-4 h-4 flex items-center justify-center">
+                                        <AnimatedRubish />
+                                      </div>
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    )
+                  ) : (
+                    // Órdenes en Curso - Lab Work Tracking
+                    <div className="overflow-x-auto">
+                      <table className="min-w-full table-fixed divide-y divide-slate-900/[0.06] dark:divide-white/[0.06]">
+                        <thead className="bg-slate-900/[0.03] dark:bg-white/[0.03]">
+                          <tr>
+                            <th className="px-6 py-3 text-left w-40 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                              Paciente
+                            </th>
+                            <th className="px-6 py-3 text-left w-48 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                              Tratamiento / Trabajo
+                            </th>
+                            <th className="px-6 py-3 text-left w-40 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                              Laboratorio
+                            </th>
+                            <th className="px-6 py-3 text-left w-32 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                              Color / Guía
+                            </th>
+                            <th className="px-6 py-3 text-left w-32 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                              Fecha Envío
+                            </th>
+                            <th className="px-6 py-3 text-left w-32 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                              Entrega Estimada
+                            </th>
+                            <th className="px-6 py-3 text-left w-32 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                              Estado
+                            </th>
+                            <th className="px-6 py-3 text-right w-24 text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                              Acciones
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-900/[0.06] dark:divide-white/[0.06]">
+                          {loading ? (
+                            <tr>
+                              <td colSpan={8} className="px-6 py-12 text-center">
+                                <div className="inline-flex items-center">
+                                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-teal-600"></div>
+                                  <span className="ml-2 text-slate-500">Cargando...</span>
+                                </div>
+                              </td>
+                            </tr>
+                          ) : laboratoriosOrders.length === 0 ? (
+                            <tr>
+                              <td colSpan={8} className="px-6 py-12 text-center text-slate-500 dark:text-slate-400">
+                                <i className="fas fa-inbox text-4xl mb-4"></i>
+                                <p className="text-lg text-slate-900 dark:text-slate-100">No hay órdenes de laboratorio en curso</p>
+                                <p className="text-sm mt-2 text-slate-500 dark:text-slate-400">
+                                  Envía tu primer trabajo al laboratorio para comenzar a hacer seguimiento.
+                                </p>
+                              </td>
+                            </tr>
+                          ) : (
+                            paginatedData.map((order) => (
+                              <tr key={order.id} className="hover:bg-slate-900/[0.02] dark:hover:bg-white/[0.03] transition-colors">
+                                <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-slate-900 dark:text-slate-100">
+                                  {order.paciente_nombre || order.paciente_id || 'Sin paciente'}
+                                </td>
+                                <td className="px-6 py-4 text-sm text-slate-900 dark:text-slate-100 truncate">
+                                  {order.nombre_trabajo}
+                                </td>
+                                <td className="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">
+                                  {order.laboratorio}
+                                </td>
+                                <td className="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">
+                                  {order.color_guia || '-'}
+                                </td>
+                                <td className="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">
+                                  {order.fecha_envio ? formatDateForDisplay(order.fecha_envio, { includeTime: false }) : '-'}
+                                </td>
+                                <td className="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">
+                                  {order.fecha_entrega_estimada ? formatDateForDisplay(order.fecha_entrega_estimada, { includeTime: false }) : '-'}
+                                </td>
+                                <td className="px-6 py-4 whitespace-nowrap">
+                                  <span className={`px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full border ${
+                                    order.estado === 'Entregado'
+                                      ? 'bg-emerald-500/10 text-emerald-700 border-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/25'
+                                      : order.estado === 'Listo para Prueba'
+                                      ? 'bg-blue-500/10 text-blue-700 border-blue-600/20 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-400/25'
+                                      : order.estado === 'En Laboratorio'
+                                      ? 'bg-amber-500/10 text-amber-700 border-amber-600/20 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-400/25'
+                                      : order.estado === 'Enviado'
+                                      ? 'bg-indigo-500/10 text-indigo-700 border-indigo-600/20 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-400/25'
+                                      : order.estado === 'Ajuste'
+                                      ? 'bg-rose-500/10 text-rose-700 border-rose-600/20 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-400/25'
+                                      : 'bg-slate-900/[0.04] text-slate-700 border-slate-900/10 dark:bg-white/[0.03] dark:text-slate-300 dark:border-white/10'
+                                  }`}>
+                                    {order.estado}
+                                  </span>
+                                </td>
+                                <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                                  <button
+                                    onClick={() => handleEditLaboratorioOrder(order)}
+                                    className="px-2 py-1.5 rounded-lg text-teal-700 dark:text-teal-400 hover:bg-teal-500/10 dark:hover:bg-teal-500/20 transition-colors text-sm"
+                                    title="Editar orden"
+                                    aria-label="Editar orden"
+                                  >
+                                    <i className="fas fa-edit"></i>
+                                  </button>
+                                  <button
+                                    onClick={() => handleDeleteLaboratorioOrder(order)}
+                                    className="px-2 py-1.5 rounded-lg text-rose-700 dark:text-rose-400 hover:bg-rose-500/10 dark:hover:bg-rose-500/20 transition-colors text-sm"
+                                    title="Eliminar orden"
+                                    aria-label="Eliminar orden"
+                                  >
+                                    <div className="w-4 h-4 flex items-center justify-center">
+                                      <AnimatedRubish />
+                                    </div>
+                                  </button>
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </>
               ) : null}
             </div>
           </div>
@@ -2024,7 +3025,7 @@ export default function TratamientosPage() {
               <div className="flex flex-col sm:flex-row items-center justify-between space-y-4 sm:space-y-0">
                 {/* Records Counter */}
                 <div className="text-sm text-slate-500 dark:text-slate-400">
-                  <span className="font-medium text-slate-900 dark:text-slate-100">Total {activeTab === 'tratamientos' ? 'Tratamientos' : activeTab === 'promociones' ? 'Promociones' : activeTab === 'paquetes' ? 'Paquetes' : 'Insumos'}: {totalRecords}</span>
+                  <span className="font-medium text-slate-900 dark:text-slate-100">Total {activeTab === 'tratamientos' ? 'Tratamientos' : activeTab === 'promociones' ? 'Promociones' : activeTab === 'paquetes' ? 'Paquetes' : activeTab === 'insumos' ? 'Insumos' : 'Trabajos de Lab'}: {totalRecords}</span>
                   <span className="mx-2 text-slate-400 dark:text-slate-500">|</span>
                   <span className="text-slate-900 dark:text-slate-100">Mostrando: {startIndex + 1}-{Math.min(endIndex, totalRecords)} de {totalRecords}</span>
                 </div>
@@ -2105,7 +3106,7 @@ export default function TratamientosPage() {
               <div className="absolute inset-0 bg-slate-900/35 dark:bg-slate-950/60 backdrop-blur-md"></div>
             </div>
             <span className="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
-            <div className="inline-block align-bottom bg-white/85 dark:bg-slate-900/75 backdrop-blur-2xl border border-slate-900/10 dark:border-white/10 rounded-2xl shadow-2xl text-left overflow-hidden transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
+            <div className="inline-block align-bottom bg-white/85 dark:bg-slate-900/75 backdrop-blur-2xl border border-slate-900/10 dark:border-white/10 rounded-2xl shadow-2xl text-left overflow-hidden transform transition-all sm:my-8 sm:align-middle sm:max-w-xl sm:w-full">
               <form onSubmit={handleSubmit}>
                 <div className="bg-white/70 dark:bg-white/[0.05] px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
                   <div className="flex items-center justify-between mb-4">
@@ -2116,7 +3117,9 @@ export default function TratamientosPage() {
                         ? (selectedPromotion ? 'Editar Promoción' : 'Nueva Promoción')
                         : activeTab === 'paquetes'
                         ? (selectedPaquete ? 'Editar Paquete' : 'Nuevo Paquete')
-                        : (selectedInsumo ? 'Editar Insumo' : 'Nuevo Insumo')
+                        : activeTab === 'insumos'
+                        ? (selectedInsumo ? 'Editar Insumo' : 'Nuevo Insumo')
+                        : (selectedLaboratorio ? 'Editar Trabajo de Lab' : 'Nuevo Trabajo de Lab')
                       }
                     </h3>
                     <button
@@ -2129,6 +3132,7 @@ export default function TratamientosPage() {
                     </button>
                   </div>
                   <div className="space-y-4">
+                    {activeTab !== 'laboratorios' && (
                     <div>
                       <label htmlFor="codigo" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
                         Código <span className="text-red-500">*</span>
@@ -2153,7 +3157,8 @@ export default function TratamientosPage() {
                             activeTab === 'tratamientos' ? (treatmentFormData.codigo || '') : 
                             activeTab === 'promociones' ? (promotionFormData.codigo || '') :
                             activeTab === 'paquetes' ? (paqueteFormData.codigo || '') :
-                            (insumoFormData.codigo || '')
+                            activeTab === 'insumos' ? (insumoFormData.codigo || '') :
+                            (laboratorioFormData.codigo || '')
                           }
                           onChange={(e) => {
                             if (activeTab === 'tratamientos') {
@@ -2164,6 +3169,8 @@ export default function TratamientosPage() {
                               setPaqueteFormData({ ...paqueteFormData, codigo: e.target.value });
                             } else if (activeTab === 'insumos') {
                               setInsumoFormData({ ...insumoFormData, codigo: e.target.value });
+                            } else if (activeTab === 'laboratorios') {
+                              setLaboratorioFormData({ ...laboratorioFormData, codigo: e.target.value });
                             }
                           }}
                           onFocus={() => {
@@ -2233,6 +3240,8 @@ export default function TratamientosPage() {
                         )}
                       </div>
                     </div>
+                  )}
+                    {activeTab !== 'laboratorios' && (
                     <div>
                       <label htmlFor="nombre" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
                         Nombre <span className="text-red-500">*</span>
@@ -2246,7 +3255,8 @@ export default function TratamientosPage() {
                             activeTab === 'tratamientos' ? (treatmentFormData.nombre || '') : 
                             activeTab === 'promociones' ? (promotionFormData.nombre || '') :
                             activeTab === 'paquetes' ? (paqueteFormData.nombre || '') :
-                            (insumoFormData.nombre || '')
+                            activeTab === 'insumos' ? (insumoFormData.nombre || '') :
+                            (laboratorioFormData.nombre || '')
                           }
                           onChange={(e) => {
                             if (activeTab === 'tratamientos') {
@@ -2257,10 +3267,13 @@ export default function TratamientosPage() {
                               setPaqueteFormData({ ...paqueteFormData, nombre: e.target.value });
                             } else if (activeTab === 'insumos') {
                               setInsumoFormData({ ...insumoFormData, nombre: e.target.value });
+                            } else if (activeTab === 'laboratorios') {
+                              setLaboratorioFormData({ ...laboratorioFormData, nombre: e.target.value });
                             }
                           }}
                       />
-                    </div>
+                      </div>
+                  )}
                     {activeTab === 'tratamientos' ? (
                       <>
                         <div>
@@ -2583,6 +3596,243 @@ export default function TratamientosPage() {
                           </div>
                         </div>
                       </>
+                    ) : activeTab === 'laboratorios' ? (
+                      <>
+                        <div className="grid grid-cols-[120px_1fr] gap-4">
+                          <div>
+                            <label htmlFor="laboratorio-codigo" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                              Código <span className="text-red-500">*</span>
+                            </label>
+                            <input
+                              type="text"
+                              id="laboratorio-codigo"
+                              required
+                              className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500/20 sm:text-sm bg-white/70 dark:bg-white/[0.05] text-slate-900 dark:text-slate-100 focus:border-teal-500/60 dark:focus:border-teal-400/50"
+                              value={laboratorioFormData.codigo || ''}
+                              onChange={(e) => setLaboratorioFormData({ ...laboratorioFormData, codigo: e.target.value })}
+                              placeholder="RO01..."
+                            />
+                          </div>
+                          <div>
+                            <label htmlFor="laboratorio-nombre" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                              Nombre <span className="text-red-500">*</span>
+                            </label>
+                            <input
+                              type="text"
+                              id="laboratorio-nombre"
+                              required
+                              className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500/20 sm:text-sm bg-white/70 dark:bg-white/[0.05] text-slate-900 dark:text-slate-100 focus:border-teal-500/60 dark:focus:border-teal-400/50"
+                              value={laboratorioFormData.nombre || ''}
+                              onChange={(e) => setLaboratorioFormData({ ...laboratorioFormData, nombre: e.target.value })}
+                              placeholder="Corona de porcelana..."
+                            />
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-4">
+                          <div>
+                            <label htmlFor="laboratorio-precio" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                              Precio Paciente <span className="text-red-500">*</span>
+                            </label>
+                            <div className="mt-1 relative rounded-md border border-slate-900/15 dark:border-white/10">
+                              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                <span className="text-slate-500 sm:text-sm">{getCurrencySymbol((laboratorioFormData.moneda || 'HNL') as Currency)}</span>
+                              </div>
+                              <input
+                                type="number"
+                                id="laboratorio-precio"
+                                required
+                                min="0"
+                                step="0.01"
+                                className="pl-8 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500/20 sm:text-sm bg-white/70 dark:bg-white/[0.05] text-slate-900 dark:text-slate-100 focus:border-teal-500/60 dark:focus:border-teal-400/50"
+                                value={laboratorioFormData.precio || 0}
+                                onChange={(e) => setLaboratorioFormData({ ...laboratorioFormData, precio: parseFloat(e.target.value) || 0 })}
+                                style={{ MozAppearance: "textfield", appearance: "textfield" }}
+                              />
+                              <style jsx>{`
+                                input[type="number"]::-webkit-outer-spin-button,
+                                input[type="number"]::-webkit-inner-spin-button {
+                                  -webkit-appearance: none;
+                                  margin: 0;
+                                }
+                                input[type="number"] {
+                                  -moz-appearance: textfield;
+                                }
+                              `}</style>
+                            </div>
+                          </div>
+                          <div>
+                            <label htmlFor="laboratorio-moneda" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                              Moneda <span className="text-red-500">*</span>
+                            </label>
+                            <select
+                              id="laboratorio-moneda"
+                              required
+                              className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500/20 sm:text-sm bg-white/70 dark:bg-white/[0.05] text-slate-900 dark:text-slate-100 focus:border-teal-500/60 dark:focus:border-teal-400/50"
+                              value={laboratorioFormData.moneda || 'HNL'}
+                              onChange={(e) => setLaboratorioFormData({ ...laboratorioFormData, moneda: e.target.value as 'HNL' | 'USD' })}
+                            >
+                              {getAvailableCurrencies().map((currency) => (
+                                <option key={currency.code} value={currency.code}>
+                                  {currency.symbol} - {currency.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-4">
+                          <div>
+                            <label htmlFor="laboratorio-costo" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                              Costo Lab <span className="text-red-500">*</span>
+                            </label>
+                            <div className="mt-1 relative rounded-md border border-slate-900/15 dark:border-white/10">
+                              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                <span className="text-slate-500 sm:text-sm">{getCurrencySymbol((laboratorioFormData.moneda || 'HNL') as Currency)}</span>
+                              </div>
+                              <input
+                                type="number"
+                                id="laboratorio-costo"
+                                required
+                                min="0"
+                                step="0.01"
+                                className="pl-8 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500/20 sm:text-sm bg-white/70 dark:bg-white/[0.05] text-slate-900 dark:text-slate-100 focus:border-teal-500/60 dark:focus:border-teal-400/50"
+                                value={laboratorioFormData.costo_laboratorio || 0}
+                                onChange={(e) => setLaboratorioFormData({ ...laboratorioFormData, costo_laboratorio: parseFloat(e.target.value) || 0 })}
+                                style={{ MozAppearance: "textfield", appearance: "textfield" }}
+                              />
+                              <style jsx>{`
+                                input[type="number"]::-webkit-outer-spin-button,
+                                input[type="number"]::-webkit-inner-spin-button {
+                                  -webkit-appearance: none;
+                                  margin: 0;
+                                }
+                                input[type="number"] {
+                                  -moz-appearance: textfield;
+                                }
+                              `}</style>
+                            </div>
+                          </div>
+                          <div>
+                            <label htmlFor="laboratorio-nombre-ext" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                              Laboratorio <span className="text-red-500">*</span>
+                            </label>
+                            <input
+                              type="text"
+                              id="laboratorio-nombre-ext"
+                              required
+                              className="mt-1 block w-full border border-slate-900/15 dark:border-white/10 rounded-xl py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500/20 sm:text-sm bg-white/70 dark:bg-white/[0.05] text-slate-900 dark:text-slate-100 focus:border-teal-500/60 dark:focus:border-teal-400/50"
+                              value={laboratorioFormData.laboratorio_nombre || ''}
+                              onChange={(e) => setLaboratorioFormData({ ...laboratorioFormData, laboratorio_nombre: e.target.value })}
+                              placeholder="Nombre del laboratorio externo..."
+                            />
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-4">
+                          <div>
+                            <label htmlFor="laboratorio-margen" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                              Margen / Porción Clínica
+                            </label>
+                            <div className="mt-1 block text-sm text-slate-900 dark:text-slate-100 font-medium">
+                              {formatCurrency(laboratorioFormData.precio - laboratorioFormData.costo_laboratorio, (laboratorioFormData.moneda || 'HNL') as Currency)}
+                            </div>
+                            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                              Precio paciente menos costo de laboratorio.
+                            </p>
+                          </div>
+                        </div>
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <label htmlFor="laboratorio-split-value" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                              Honorarios de Especialista <span className="text-xs font-normal text-gray-400">(Opcional)</span>
+                            </label>
+                            {labHasDefaultSplit ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setLaboratorioFormData({
+                                    ...laboratorioFormData,
+                                    default_specialist_split_mode: null,
+                                    default_specialist_split_value: null
+                                  })
+                                }
+                                className="text-xs font-medium text-gray-500 hover:text-red-600 dark:text-gray-400 dark:hover:text-red-400"
+                              >
+                                Limpiar
+                              </button>
+                            ) : null}
+                          </div>
+                          <div className="mt-1 flex items-center gap-2">
+                            <div
+                              role="group"
+                              aria-label="Tipo de honorarios de especialista"
+                              className="inline-flex shrink-0 rounded-xl border border-slate-900/15 dark:border-white/10 bg-white/50 dark:bg-white/[0.04] p-0.5"
+                            >
+                              <button
+                                type="button"
+                                aria-pressed={labSplitMode === 'percentage'}
+                                onClick={() =>
+                                  setLaboratorioFormData({
+                                    ...laboratorioFormData,
+                                    default_specialist_split_mode: 'percentage',
+                                    default_specialist_split_value: null
+                                  })
+                                }
+                                className={`h-10 px-3 rounded-l-xl text-sm font-medium transition-colors ${
+                                  labSplitMode === 'percentage'
+                                    ? 'bg-teal-500/20 text-teal-700 border-teal-500/40 dark:bg-teal-400/20 dark:text-teal-300 dark:border-teal-400/30'
+                                    : 'bg-white/50 dark:bg-white/[0.04] text-slate-600 dark:text-slate-400 border-slate-900/10 dark:border-white/10'
+                                }`}
+                              >
+                                %
+                              </button>
+                              <button
+                                type="button"
+                                aria-pressed={labSplitMode === 'fixed_amount'}
+                                onClick={() =>
+                                  setLaboratorioFormData({
+                                    ...laboratorioFormData,
+                                    default_specialist_split_mode: 'fixed_amount',
+                                    default_specialist_split_value: null
+                                  })
+                                }
+                                className={`h-10 px-3 rounded-r-xl text-sm font-medium transition-colors ${
+                                  labSplitMode === 'fixed_amount'
+                                    ? 'bg-teal-500/20 text-teal-700 border-teal-500/40 dark:bg-teal-400/20 dark:text-teal-300 dark:border-teal-400/30'
+                                    : 'bg-white/50 dark:bg-white/[0.04] text-slate-600 dark:text-slate-400 border-slate-900/10 dark:border-white/10'
+                                }`}
+                              >
+                                L
+                              </button>
+                            </div>
+                            <div className="relative flex-1 rounded-xl">
+                              {labSplitMode === 'fixed_amount' ? (
+                                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                  <span className="text-slate-500 sm:text-sm">{getCurrencySymbol((laboratorioFormData.moneda || 'HNL') as Currency)}</span>
+                                </div>
+                              ) : null}
+                              <CurrencyAmountInput
+                                id="laboratorio-split-value"
+                                min={0}
+                                max={labSplitMode === 'percentage' ? 100 : labBase}
+                                value={labSplitValue}
+                                onValueChange={(value) =>
+                                  setLaboratorioFormData({ ...laboratorioFormData, default_specialist_split_value: value })
+                                }
+                                placeholder="Opcional"
+                                className={`block w-full border border-slate-900/15 dark:border-white/10 rounded-xl py-2 px-3 focus:outline-none focus:ring-2 focus:ring-teal-500/20 sm:text-sm bg-white/70 dark:bg-white/[0.05] text-slate-900 dark:text-slate-100 focus:border-teal-500/60 dark:focus:border-teal-400/50 ${labSplitMode === 'fixed_amount' ? 'pl-8' : ''}`}
+                              />
+                            </div>
+                          </div>
+                          {labHasDefaultSplit ? (
+                            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                              Especialista: {formatCurrency(labSplitPreview.specialistAmount, (laboratorioFormData.moneda || 'HNL') as Currency)} · Clínica: {formatCurrency(labSplitPreview.clinicAmount, (laboratorioFormData.moneda || 'HNL') as Currency)}
+                            </p>
+                          ) : (
+                            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                              Si se define, el modal de pago lo usará como regla fija del trabajo.
+                            </p>
+                          )}
+                        </div>
+                      </>
                     ) : (
                       <div className="grid grid-cols-2 gap-4">
                         <div>
@@ -2761,7 +4011,8 @@ export default function TratamientosPage() {
                           activeTab === 'tratamientos' ? treatmentFormData.activo :
                           activeTab === 'promociones' ? promotionFormData.activo :
                           activeTab === 'paquetes' ? paqueteFormData.activo :
-                          insumoFormData.activo
+                          activeTab === 'insumos' ? insumoFormData.activo :
+                          laboratorioFormData.activo
                         }
                         aria-label="Activo"
                         onClick={() => {
@@ -2773,13 +4024,16 @@ export default function TratamientosPage() {
                             setPaqueteFormData({ ...paqueteFormData, activo: !paqueteFormData.activo });
                           } else if (activeTab === 'insumos') {
                             setInsumoFormData({ ...insumoFormData, activo: !insumoFormData.activo });
+                          } else if (activeTab === 'laboratorios') {
+                            setLaboratorioFormData({ ...laboratorioFormData, activo: !laboratorioFormData.activo });
                           }
                         }}
                         className={`relative inline-block w-10 h-5 rounded-full transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-teal-500/40 dark:focus:ring-teal-400/40 ${
                           activeTab === 'tratamientos' ? treatmentFormData.activo :
                           activeTab === 'promociones' ? promotionFormData.activo :
                           activeTab === 'paquetes' ? paqueteFormData.activo :
-                          insumoFormData.activo
+                          activeTab === 'insumos' ? insumoFormData.activo :
+                          laboratorioFormData.activo
                             ? 'bg-teal-600 dark:bg-teal-500'
                             : 'bg-slate-900/[0.04] dark:bg-white/[0.03] border border-slate-900/15 dark:border-white/10'
                         }`}
@@ -2789,7 +4043,8 @@ export default function TratamientosPage() {
                             activeTab === 'tratamientos' ? treatmentFormData.activo :
                             activeTab === 'promociones' ? promotionFormData.activo :
                             activeTab === 'paquetes' ? paqueteFormData.activo :
-                            insumoFormData.activo
+                            activeTab === 'insumos' ? insumoFormData.activo :
+                            laboratorioFormData.activo
                               ? 'translate-x-5'
                               : 'translate-x-1'
                           }`}
@@ -2846,7 +4101,7 @@ export default function TratamientosPage() {
 </div>
                   <div className="mt-3 text-center sm:mt-0 sm:ml-4 sm:text-left">
                     <h3 className="text-lg leading-6 font-medium text-slate-900 dark:text-slate-100">
-                      {activeTab === 'tratamientos' ? 'Eliminar Tratamiento' : activeTab === 'promociones' ? 'Eliminar Promoción' : activeTab === 'paquetes' ? 'Eliminar Paquete' : 'Eliminar Insumo'}
+                      {activeTab === 'tratamientos' ? 'Eliminar Tratamiento' : activeTab === 'promociones' ? 'Eliminar Promoción' : activeTab === 'paquetes' ? 'Eliminar Paquete' : activeTab === 'insumos' ? 'Eliminar Insumo' : 'Eliminar Trabajo de Lab'}
                     </h3>
                     <div className="mt-2">
                       <p className="text-sm text-slate-500 dark:text-slate-400">
@@ -2856,7 +4111,9 @@ export default function TratamientosPage() {
                           ? `la promoción "${selectedPromotion?.nombre}"`
                           : activeTab === 'paquetes'
                           ? `el paquete "${selectedPaquete?.nombre}"`
-                          : `el insumo "${selectedInsumo?.nombre}"`
+                          : activeTab === 'insumos'
+                          ? `el insumo "${selectedInsumo?.nombre}"`
+                          : `el trabajo de lab "${selectedLaboratorio?.nombre}"`
                         }? Esta acción no se puede deshacer.
                       </p>
                     </div>
