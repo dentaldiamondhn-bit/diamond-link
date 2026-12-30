@@ -1,13 +1,39 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { auth } from '@clerk/nextjs/server';
+import { createClerkClient } from '@clerk/backend';
 import { createClient } from '@/lib/supabase/server';
 
 // Prevent static generation for this API route
 export const revalidate = 0;
 
+const clerk = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY });
+
+async function getCurrentUser(): Promise<{ userId: string; role: string } | null> {
+  try {
+    const { userId } = await auth();
+    if (!userId || !process.env.CLERK_SECRET_KEY) return null;
+    const user = await clerk.users.getUser(userId);
+    const role = (user.publicMetadata?.role || 'staff') as string;
+    return { userId, role: role.toLowerCase() };
+  } catch {
+    return null;
+  }
+}
+
+/** Doctor-scoped visibility rule applied server-side. */
+function isDoctorAllowed(quote: { doctor_id?: string | null }, userId: string): boolean {
+  return quote.doctor_id === null || quote.doctor_id === userId;
+}
+
 const supabase = createClient();
 
 export async function GET(request: NextRequest) {
   try {
+    const currentUser = await getCurrentUser();
+    if (!currentUser) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const { searchParams } = new URL(request.url);
     const patient_id = searchParams.get('patient_id');
 
@@ -25,11 +51,19 @@ export async function GET(request: NextRequest) {
       .lt('expires_at', now);
 
     // Fetch quotes for patient
-    const { data: quotes, error } = await supabase
+    let query = supabase
       .from('presupuestos')
       .select('*')
       .eq('patient_id', patient_id)
       .order('quote_date', { ascending: false });
+
+    // Doctor-scoped visibility: doctors see only their own quotes plus
+    // global (doctor_id IS NULL) legacy quotes. Admin and tech_support see all.
+    if (currentUser.role === 'doctor') {
+      query = query.or(`doctor_id.is.null,doctor_id.eq.${currentUser.userId}`);
+    }
+
+    const { data: quotes, error } = await query;
 
     if (error) {
       console.error('Error fetching quotes:', error);
@@ -45,6 +79,16 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const currentUser = await getCurrentUser();
+    if (!currentUser) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    // Only admin, doctor, and tech_support may create quotes.
+    if (!['admin', 'doctor', 'tech_support'].includes(currentUser.role)) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
     const body = await request.json();
     const {
       patient_id,
@@ -62,14 +106,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
     }
 
-    // Create the quote
     // Calculate expiration date from quote_date (or current date if no quote_date)
     const quoteDate = quote_date ? new Date(quote_date) : new Date();
     const expires_at = new Date(quoteDate.getTime() + 180 * 24 * 60 * 60 * 1000).toISOString();
-    
+
     // Use quote_date as created_at if provided (for legacy data), otherwise use current time
     const created_at = quote_date ? new Date(quote_date).toISOString() : new Date().toISOString();
-    
+
     console.log('Creating quote with data:', {
       patient_id,
       patient_name,
@@ -82,22 +125,29 @@ export async function POST(request: NextRequest) {
       expires_at,
       created_at
     });
-    
+
+    // Doctors can only create quotes owned by themselves.
+    const insertData: any = {
+      patient_id,
+      patient_name,
+      treatment_description: treatment_description && treatment_description.trim() ? treatment_description : null,
+      notes: notes || null,
+      quote_date: quote_date ? new Date(quote_date).toISOString() : new Date().toISOString(),
+      items,
+      total_amount,
+      doctor_name,
+      status: 'pending',
+      expires_at,
+      created_at,
+    };
+
+    if (currentUser.role === 'doctor') {
+      insertData.doctor_id = currentUser.userId;
+    }
+
     const { data: quote, error } = await supabase
       .from('presupuestos')
-      .insert([{
-        patient_id,
-        patient_name,
-        treatment_description: treatment_description && treatment_description.trim() ? treatment_description : null,
-        notes: notes || null,
-        quote_date: quote_date ? new Date(quote_date).toISOString() : new Date().toISOString(),
-        items,
-        total_amount,
-        doctor_name,
-        status: 'pending',
-        expires_at,
-        created_at,
-      }])
+      .insert([insertData])
       .select()
       .single();
 
@@ -122,6 +172,11 @@ export async function POST(request: NextRequest) {
 
 export async function PUT(request: NextRequest) {
   try {
+    const currentUser = await getCurrentUser();
+    if (!currentUser) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const body = await request.json();
     const { quote_id, status } = body;
 
@@ -135,12 +190,17 @@ export async function PUT(request: NextRequest) {
       updateData.accepted_at = new Date().toISOString();
     }
 
-    const { data: quote, error } = await supabase
+    let query = supabase
       .from('presupuestos')
       .update(updateData)
-      .eq('id', quote_id)
-      .select()
-      .single();
+      .eq('id', quote_id);
+
+    // Doctor-scoped visibility: doctors can only update their own quotes
+    if (currentUser.role === 'doctor') {
+      query = query.or(`doctor_id.is.null,doctor_id.eq.${currentUser.userId}`);
+    }
+
+    const { data: quote, error } = await query.select().single();
 
     if (error) {
       console.error('Error updating quote:', error);

@@ -928,12 +928,23 @@ export class TreatmentService {
   }
 
   // Laboratorios catalog CRUD operations
-  static async getLaboratorios(): Promise<any[]> {
+  static async getLaboratorios(options: { doctorId?: string; role?: string } = {}): Promise<any[]> {
     try {
-      const { data, error } = await supabase
+      let query = supabase
         .from('laboratorios')
         .select('*')
         .order('created_at', { ascending: false });
+
+      // Doctor-scoped visibility: doctors see only their own laboratorios plus
+      // global (doctor_id IS NULL) legacy laboratorios. Admin and tech_support
+      // see everything; no filter applied.
+      if (options.role === 'doctor' && options.doctorId) {
+        query = query.or(`doctor_id.is.null,doctor_id.eq.${options.doctorId}`);
+      } else if (options.doctorId) {
+        query = query.eq('doctor_id', options.doctorId);
+      }
+
+      const { data, error } = await query;
 
       if (error) {
         console.error('Error fetching laboratorios:', error);
@@ -955,7 +966,7 @@ export class TreatmentService {
     }
   }
 
-  static async createLaboratorio(laboratorioData: any) {
+  static async createLaboratorio(laboratorioData: any, doctorId?: string) {
     try {
       const serviceSupabase = createServiceClient();
       const { data, error } = await serviceSupabase
@@ -971,6 +982,7 @@ export class TreatmentService {
           descripcion: laboratorioData.descripcion || null,
           veces_realizado: laboratorioData.veces_realizado || 0,
           activo: laboratorioData.activo !== false,
+          doctor_id: doctorId || null,
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString()
         }])
@@ -992,17 +1004,23 @@ export class TreatmentService {
     }
   }
 
-  static async updateLaboratorio(id: string, updates: any) {
+  static async updateLaboratorio(id: string, updates: any, doctorId?: string, role?: string) {
     try {
       const serviceSupabase = createServiceClient();
-      const { data, error } = await serviceSupabase
+      let query = serviceSupabase
         .from('laboratorios')
         .update({
           ...updates,
           updated_at: new Date().toISOString()
         })
-        .eq('id', id)
-        .select();
+        .eq('id', id);
+
+      // Doctor-scoped visibility: doctors can only update their own laboratorios
+      if (role === 'doctor' && doctorId) {
+        query = query.or(`doctor_id.is.null,doctor_id.eq.${doctorId}`);
+      }
+
+      const { data, error } = await query.select();
 
       if (error) {
         console.error('Error updating laboratorio:', error);
@@ -1023,13 +1041,20 @@ export class TreatmentService {
     }
   }
 
-  static async deleteLaboratorio(id: string) {
+  static async deleteLaboratorio(id: string, doctorId?: string, role?: string) {
     try {
       const serviceSupabase = createServiceClient();
-      const { error } = await serviceSupabase
+      let query = serviceSupabase
         .from('laboratorios')
         .delete()
         .eq('id', id);
+
+      // Doctor-scoped visibility: doctors can only delete their own laboratorios
+      if (role === 'doctor' && doctorId) {
+        query = query.or(`doctor_id.is.null,doctor_id.eq.${doctorId}`);
+      }
+
+      const { error } = await query;
 
       if (error) {
         console.error('Error deleting laboratorio:', error);
@@ -1046,13 +1071,22 @@ export class TreatmentService {
     }
   }
 
-  static async searchLaboratorios(searchTerm: string): Promise<any[]> {
+  static async searchLaboratorios(searchTerm: string, options: { doctorId?: string; role?: string } = {}): Promise<any[]> {
     try {
-      const { data, error } = await supabase
+      let query = supabase
         .from('laboratorios')
         .select('*')
         .or(`nombre.ilike.%${searchTerm}%,codigo.ilike.%${searchTerm}%,laboratorio_nombre.ilike.%${searchTerm}%`)
         .order('nombre', { ascending: true });
+
+      // Doctor-scoped visibility
+      if (options.role === 'doctor' && options.doctorId) {
+        query = query.or(`doctor_id.is.null,doctor_id.eq.${options.doctorId}`);
+      } else if (options.doctorId) {
+        query = query.eq('doctor_id', options.doctorId);
+      }
+
+      const { data, error } = await query;
 
       if (error) {
         console.error('Error searching laboratorios:', error);
@@ -1075,12 +1109,21 @@ export class TreatmentService {
   }
 
   // Laboratorios ordenes CRUD operations
-  static async getLaboratoriosOrders(): Promise<any[]> {
+  static async getLaboratoriosOrders(options: { doctorId?: string; role?: string } = {}): Promise<any[]> {
     try {
-      const { data, error } = await supabase
+      let query = supabase
         .from('laboratorios_ordenes')
         .select('*')
         .order('creado_en', { ascending: false });
+
+      // Doctor-scoped visibility
+      if (options.role === 'doctor' && options.doctorId) {
+        query = query.or(`doctor_id.is.null,doctor_id.eq.${options.doctorId}`);
+      } else if (options.doctorId) {
+        query = query.eq('doctor_id', options.doctorId);
+      }
+
+      const { data, error } = await query;
 
       if (error) {
         console.error('Error fetching laboratorios_ordenes:', error);
@@ -1102,7 +1145,7 @@ export class TreatmentService {
     }
   }
 
-  static async createLaboratoriosOrder(orderData: any) {
+  static async createLaboratoriosOrder(orderData: any, doctorId?: string) {
     try {
       const serviceSupabase = createServiceClient();
       const { data, error } = await serviceSupabase
@@ -1117,6 +1160,7 @@ export class TreatmentService {
           fecha_entrega_estimada: orderData.fecha_entrega_estimada || null,
           estado: orderData.estado || 'Pendiente',
           notas: orderData.notas || null,
+          doctor_id: doctorId || null,
           creado_en: new Date().toISOString(),
           actualizado_en: new Date().toISOString()
         }])
@@ -1137,17 +1181,23 @@ export class TreatmentService {
     }
   }
 
-  static async updateLaboratoriosOrder(id: string, updates: any) {
+  static async updateLaboratoriosOrder(id: string, updates: any, doctorId?: string, role?: string) {
     try {
       const serviceSupabase = createServiceClient();
-      const { data, error } = await serviceSupabase
+      let query = serviceSupabase
         .from('laboratorios_ordenes')
         .update({
           ...updates,
           actualizado_en: new Date().toISOString()
         })
-        .eq('id', id)
-        .select();
+        .eq('id', id);
+
+      // Doctor-scoped visibility: doctors can only update their own orders
+      if (role === 'doctor' && doctorId) {
+        query = query.or(`doctor_id.is.null,doctor_id.eq.${doctorId}`);
+      }
+
+      const { data, error } = await query.select();
 
       if (error) {
         console.error('Error updating laboratorio order:', error);
@@ -1168,13 +1218,20 @@ export class TreatmentService {
     }
   }
 
-  static async deleteLaboratoriosOrder(id: string) {
+  static async deleteLaboratoriosOrder(id: string, doctorId?: string, role?: string) {
     try {
       const serviceSupabase = createServiceClient();
-      const { error } = await serviceSupabase
+      let query = serviceSupabase
         .from('laboratorios_ordenes')
         .delete()
         .eq('id', id);
+
+      // Doctor-scoped visibility: doctors can only delete their own orders
+      if (role === 'doctor' && doctorId) {
+        query = query.or(`doctor_id.is.null,doctor_id.eq.${doctorId}`);
+      }
+
+      const { error } = await query;
 
       if (error) {
         console.error('Error deleting laboratorio order:', error);

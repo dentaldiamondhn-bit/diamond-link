@@ -1104,7 +1104,7 @@ const [selectedLaboratorioType, setSelectedLaboratorioType] = useState<'catalogo
           setLaboratoriosOrders(prev => prev.map(o => o.id === selectedLaboratorio.id ? updated : o));
         } else if (selectedLaboratorio) {
           // Update a laboratorio catalog item
-          const laboratorioData = {
+          const laboratorioData: any = {
             codigo: laboratorioFormData.codigo || null,
             nombre: laboratorioFormData.nombre,
             especialidad: 'Rehabilitación Oral',
@@ -1118,6 +1118,9 @@ const [selectedLaboratorioType, setSelectedLaboratorioType] = useState<'catalogo
             default_specialist_split_mode: laboratorioFormData.default_specialist_split_mode || null,
             default_specialist_split_value: laboratorioFormData.default_specialist_split_value ?? null,
           };
+          if (userRole === 'doctor') {
+            laboratorioData.doctor_id = user?.id ?? null;
+          }
           const response = await fetch(`/api/laboratorios?id=${selectedLaboratorio.id}`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
@@ -1128,7 +1131,7 @@ const [selectedLaboratorioType, setSelectedLaboratorioType] = useState<'catalogo
           setLaboratorios(prev => prev.map(l => l.id === selectedLaboratorio.id ? updated : l));
         } else {
           // Create a new laboratorio catalog item
-          const laboratorioData = {
+          const laboratorioData: any = {
             codigo: laboratorioFormData.codigo || null,
             nombre: laboratorioFormData.nombre,
             especialidad: 'Rehabilitación Oral',
@@ -1142,6 +1145,9 @@ const [selectedLaboratorioType, setSelectedLaboratorioType] = useState<'catalogo
             default_specialist_split_mode: laboratorioFormData.default_specialist_split_mode || null,
             default_specialist_split_value: laboratorioFormData.default_specialist_split_value ?? null,
           };
+          if (userRole === 'doctor') {
+            laboratorioData.doctor_id = user?.id ?? null;
+          }
           const response = await fetch('/api/laboratorios', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },

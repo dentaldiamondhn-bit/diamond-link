@@ -5,6 +5,8 @@ import { useState, useEffect, Suspense } from 'react';
 import { useUser } from '@clerk/nextjs';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useHistoricalMode } from '@/contexts/HistoricalModeContext';
+import { useRoleBasedAccess } from '@/hooks/useRoleBasedAccess';
+import AccessDenied from '@/components/AccessDenied';
 import { Patient } from '@/types/patient';
 import { Quote, QuoteItem } from '@/types/quote';
 import { Treatment } from '@/types/treatment';
@@ -49,10 +51,31 @@ export default function PresupuestosPage() {
 }
 
 function PresupuestosPageContent() {
-  const { user, isLoaded } = useUser();
+  const { userRole, isLoaded } = useRoleBasedAccess();
+  const { user } = useUser();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { bypassHistoricalMode, setBypassHistoricalMode, loadPatientSettings, savePatientSettings } = useHistoricalMode();
+
+  if (!isLoaded) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-teal-600"></div>
+      </div>
+    );
+  }
+
+  if (!userRole || (userRole !== 'admin' && userRole !== 'doctor' && userRole !== 'tech_support')) {
+    return (
+      <AccessDenied
+        title="Acceso Denegado"
+        message="No tienes permisos para acceder a los presupuestos."
+        explanation="Esta área es exclusiva para administradores, doctores y personal de soporte técnico que pueden gestionar presupuestos."
+        contactInfo="Si necesitas acceso, contacta a un administrador del sistema."
+        onGoBack={() => window.history.back()}
+      />
+    );
+  }
   
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [loading, setLoading] = useState(true);
