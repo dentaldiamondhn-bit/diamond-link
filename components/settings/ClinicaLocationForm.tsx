@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Cubicle, ClinicLocation, ClinicLocationInput } from '@/services/clinicLocationsService';
+import { formatClinicPhone, type ClinicLocationDisplay } from '@/lib/clinicDisplay';
 
 interface ClinicaLocationFormProps {
   open: boolean;
@@ -16,6 +17,19 @@ interface ClinicaLocationFormProps {
 }
 
 const DEFAULT_COUNTRY = '+504';
+
+// Helper to create a display location object for formatting
+const createDisplayLocation = (phoneCountry: string, phoneNumber: string): ClinicLocationDisplay => ({
+  id: '',
+  name: '',
+  address: null,
+  phone_country: phoneCountry,
+  phone_number: phoneNumber,
+  logo_url: null,
+  logo_dark_url: null,
+  rtn: null,
+  is_active: true,
+});
 
 export function ClinicaLocationForm({
   open,
@@ -45,6 +59,10 @@ export function ClinicaLocationForm({
 
   const logoFileInputRef = useRef<HTMLInputElement>(null);
   const logoDarkFileInputRef = useRef<HTMLInputElement>(null);
+
+  // Current logo URLs for preview (from location prop)
+  const currentLogoUrl = location?.logo_url ?? null;
+  const currentLogoDarkUrl = location?.logo_dark_url ?? null;
 
   // Sync form state when location prop changes (e.g., switching between editing different branches)
   // This is a safety net in addition to the key-based remount on the parent wrapper.
@@ -181,6 +199,11 @@ export function ClinicaLocationForm({
                   onChange={(e) => setPhoneNumber(e.target.value)}
                   className="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-teal-500 focus:ring-1 focus:ring-teal-500 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
                 />
+                {(phoneCountry && phoneNumber) && (
+                  <p className="text-xs text-teal-600 dark:text-teal-400 font-mono">
+                    Formato: {formatClinicPhone(createDisplayLocation(phoneCountry, phoneNumber))}
+                  </p>
+                )}
               </div>
               <div className="flex flex-col gap-2">
                 <label className="text-xs font-medium text-gray-600 dark:text-gray-300">
@@ -196,6 +219,16 @@ export function ClinicaLocationForm({
                 <label className="text-xs font-medium text-gray-600 dark:text-gray-300">
                   Logo (claro)
                 </label>
+                {currentLogoUrl && !logoFile && (
+                  <div className="mb-2 flex items-center gap-2">
+                    <img
+                      src={currentLogoUrl}
+                      alt="Logo actual"
+                      className="h-12 w-auto rounded border border-gray-200 dark:border-gray-700"
+                    />
+                    <span className="text-xs text-gray-500 dark:text-gray-400">Logo actual</span>
+                  </div>
+                )}
                 <div className="flex items-end gap-2">
                   <input
                     ref={logoFileInputRef}
@@ -209,7 +242,7 @@ export function ClinicaLocationForm({
                     onClick={() => logoFileInputRef.current?.click()}
                     className="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-200"
                   >
-                    {logoFile ? logoFile.name : 'Subir logo claro'}
+                    {logoFile ? logoFile.name : currentLogoUrl ? 'Reemplazar logo claro' : 'Subir logo claro'}
                   </button>
                 </div>
               </div>
@@ -217,6 +250,16 @@ export function ClinicaLocationForm({
                 <label className="text-xs font-medium text-gray-600 dark:text-gray-300">
                   Logo (oscuro)
                 </label>
+                {currentLogoDarkUrl && !logoDarkFile && (
+                  <div className="mb-2 flex items-center gap-2">
+                    <img
+                      src={currentLogoDarkUrl}
+                      alt="Logo actual (oscuro)"
+                      className="h-12 w-auto rounded border border-gray-200 dark:border-gray-700"
+                    />
+                    <span className="text-xs text-gray-500 dark:text-gray-400">Logo actual</span>
+                  </div>
+                )}
                 <div className="flex items-end gap-2">
                   <input
                     ref={logoDarkFileInputRef}
@@ -230,7 +273,7 @@ export function ClinicaLocationForm({
                     onClick={() => logoDarkFileInputRef.current?.click()}
                     className="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-200"
                   >
-                    {logoDarkFile ? logoDarkFile.name : 'Subir logo oscuro'}
+                    {logoDarkFile ? logoDarkFile.name : currentLogoDarkUrl ? 'Reemplazar logo oscuro' : 'Subir logo oscuro'}
                   </button>
                 </div>
               </div>

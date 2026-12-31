@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { FiPlus, FiPhone, FiImage, FiShieldOff, FiShield, FiCheck, FiX } from 'react-icons/fi';
+import { FiPlus, FiPhone, FiImage, FiShieldOff, FiShield, FiCheck, FiX, FiEdit } from 'react-icons/fi';
 import { useRoleBasedAccess } from '@/hooks/useRoleBasedAccess';
 import { clinicLocationsService } from '@/services/clinicLocationsService';
 import { StorageService } from '@/services/storageService';
@@ -251,7 +251,7 @@ export default function ClinicaSucursales({ showToast }: ClinicaSucursalesProps)
                     className="rounded-md hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-500"
                     title="Editar"
                   >
-                    <FiShield className="h-4 w-4" />
+                    <FiEdit className="h-4 w-4" />
                   </button>
                   <button
                     type="button"
