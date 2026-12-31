@@ -448,7 +448,7 @@ export async function buildReportExcelBlob(
   options: ReportExcelExportOptions = {},
 ): Promise<Blob> {
   const workbook = new Workbook();
-  workbook.creator = 'Dental Clinic Management System';
+  workbook.creator = options.clinicName || 'Diamond Link';
   workbook.created = new Date();
   const fallbackGeneratedAt = new Date().toLocaleString('es-HN');
 

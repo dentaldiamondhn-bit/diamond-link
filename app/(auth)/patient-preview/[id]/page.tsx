@@ -22,7 +22,7 @@ import { supabase } from '@/lib/supabase';
 import { useUser } from '@clerk/nextjs';
 import { SimpleTimezoneFix } from '@/services/simpleTimezoneFix';
 import { useActiveClinicLocation } from '@/hooks/useActiveClinicLocation';
-import { getClinicName, getClinicAddress, getClinicCity, getClinicFooter, formatClinicPhone, getClinicLogo, type ClinicLocationDisplay } from '@/lib/clinicDisplay';
+import { getClinicName, getClinicAddress, getClinicCity, getClinicFooter, formatClinicPhone, getClinicLogo, replaceLegacyClinicName, type ClinicLocationDisplay } from '@/lib/clinicDisplay';
 import HistoricalBanner from '@/components/HistoricalBanner';
 import AnimatedWhatsApp from '@/components/AnimatedWhatsApp';
 import AnimatedUser from '@/components/AnimatedUser';
@@ -733,7 +733,7 @@ export default function PatientPreviewPage() {
     const clinicName = getClinicName(location);
     const city = getClinicCity(location);
 
-    return content
+    return replaceLegacyClinicName(content, clinicName)
       .replace(/\{\{PATIENT_NAME\}\}/g, field(patient.nombre_completo || '_________________________'))
       .replace(/\{\{PATIENT_ID\}\}/g, field(patient.numero_identidad || '_____________________'))
       .replace(/\{\{PATIENT_ADDRESS\}\}/g, field(patient.direccion || '__________________________________________'))

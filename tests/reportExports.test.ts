@@ -136,7 +136,7 @@ describe('buildReportExport', () => {
       ],
     });
     assert.ok(result);
-    assert.match(result.fileName, /^Reporte_FINANCIERO_Clinica_Dental_2026-12-01_2026-12-31\.xlsx$/);
+    assert.match(result.fileName, /^Reporte_FINANCIERO_2026-12-01_2026-12-31\.xlsx$/);
     assert.deepEqual(result.sheets.map((s) => s.name), ['Finanzas Diarias', 'Finanzas Mensuales', 'Finanzas Anuales']);
     const [daily, monthly, yearly] = result.sheets;
     // Security rule: saldo_positivo credit applications never count as cash income.
@@ -163,7 +163,7 @@ describe('buildReportExport', () => {
   test('doctors export includes honorarios columns with the live values', () => {
     const result = buildReportExport('doctors', ctx);
     assert.ok(result);
-    assert.match(result.fileName, /^Reporte_DOCTORES_Clinica_Dental_2026-12-01_2026-12-31\.xlsx$/);
+    assert.match(result.fileName, /^Reporte_DOCTORES_2026-12-01_2026-12-31\.xlsx$/);
     const sheet = result.sheets[0];
     assert.equal(sheet.name, 'Doctores');
     const honorariosCol = sheet.columns.find((c) => c.key === 'honorarios');

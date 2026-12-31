@@ -3,7 +3,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { PatientService } from '@/services/patientService';
-import { consentimientoService } from '../../../../../services/consentimientoService';
 import { Patient } from '../../../../../types/patient';
 import { supabase } from '@/lib/supabase';
 import Link from 'next/link';
@@ -13,7 +12,7 @@ import { getRecordCategoryInfo } from '../../../../../utils/recordCategoryUtils'
 import HistoricalBanner from '../../../../../components/HistoricalBanner';
 import HistoricalBadge from '../../../../../components/HistoricalBadge';
 import { useActiveClinicLocation } from '@/hooks/useActiveClinicLocation';
-import { getClinicName, getClinicAddress, getClinicCity, getClinicLogo, formatClinicPhone, replaceLegacyClinicName } from '@/lib/clinicDisplay';
+import { getClinicName, getClinicCity, getClinicLogo, replaceLegacyClinicName } from '@/lib/clinicDisplay';
 
 export default function ConsentimientoPreview() {
   const { location } = useActiveClinicLocation();

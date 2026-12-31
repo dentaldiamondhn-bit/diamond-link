@@ -4,7 +4,7 @@ import { FinancialExportPayload } from '@/types/financial';
 
 export async function exportFinancialsToExcel(data: FinancialExportPayload) {
   const workbook = new Workbook();
-  workbook.creator = data.clinicName || 'Dental Clinic Management System';
+  workbook.creator = data.clinicName || 'Diamond Link';
   workbook.created = new Date();
 
   const currencyFormat = '"L." #,##0.00';
@@ -122,5 +122,15 @@ export async function exportFinancialsToExcel(data: FinancialExportPayload) {
   const dateRangeLabel = data.dateRange && data.dateRange.startDate && data.dateRange.endDate
     ? `${data.dateRange.startDate}_${data.dateRange.endDate}`
     : new Date().toISOString().split('T')[0];
-  saveAs(blob, `Reporte_Financiero_Clinica_Dental_${dateRangeLabel}.xlsx`);
+  const clinicSlug = (data.clinicName || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  saveAs(
+    blob,
+    clinicSlug
+      ? `Reporte_Financiero_${clinicSlug}_${dateRangeLabel}.xlsx`
+      : `Reporte_Financiero_${dateRangeLabel}.xlsx`
+  );
 }

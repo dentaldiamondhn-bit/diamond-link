@@ -7,13 +7,6 @@ export interface ConsentTemplate {
   content: string;
 }
 
-// Helper function to inject dynamic clinic info into template content
-export function injectClinicInfo(content: string, clinicName: string): string {
-  return content
-    .replace(/Clínica Dental Diamond/g, clinicName)
-    .replace(/Clinica Dental Diamond/g, clinicName);
-}
-
 export const CONSENT_TEMPLATES: ConsentTemplate[] = [
   {
     id: 'ortodoncia',
@@ -91,14 +84,6 @@ b. Los beneficios esperados, riesgos y complicaciones potenciales de los procedi
 5. Que otorgo mi confianza al profesional tratante y autorizo la realización de los procedimientos necesarios para la atención odontopediátrica de mi representado.`
   }
 ];
-
-export interface ConsentTemplate {
-  id: string;
-  name: string;
-  type: string;
-  description: string;
-  content: string;
-}
 
 // Helper function to get template by ID
 export function getConsentTemplate(templateId: string): ConsentTemplate | undefined {

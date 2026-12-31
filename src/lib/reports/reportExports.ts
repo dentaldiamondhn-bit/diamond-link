@@ -582,7 +582,7 @@ export function buildReportExport(
     : buildPromotionsSheets();
 
   return {
-    fileName: `Reporte_${fileLabel}_Clinica_Dental_${rangeLabel(ctx.dateRange)}.xlsx`,
+    fileName: `Reporte_${fileLabel}_${rangeLabel(ctx.dateRange)}.xlsx`,
     sheets: sheets.map((sheet) => ({ ...sheet, sectionTitle })),
   };
 }

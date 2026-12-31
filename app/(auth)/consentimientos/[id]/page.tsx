@@ -15,7 +15,7 @@ import { useUser } from '@clerk/nextjs';
 import HistoricalBanner from '../../../../components/HistoricalBanner';
 import { CONSENT_TEMPLATES, getConsentTemplate } from '../../../../utils/consentTemplates';
 import { useActiveClinicLocation } from '@/hooks/useActiveClinicLocation';
-import { getClinicName, getClinicAddress, getClinicCity, getClinicLogo, formatClinicPhone } from '@/lib/clinicDisplay';
+import { getClinicName, getClinicCity, getClinicLogo, replaceLegacyClinicName } from '@/lib/clinicDisplay';
 
 export default function ConsentimientoDocument() {
   const { location } = useActiveClinicLocation();
@@ -49,15 +49,16 @@ export default function ConsentimientoDocument() {
     setFotografiasToggle(false);
     const template = getConsentTemplate(templateId);
     if (template) {
-      const clinicName = getClinicName(location);
-      const content = template.content.replace(/{{CLINIC_NAME}}/g, clinicName);
-      setConsentimientoContent(content);
+      setConsentimientoContent(template.content);
     }
   };
 
   // Initialize with default template
   useEffect(() => {
-    handleTemplateSelect('general');
+    const template = getConsentTemplate('general');
+    if (template) {
+      setConsentimientoContent(template.content);
+    }
   }, []);
 
 
@@ -128,10 +129,11 @@ export default function ConsentimientoDocument() {
           const templateByType = CONSENT_TEMPLATES.find(t => t.type === consentimiento.tipo_consentimiento);
           if (templateByType) {
             setSelectedTemplate(templateByType.id);
-            const clinicName = getClinicName(location);
-            const content = templateByType.content.replace(/{{CLINIC_NAME}}/g, clinicName);
-            setConsentimientoContent(content);
           }
+          const savedContent = typeof consentimiento.contenido === 'string' && consentimiento.contenido.trim()
+            ? consentimiento.contenido
+            : templateByType?.content ?? '';
+          setConsentimientoContent(savedContent);
           if (consentimiento.fecha_consentimiento) {
             setConsentCreationDate(consentimiento.fecha_consentimiento);
           }
@@ -234,12 +236,19 @@ export default function ConsentimientoDocument() {
     try {
       // Create consentimiento record first
       const selectedTemplateData = getConsentTemplate(selectedTemplate);
+      const clinicName = getClinicName(location);
+      const resolvedContent = clinicName
+        ? replaceLegacyClinicName(
+            consentimientoContent.replace(/\{\{CLINIC_NAME\}\}/g, clinicName),
+            clinicName
+          )
+        : consentimientoContent;
       const consentimientoData = {
         paciente_id: pacienteId,
         tipo_consentimiento: selectedTemplateData?.type || 'otros',
         nombre_consentimiento: selectedTemplateData?.name || 'Consentimiento Informado',
         descripcion: selectedTemplateData?.description || 'Consentimiento informado para tratamientos odontológicos',
-        contenido: consentimientoContent,
+        contenido: resolvedContent,
         fecha_consentimiento: currentDate,
         estado: 'firmado' as const,
         fotografias_redes_sociales_autorizado: !fotografiasToggle
@@ -408,7 +417,8 @@ export default function ConsentimientoDocument() {
               {/* Dynamic Consent Content */}
               <div className="text-justify">
                 {(() => {
-                  let content = consentimientoContent;
+                  const clinicName = getClinicName(location);
+                  let content = replaceLegacyClinicName(consentimientoContent, clinicName);
                   
                   // Replace patient info with styled spans
                   content = content.replace(
@@ -440,7 +450,6 @@ export default function ConsentimientoDocument() {
                   const currentDateDisplay = consentCreationDate
                     ? formatConsentDate(consentCreationDate) || new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })
                     : new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
-                  const clinicAddress = getClinicAddress(location);
                   const city = getClinicCity(location);
                   content = content.replace(
                     /\{\{CURRENT_DATE\}\}/g, 
@@ -457,7 +466,6 @@ export default function ConsentimientoDocument() {
                     `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${patient?.rep_numero_identidad || '_________________________'}</span>`
                   );
 
-                  const clinicName = getClinicName(location);
                   content = content.replace(
                     /\{\{CLINIC_NAME\}\}/g, 
                     `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${clinicName}</span>`
