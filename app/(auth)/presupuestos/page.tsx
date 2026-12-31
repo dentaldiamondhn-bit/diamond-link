@@ -17,7 +17,7 @@ import { parseConteoPorEstado } from '@/services/presupuestoService';
 import { getClinicLogoPng, getWhatsappIconPng, SvgPngResult, drawConteoBadges } from '@/services/pdfAssets';
 import jsPDF from 'jspdf';
 import { useActiveClinicLocation } from '@/hooks/useActiveClinicLocation';
-import { getClinicName, formatClinicPhone } from '@/lib/clinicDisplay';
+import { getClinicName, getClinicAddress, formatClinicPhone } from '@/lib/clinicDisplay';
 import AnimatedWhatsApp from '@/components/AnimatedWhatsApp';
 import AnimatedRubish from '@/components/AnimatedRubish';
 
@@ -1048,6 +1048,7 @@ function PresupuestosPageContent() {
       }
       pdf.text(phonePart, x, y);
     };
+    const clinicAddress = getClinicAddress(location);
     const totalPages = pdf.getNumberOfPages();
     for (let i = 1; i <= totalPages; i++) {
       pdf.setPage(i);
@@ -1059,7 +1060,7 @@ function PresupuestosPageContent() {
       footerLegend(pdf, 288);
       pdf.setFont('helvetica', 'normal');
       pdf.text(
-        'SPS, Barrio Guamilito 6 calle entre 9 y 10 avenida, Plaza Insolh, media cuadra arriba del mercado guamilito',
+        clinicAddress,
         pageWidth / 2,
         292,
         { align: 'center' }

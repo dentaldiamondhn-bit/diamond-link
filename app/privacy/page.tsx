@@ -1,14 +1,27 @@
 import Link from 'next/link'
+import { getActiveClinicLocationForUser } from '@/lib/server/clinicLocation'
+import { getClinicName, getClinicAddress } from '@/lib/clinicDisplay'
 
-export const metadata = {
-  title: 'Política de Privacidad — Diamond Link',
+async function getClinicInfo() {
+  let location = null
+  try {
+    location = await getActiveClinicLocationForUser('')
+  } catch {
+    // Use defaults
+  }
+  return {
+    name: getClinicName(location),
+    address: getClinicAddress(location),
+    email: 'dentaldiamondhn@gmail.com'
+  }
 }
 
 const SECTIONS = [
   {
     title: '1. Responsable del tratamiento',
     body: [
-      'Clínica Dental Diamond, con domicilio en Bo. Guamilito 6ta calle entre 9 y 10 avenida, Plaza INSOLH local A3, San Pedro Sula, Honduras C.A. Correo de contacto: dentaldiamondhn@gmail.com.',
+      ({ name, address, email }: { name: string; address: string; email: string }) =>
+        `${name}, con domicilio en ${address}. Correo de contacto: ${email}.`,
       'Esta Política de Privacidad explica qué datos recopilamos a través de Diamond Link, por qué los usamos, dónde se almacenan y qué derechos tiene usted.',
     ],
   },
@@ -58,7 +71,16 @@ const SECTIONS = [
   },
 ]
 
-export default function PrivacyPage() {
+export async function generateMetadata() {
+  const clinic = await getClinicInfo()
+  return {
+    title: `Política de Privacidad — ${clinic.name}`,
+  }
+}
+
+export default async function PrivacyPage() {
+  const clinic = await getClinicInfo()
+
   return (
     <main className="min-h-screen bg-gray-800 text-gray-300 py-12 px-6">
       <div className="max-w-3xl mx-auto">
@@ -66,7 +88,7 @@ export default function PrivacyPage() {
           <Link href="/sign-in" className="text-teal-400 text-sm hover:text-teal-300 transition-colors">
             ← Volver</Link>
           <h1 className="text-3xl font-bold text-white mt-4">Política de Privacidad</h1>
-          <p className="text-gray-400 text-sm mt-2">Diamond Link — Clínica Dental Diamond · Última actualización: 14 de septiembre de 2026</p>
+          <p className="text-gray-400 text-sm mt-2">Diamond Link — {clinic.name} · Última actualización: 14 de septiembre de 2026</p>
         </header>
 
         <div className="space-y-8">
@@ -74,7 +96,9 @@ export default function PrivacyPage() {
             <section key={s.title}>
               <h2 className="text-xl font-semibold text-teal-400 mb-3">{s.title}</h2>
               {s.body.map((p, i) => (
-                <p key={i} className="leading-relaxed mb-3">{p}</p>
+                <p key={i} className="leading-relaxed mb-3">
+                  {typeof p === 'function' ? p(clinic) : p}
+                </p>
               ))}
             </section>
           ))}

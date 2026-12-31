@@ -453,9 +453,10 @@ export default function ConsentimientoDocument() {
                     `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${patient?.rep_numero_identidad || '_________________________'}</span>`
                   );
 
+                  const clinicName = getClinicName(location);
                   content = content.replace(
                     /\{\{CLINIC_NAME\}\}/g, 
-                    `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">Clínica Dental Diamond HN</span>`
+                    `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${clinicName}</span>`
                   );
                   
                   // Convert newlines to <br> tags for proper formatting

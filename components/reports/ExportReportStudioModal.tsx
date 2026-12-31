@@ -7,6 +7,7 @@ import { saveAs } from 'file-saver';
 import { cn } from '@/lib/utils';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useActiveClinicLocation } from '@/hooks/useActiveClinicLocation';
+import { getClinicName } from '@/lib/clinicDisplay';
 import {
   detectReportPreset,
   getClinicTodayKey,
@@ -470,7 +471,7 @@ export function ExportReportStudioModal({
     sections: studioSections,
     rangeLabel,
     generatedAt: stamp,
-    auditLine: `Generado por ${user.name || 'Usuario'} (${user.email || 'sin correo'}) · Clínica Dental Diamond · ${stamp}`,
+    auditLine: `Generado por ${user.name || 'Usuario'} (${user.email || 'sin correo'}) · ${getClinicName(loc ?? location)} · ${stamp}`,
     currencyMode,
     logoBase64: logoBase64 ?? undefined,
     location: loc ?? undefined,
@@ -550,7 +551,7 @@ export function ExportReportStudioModal({
         if (navigator.canShare?.({ files: [file] })) {
           await navigator.share({
             files: [file],
-            title: 'Reporte — Clínica Dental Diamond',
+            title: `Reporte — ${getClinicName(location)}`,
             text: buildShareSummary(stamp),
           });
           return;
@@ -610,7 +611,7 @@ export function ExportReportStudioModal({
                 Exportar Reporte
               </h2>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Estudio de Exportación y Reportes · Clínica Dental Diamond
+                Estudio de Exportación y Reportes · {getClinicName(location)}
               </p>
             </div>
           </div>

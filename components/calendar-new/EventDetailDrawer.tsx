@@ -13,6 +13,8 @@ import {
   ACTIVE_BIRTHDAY_PROMO,
   promoPayload,
 } from '@/calendario/birthdayTemplates';
+import { useActiveClinicLocation } from '@/hooks/useActiveClinicLocation';
+import { getClinicName } from '@/lib/clinicDisplay';
 import {
   EVENT_TYPE_LABELS,
   STATUS_LABELS,
@@ -80,13 +82,16 @@ function timeSpan(e: ClinicEvent): string {
 }
 
 /** Spanish birthday greeting sent via WhatsApp. */
-const BIRTHDAY_MESSAGE =
-  '¡Feliz cumpleaños! 🎂 En Clínica Dental Diamond nos importa tu salud y tu sonrisa. ¡Que tengas un día maravilloso!';
+function getBirthdayMessage(location: any): string {
+  const clinicName = getClinicName(location);
+  return `¡Feliz cumpleaños! 🎂 En ${clinicName} nos importa tu salud y tu sonrisa. ¡Que tengas un día maravilloso!`;
+}
 
 export default function EventDetailDrawer({ event, userId, onClose, onEdit, onDuplicate, onScheduleCita, onPrev, onNext, position, total, onDeleted }: Props) {
   const { push } = useToast();
   const removeEvent = useCalendarMutations().deleteEvent;
   const isOwner = !!event && event.user_id === userId;
+  const { location } = useActiveClinicLocation();
 
   const [invitees, setInvitees] = useState<DrawerInvitee[]>([]);
   const [reminders, setReminders] = useState<number[]>([]);
@@ -209,6 +214,7 @@ export default function EventDetailDrawer({ event, userId, onClose, onEdit, onDu
         patientName: event.patient_name,
         includePromo: attachPromo,
         promoConfig: ACTIVE_BIRTHDAY_PROMO,
+        location,
       });
       const wishBody: Record<string, unknown> = {
         patient_id: event.patient_id,

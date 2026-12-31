@@ -14,6 +14,7 @@ import type {
   ReportExportColumn,
   ReportExportSheet,
 } from '@/lib/utils/exportReportToExcel';
+import { getClinicName, getClinicAddress, getClinicLogo, formatClinicPhone, type ClinicLocationDisplay } from '@/lib/clinicDisplay';
 
 export interface ExportStudioPreviewSection {
   label: string;
@@ -32,6 +33,7 @@ interface ExportStudioPreviewProps {
   zoom: number;
   loading?: boolean;
   logoBase64?: string;
+  location?: ClinicLocationDisplay | null;
 }
 
 function isPreviewCellNumeric(
@@ -128,7 +130,15 @@ export function ExportStudioPreview({
   zoom,
   loading = false,
   logoBase64,
+  location,
 }: ExportStudioPreviewProps) {
+  const clinicName = getClinicName(location);
+  const clinicAddress = getClinicAddress(location);
+  const lightLogo = getClinicLogo(location, 'light');
+  const darkLogo = getClinicLogo(location, 'dark');
+  const phoneDisplay = formatClinicPhone(location);
+  const city = clinicAddress.split(',')[0] || 'San Pedro Sula';
+
   return (
     <div
       className="relative mx-auto w-full max-w-[820px] overflow-x-auto rounded-lg bg-white p-6 text-slate-900 shadow-lg"
@@ -145,19 +155,19 @@ export function ExportStudioPreview({
 
       <div className="mb-2 flex items-start justify-between gap-4 border-b-[3px] border-teal-500 pb-3">
         <div className="min-w-0">
-          <p className="text-lg font-bold leading-tight text-slate-900">Clínica Dental Diamond</p>
-          <p className="mt-0.5 text-[10px] text-slate-500">San Pedro Sula, Honduras</p>
+          <p className="text-lg font-bold leading-tight text-slate-900">{clinicName}</p>
+          <p className="mt-0.5 text-[10px] text-slate-500">{city}, Honduras</p>
         </div>
         <div className="flex min-w-0 items-center justify-end gap-3 text-right text-[10px] leading-relaxed text-slate-500">
           {logoBase64 && (
             <img
               src={logoBase64}
-              alt="Clínica Dental Diamond"
+              alt={clinicName}
               className="h-9 w-9 shrink-0 object-contain"
             />
           )}
           <div className="min-w-0 break-words">
-            <p className="font-semibold text-slate-700">+504 9498-5346</p>
+            <p className="font-semibold text-slate-700">{phoneDisplay}</p>
             <p>Reporte del sistema de gestión clínica</p>
           </div>
         </div>
@@ -213,7 +223,7 @@ export function ExportStudioPreview({
       )}
 
       <div className="mt-2 border-t border-slate-200 pt-2 text-[9px] text-slate-400">
-        Generado por {userName} ({userEmail}) · Clínica Dental Diamond · {generatedAt}
+        Generado por {userName} ({userEmail}) · {clinicName} · {generatedAt}
       </div>
     </div>
   );
