@@ -23,6 +23,8 @@ import { useUser } from '@clerk/nextjs';
 import { SimpleTimezoneFix } from '@/services/simpleTimezoneFix';
 import { useActiveClinicLocation } from '@/hooks/useActiveClinicLocation';
 import { getClinicName, getClinicAddress, getClinicCity, getClinicFooter, formatClinicPhone, getClinicLogo, type ClinicLocationDisplay } from '@/lib/clinicDisplay';
+import { resolveConsentClinicLocation } from '@/lib/consentClinic';
+import { resolveDocumentClinicLocation } from '@/lib/documentClinic';
 import HistoricalBanner from '@/components/HistoricalBanner';
 import AnimatedWhatsApp from '@/components/AnimatedWhatsApp';
 import AnimatedUser from '@/components/AnimatedUser';
@@ -77,7 +79,7 @@ export default function PatientPreviewPage() {
   const params = useParams();
   const router = useRouter();
   const { user, isLoaded } = useUser();
-  const { location } = useActiveClinicLocation();
+  const { location, locations } = useActiveClinicLocation();
   const [patient, setPatient] = useState<Patient | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -433,6 +435,9 @@ export default function PatientPreviewPage() {
   };
 
   const generateQuotePdf = async (quote: Presupuesto): Promise<jsPDF> => {
+    // A saved quote keeps the clinic it was created under, regardless of the
+    // active location selected in Configuración.
+    const quoteClinic = resolveDocumentClinicLocation(quote.clinic_location_id, locations, location);
     const pdf = new jsPDF();
     const pageWidth = pdf.internal.pageSize.getWidth();
     const margin = 20;
@@ -448,7 +453,7 @@ export default function PatientPreviewPage() {
     // Header
     let headerY = 30;
     try {
-      const logoPng = await getClinicLogoPng(location);
+      const logoPng = await getClinicLogoPng(quoteClinic);
       const logoSize = 24;
       pdf.addImage(logoPng.dataUrl, 'PNG', pageWidth / 2 - logoSize / 2, 8, logoSize, logoSize);
       headerY = 44;
@@ -457,7 +462,7 @@ export default function PatientPreviewPage() {
     }
     pdf.setFontSize(18);
     pdf.setFont('helvetica', 'bold');
-    pdf.text(getClinicName(location).toUpperCase(), pageWidth / 2, headerY, { align: 'center' });
+    pdf.text(getClinicName(quoteClinic).toUpperCase(), pageWidth / 2, headerY, { align: 'center' });
     pdf.setFontSize(14);
     pdf.text('DETALLES DEL PRESUPUESTO', pageWidth / 2, headerY + 10, { align: 'center' });
     pdf.setDrawColor(10, 77, 74);
@@ -584,9 +589,9 @@ export default function PatientPreviewPage() {
     } catch (error) {
       console.error('Error cargando el icono de WhatsApp para el PDF:', error);
     }
-    const clinicName = getClinicName(location);
-    const clinicPhone = formatClinicPhone(location);
-    const clinicAddress = getClinicAddress(location);
+    const clinicName = getClinicName(quoteClinic);
+    const clinicPhone = formatClinicPhone(quoteClinic);
+    const clinicAddress = getClinicAddress(quoteClinic);
     const footerLegend = (pdf: jsPDF, y: number) => {
       const fontSize = 9;
       const boldPart = 'Sistema de Gestion Diamond Link';
@@ -651,7 +656,8 @@ export default function PatientPreviewPage() {
         : hasUSD ? `$${formatPresupuestoNumber(usdTotal)}` : `L ${formatPresupuestoNumber(hnlTotal)}`;
 
       const statusText = getPresupuestoStatusInfo(quote.status).text;
-      const clinicName = getClinicName(location);
+      const shareClinic = resolveDocumentClinicLocation(quote.clinic_location_id, locations, location);
+      const clinicName = getClinicName(shareClinic);
       const message = `Hola ${(quote.patient_name || '').split(' ')[0]}, le comparto su presupuesto de la ${clinicName}:\n\nFecha: ${formatPresupuestoDate(quote.quote_date || quote.created_at)}\n${quote.treatment_description ? `Tratamiento: ${quote.treatment_description}\n` : ''}Total: ${totals}\nEstado: ${statusText}\n\nQuedamos a su disposicion.`;
 
       const file = new File([pdfBlob], filename, { type: 'application/pdf' });
@@ -715,7 +721,7 @@ export default function PatientPreviewPage() {
     }
   };
 
-  const processTemplateContent = (content: string, fechaConsentimiento?: string) => {
+  const processTemplateContent = (content: string, fechaConsentimiento?: string, clinicLocation?: ClinicLocationDisplay | null) => {
     if (!content || !patient) return content;
 
     const field = (value: string) =>
@@ -730,7 +736,7 @@ export default function PatientPreviewPage() {
       ? formatConsentDate(fechaConsentimiento) || new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })
       : new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
 
-    const city = getClinicCity(location);
+    const city = getClinicCity(clinicLocation ?? location);
 
     return content
       .replace(/\{\{PATIENT_NAME\}\}/g, field(patient.nombre_completo || '_________________________'))
@@ -740,12 +746,13 @@ export default function PatientPreviewPage() {
       .replace(/\{\{CURRENT_DATE\}\}/g, field(`${city ? `${city}, ` : ''}${consentDate}`))
       .replace(/\{\{REPRESENTANTE_LEGAL\}\}/g, field(patient.representante_legal || '_________________________________________'))
       .replace(/\{\{REP_NUMERO_IDENTIDAD\}\}/g, field(patient.rep_numero_identidad || '_________________________'))
+      .replace(/\{\{CLINIC_NAME\}\}/g, field(getClinicName(clinicLocation ?? location) || '___________________________'))
       .replace(/\n/g, '<br>');
   };
 
   const handlePrint = () => {
     if (patient) {
-      ExportService.exportToPDF(patient, consentimientos, odontogram, tratamientosCompletados, presupuestos, presupuestosCurrencyMap, orthoVersions, location);
+      ExportService.exportToPDF(patient, consentimientos, odontogram, tratamientosCompletados, presupuestos, presupuestosCurrencyMap, orthoVersions, location, locations);
     }
   };
 
@@ -754,10 +761,10 @@ export default function PatientPreviewPage() {
     
     switch (format) {
       case 'pdf':
-        ExportService.exportToPDF(patient, consentimientos, odontogram, tratamientosCompletados, presupuestos, presupuestosCurrencyMap, orthoVersions, location);
+        ExportService.exportToPDF(patient, consentimientos, odontogram, tratamientosCompletados, presupuestos, presupuestosCurrencyMap, orthoVersions, location, locations);
         break;
       case 'html':
-        ExportService.exportToHTML(patient, consentimientos, odontogram, tratamientosCompletados, presupuestos, presupuestosCurrencyMap, orthoVersions, location);
+        ExportService.exportToHTML(patient, consentimientos, odontogram, tratamientosCompletados, presupuestos, presupuestosCurrencyMap, orthoVersions, location, locations);
         break;
       case 'json':
         ExportService.exportToJSON(patient);
@@ -1581,19 +1588,25 @@ export default function PatientPreviewPage() {
           </div>
         ) : consentimientos.length > 0 ? (
           <div className="space-y-8">
-            {consentimientos.map((consentimiento, index) => (
+            {consentimientos.map((consentimiento) => {
+              const consentClinicLocation = resolveConsentClinicLocation(
+                consentimiento.contenido,
+                locations,
+                location
+              );
+              return (
               <div key={consentimiento.id} className="border border-gray-200 dark:border-gray-700 rounded-xl">
                 {/* Consent Header */}
                 <div className="flex items-start justify-between gap-4 px-6 pt-6">
                   <div className="flex items-center space-x-3">
                     <img 
-                      src={getClinicLogo(location, 'light')} 
-                      alt={getClinicName(location)} 
+                      src={getClinicLogo(consentClinicLocation, 'light')}
+                      alt={getClinicName(consentClinicLocation)}
                       className="w-10 h-10"
                     />
                     <div>
                       <h4 className="text-lg font-bold text-gray-900 dark:text-white">
-                        {getClinicName(location).toUpperCase()}
+                        {getClinicName(consentClinicLocation).toUpperCase()}
                       </h4>
                       <p className="text-sm text-gray-500 dark:text-gray-400">
                         {consentimiento.nombre_consentimiento}
@@ -1624,7 +1637,7 @@ export default function PatientPreviewPage() {
                   <div 
                     className="space-y-6 text-base leading-relaxed text-gray-800 dark:text-gray-200"
                     dangerouslySetInnerHTML={{ 
-                      __html: processTemplateContent(consentimiento.contenido, consentimiento.fecha_consentimiento) || 
+                      __html: processTemplateContent(consentimiento.contenido, consentimiento.fecha_consentimiento, consentClinicLocation) ||
                         '<p>El contenido del consentimiento no está disponible.</p>' 
                     }}
                   />
@@ -1687,7 +1700,8 @@ export default function PatientPreviewPage() {
                   </p>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         ) : (
           <div className="text-center py-8 bg-gray-50 dark:bg-gray-700 rounded-lg">

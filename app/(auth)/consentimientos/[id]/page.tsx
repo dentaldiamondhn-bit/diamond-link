@@ -16,9 +16,10 @@ import HistoricalBanner from '../../../../components/HistoricalBanner';
 import { CONSENT_TEMPLATES, getConsentTemplate } from '../../../../utils/consentTemplates';
 import { useActiveClinicLocation } from '@/hooks/useActiveClinicLocation';
 import { getClinicName, getClinicCity, getClinicLogo } from '@/lib/clinicDisplay';
+import { attachConsentClinicSnapshot, resolveConsentClinicLocation } from '@/lib/consentClinic';
 
 export default function ConsentimientoDocument() {
-  const { location } = useActiveClinicLocation();
+  const { location, locations } = useActiveClinicLocation();
   const [patient, setPatient] = useState<Patient | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -36,6 +37,9 @@ export default function ConsentimientoDocument() {
   const [isExistingContent, setIsExistingContent] = useState(false);
   const [consentCreationDate, setConsentCreationDate] = useState<string | null>(null);
   const [fotografiasToggle, setFotografiasToggle] = useState(false);
+  const displayClinicLocation = isExistingContent
+    ? resolveConsentClinicLocation(consentimientoContent, locations, location)
+    : location;
   
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -241,11 +245,14 @@ export default function ConsentimientoDocument() {
       // Create consentimiento record first
       const selectedTemplateData = getConsentTemplate(selectedTemplate);
       const clinicName = getClinicName(location);
-      const resolvedContent = isExistingContent
+      const contentWithClinicName = isExistingContent
         ? consentimientoContent
         : clinicName
           ? consentimientoContent.replace(/\{\{CLINIC_NAME\}\}/g, clinicName)
           : consentimientoContent;
+      const resolvedContent = isExistingContent
+        ? contentWithClinicName
+        : attachConsentClinicSnapshot(contentWithClinicName, location);
       const consentimientoData = {
         paciente_id: pacienteId,
         tipo_consentimiento: selectedTemplateData?.type || 'otros',
@@ -401,13 +408,13 @@ export default function ConsentimientoDocument() {
             {/* Logo and Clinic Header */}
             <div className="flex items-center space-x-4 mb-8">
               <img 
-                src={getClinicLogo(location, 'light')} 
-                alt={getClinicName(location)} 
+                src={getClinicLogo(displayClinicLocation, 'light')}
+                alt={getClinicName(displayClinicLocation)}
                 className="w-16 h-16"
               />
               <div>
                 <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
-                  {getClinicName(location).toUpperCase()}
+                  {getClinicName(displayClinicLocation).toUpperCase()}
                 </h1>
               </div>
             </div>
@@ -420,7 +427,7 @@ export default function ConsentimientoDocument() {
               {/* Dynamic Consent Content */}
               <div className="text-justify">
                 {(() => {
-                  const clinicName = getClinicName(location);
+                  const clinicName = getClinicName(displayClinicLocation);
                   let content = consentimientoContent;
                   
                   // Replace patient info with styled spans
@@ -453,7 +460,7 @@ export default function ConsentimientoDocument() {
                   const currentDateDisplay = consentCreationDate
                     ? formatConsentDate(consentCreationDate) || new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })
                     : new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
-                  const city = getClinicCity(location);
+                  const city = getClinicCity(displayClinicLocation);
                   content = content.replace(
                     /\{\{CURRENT_DATE\}\}/g, 
                     `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${city ? `${city}, ` : ''}${currentDateDisplay}</span>`

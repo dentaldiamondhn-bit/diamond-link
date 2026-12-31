@@ -24,6 +24,7 @@ const base: GiftCertificateRecord = {
   issued_at: '2026-12-20T18:00:00.000Z',
   expires_at: '2027-03-20T18:00:00.000Z',
   issued_by: 'user_admin',
+  clinic_location_id: null,
   issuance_payment_id: '00000000-0000-4000-8000-000000000001',
   redeemed_at: null,
   redemption_patient_id: null,

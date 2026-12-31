@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { URL } from 'url';
-import { getActiveClinicLocationForUser } from '@/lib/server/clinicLocation';
+import { getActiveClinicLocationForUser, getAllClinicLocations } from '@/lib/server/clinicLocation';
 import { getClinicLogo, getClinicName } from '@/lib/clinicDisplay';
+import { resolveConsentClinicLocation } from '@/lib/consentClinic';
+import { createServerServiceClient } from '@/lib/supabase/server';
 
 export async function GET(request: NextRequest) {
   try {
@@ -22,8 +24,31 @@ export async function GET(request: NextRequest) {
       // Use defaults
     }
 
-    const clinicName = getClinicName(location);
-    const logoUrl = getClinicLogo(location, 'light');
+    // A saved consent belongs to the clinic that issued it, not to whatever
+    // location is active today. Fall back to the active location only when the
+    // consent cannot be loaded (e.g. legacy rows without content).
+    let clinicLocation = location;
+    try {
+      const supabase = createServerServiceClient();
+      const { data: consentimiento } = await supabase
+        .from('consentimientos')
+        .select('contenido')
+        .eq('id', consentimientoId)
+        .maybeSingle();
+      if (consentimiento) {
+        const allLocations = await getAllClinicLocations();
+        clinicLocation = resolveConsentClinicLocation(
+          consentimiento.contenido,
+          allLocations,
+          location
+        );
+      }
+    } catch (error) {
+      console.error('Error resolving consent clinic:', error);
+    }
+
+    const clinicName = getClinicName(clinicLocation);
+    const logoUrl = getClinicLogo(clinicLocation, 'light');
 
     // Simple HTML content to avoid any template issues
     const htmlContent = `<!DOCTYPE html>

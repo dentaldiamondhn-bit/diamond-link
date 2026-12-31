@@ -13,9 +13,10 @@ import HistoricalBanner from '../../../../../components/HistoricalBanner';
 import HistoricalBadge from '../../../../../components/HistoricalBadge';
 import { useActiveClinicLocation } from '@/hooks/useActiveClinicLocation';
 import { getClinicName, getClinicCity, getClinicLogo } from '@/lib/clinicDisplay';
+import { resolveConsentClinicLocation } from '@/lib/consentClinic';
 
 export default function ConsentimientoPreview() {
-  const { location } = useActiveClinicLocation();
+  const { location, locations } = useActiveClinicLocation();
   const [consentimiento, setConsentimiento] = useState<any>(null);
   const [patient, setPatient] = useState<Patient | null>(null);
   const [loading, setLoading] = useState(true);
@@ -26,6 +27,11 @@ export default function ConsentimientoPreview() {
   const router = useRouter();
   const consentimientoId = params.id as string;
   const { bypassHistoricalMode, loadPatientSettings } = useHistoricalMode();
+  const resolvedClinicLocation = resolveConsentClinicLocation(
+    consentimiento?.contenido,
+    locations,
+    location
+  );
 
   // Watch for bypass state changes
   useEffect(() => {
@@ -90,7 +96,7 @@ export default function ConsentimientoPreview() {
       const pdf = new jsPDF();
       
       // Add title (skip logo for now to ensure PDF works)
-      const clinicName = getClinicName(location);
+      const clinicName = getClinicName(resolvedClinicLocation);
       pdf.setFontSize(20);
       pdf.setFont('helvetica', 'bold');
       pdf.text(clinicName.toUpperCase(), 105, 25, { align: 'center' });
@@ -211,6 +217,7 @@ export default function ConsentimientoPreview() {
 
   const processTemplateContent = (content: string, patient: Patient, fechaConsentimiento?: string, fotografiasAutorizado: boolean = true) => {
     if (!content || !patient) return content;
+    const clinicName = getClinicName(resolvedClinicLocation);
 
     const formatConsentDate = (dateStr: string) => {
       const [y, m, d] = dateStr.split('-').map(Number);
@@ -221,7 +228,7 @@ export default function ConsentimientoPreview() {
       ? formatConsentDate(fechaConsentimiento) || new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })
       : new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
     
-    const city = getClinicCity(location);
+    const city = getClinicCity(resolvedClinicLocation);
 
     let processed = content
       .replace(/\{\{PATIENT_NAME\}\}/g, `<span class='font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block'>${patient.nombre_completo || '_________________________'}</span>`)
@@ -231,6 +238,7 @@ export default function ConsentimientoPreview() {
       .replace(/\{\{CURRENT_DATE\}\}/g, `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${city ? `${city}, ` : ''}${consentDate}</span>`)
       .replace(/\{\{REPRESENTANTE_LEGAL\}\}/g, `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${patient.representante_legal || '_________________________________________'}</span>`)
       .replace(/\{\{REP_NUMERO_IDENTIDAD\}\}/g, `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${patient.rep_numero_identidad || '_________________________'}</span>`)
+      .replace(/\{\{CLINIC_NAME\}\}/g, `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${clinicName || '_________________________'}</span>`)
       .replace(/\n/g, '<br>');
 
     const FOTOGRAFIAS_BULLET = '• Autorizo a la clínica antes dicha a la toma de fotografías publicación con fines demostrativos y educativos para posteriormente publicar en redes sociales.';
@@ -245,8 +253,8 @@ export default function ConsentimientoPreview() {
   };
 
   const createPrintableContent = (consentimiento: any, patient: Patient) => {
-    const clinicName = getClinicName(location);
-    const lightLogo = getClinicLogo(location, 'light');
+    const clinicName = getClinicName(resolvedClinicLocation);
+    const lightLogo = getClinicLogo(resolvedClinicLocation, 'light');
     
     return `
       <!DOCTYPE html>
@@ -426,13 +434,13 @@ export default function ConsentimientoPreview() {
           {/* Logo and Clinic Header */}
           <div className="flex items-center space-x-4 mb-8">
             <img 
-              src={getClinicLogo(location, 'light')} 
-              alt={getClinicName(location)} 
+              src={getClinicLogo(resolvedClinicLocation, 'light')}
+              alt={getClinicName(resolvedClinicLocation)}
               className="w-16 h-16"
             />
             <div>
               <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
-                {getClinicName(location).toUpperCase()}
+                {getClinicName(resolvedClinicLocation).toUpperCase()}
               </h1>
             </div>
           </div>

@@ -12,6 +12,7 @@ export interface Presupuesto {
   expires_at: string;
   created_at: string;
   acceptd_at?: string;
+  clinic_location_id?: string | null;
 }
 
 export function extractConteoPorEstado(notes?: string | null): string {

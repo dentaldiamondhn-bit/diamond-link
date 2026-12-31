@@ -21,6 +21,7 @@ export interface GiftCertificateRecord {
   issued_at: string;
   expires_at: string;
   issued_by: string;
+  clinic_location_id: string | null;
   issuance_payment_id: string;
   redeemed_at: string | null;
   redemption_patient_id: string | null;
@@ -51,6 +52,7 @@ export interface PublicGiftCertificate {
   redeemedPatientName: string | null;
   redeemedTreatmentName: string | null;
   issuedByUserId: string;
+  clinicLocationId: string | null;
 }
 
 export interface GiftRedemptionAmounts {

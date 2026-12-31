@@ -21,6 +21,7 @@ export interface ClinicLocation {
 
 interface UseActiveClinicLocationReturn {
   location: ClinicLocation | null;
+  locations: ClinicLocation[];
   loading: boolean;
   error: string | null;
   refetch: () => Promise<void>;
@@ -45,6 +46,7 @@ const DEFAULT_LOCATION: ClinicLocation = {
 export function useActiveClinicLocation(): UseActiveClinicLocationReturn {
   const { preferences, loading: prefsLoading, refreshPreferences } = useUserPreferences();
   const [location, setLocation] = useState<ClinicLocation | null>(null);
+  const [locations, setLocations] = useState<ClinicLocation[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -62,8 +64,9 @@ export function useActiveClinicLocation(): UseActiveClinicLocationReturn {
       setLoading(true);
       setError(null);
 
-      const locations = await fetchLocations();
-      const activeLocations = locations.filter((l) => l.is_active);
+      const allLocations = await fetchLocations();
+      setLocations(allLocations);
+      const activeLocations = allLocations.filter((l) => l.is_active);
 
       if (activeLocations.length === 0) {
         setLocation(DEFAULT_LOCATION);
@@ -81,6 +84,7 @@ export function useActiveClinicLocation(): UseActiveClinicLocationReturn {
     } catch (err) {
       console.error('Error resolving active clinic location:', err);
       setError('Failed to load clinic location');
+      setLocations([]);
       setLocation(DEFAULT_LOCATION);
     } finally {
       setLoading(false);
@@ -96,7 +100,7 @@ export function useActiveClinicLocation(): UseActiveClinicLocationReturn {
     await resolveActiveLocation();
   }, [refreshPreferences, resolveActiveLocation]);
 
-  return { location, loading, error, refetch };
+  return { location, locations, loading, error, refetch };
 }
 
 export function getDefaultClinicLocation(): ClinicLocation {

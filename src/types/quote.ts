@@ -12,6 +12,7 @@ export interface Quote {
   doctor_name: string;
   items: QuoteItem[];
   quote_date?: string;
+  clinic_location_id?: string | null;
 }
 
 export interface QuoteItem {

@@ -1,5 +1,6 @@
 import 'server-only';
 import { createServerServiceClient } from '../supabase/server';
+import { getActiveClinicLocationForUser } from '../server/clinicLocation';
 import { currencyConversionService } from '../../services/currencyConversionService';
 import { GiftCertificateError } from './errors.ts';
 import { createGiftCertificateToken, isGiftCertificateToken } from './token.ts';
@@ -27,6 +28,7 @@ function mapCertificateRow(row: Record<string, unknown>): GiftCertificateRecord 
     dedication: nullableString(row.dedication),
     payment_method: row.payment_method as GiftCertificatePaymentMethod,
     issued_by: String(row.issued_by),
+    clinic_location_id: nullableString(row.clinic_location_id),
     issued_at: String(row.issued_at),
     expires_at: String(row.expires_at),
     issuance_payment_id: nullableString(row.issuance_payment_id),
@@ -172,6 +174,16 @@ export async function issueGiftCertificate(
   const token = createGiftCertificateToken();
   const issuedAt = new Date().toISOString();
 
+  // Stamp the certificate with the clinic location active at issuance time;
+  // saved certificates keep this identity even if the issuer switches locations.
+  let clinicLocationId: string | null = null;
+  try {
+    const clinicLocation = await getActiveClinicLocationForUser(actorId);
+    clinicLocationId = clinicLocation?.id || null;
+  } catch (clinicError) {
+    console.error('gift_certificates: clinic location resolution failed', clinicError);
+  }
+
   const { data, error } = await supabase.rpc('issue_gift_certificate', {
     p_token: token,
     p_coverage_type: coverageType,
@@ -185,6 +197,7 @@ export async function issueGiftCertificate(
     p_payment_method: input.paymentMethod,
     p_actor_id: actorId,
     p_issued_at: issuedAt,
+    p_clinic_location_id: clinicLocationId,
   });
 
   if (error) {

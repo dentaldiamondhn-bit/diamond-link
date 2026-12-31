@@ -25,6 +25,7 @@ const record = {
   issued_at: '2026-12-20T18:00:00.000Z',
   expires_at: '2027-03-20T18:00:00.000Z',
   issued_by: 'user_admin',
+  clinic_location_id: null,
   issuance_payment_id: 'pay-1',
   redeemed_at: null,
   redemption_patient_id: null,

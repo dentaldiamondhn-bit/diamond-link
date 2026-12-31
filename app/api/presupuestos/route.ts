@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { createClerkClient } from '@clerk/backend';
 import { createClient } from '@/lib/supabase/server';
+import { getActiveClinicLocationForUser } from '@/lib/server/clinicLocation';
 
 // Prevent static generation for this API route
 export const revalidate = 0;
@@ -143,6 +144,16 @@ export async function POST(request: NextRequest) {
 
     if (currentUser.role === 'doctor') {
       insertData.doctor_id = currentUser.userId;
+    }
+
+    // Saved quotes are pinned to the clinic location active at creation time;
+    // switching the active location later must not change this document.
+    try {
+      const clinicLocation = await getActiveClinicLocationForUser(currentUser.userId);
+      insertData.clinic_location_id = clinicLocation?.id || null;
+    } catch (clinicError) {
+      console.error('Error resolving clinic location for quote:', clinicError);
+      insertData.clinic_location_id = null;
     }
 
     const { data: quote, error } = await supabase

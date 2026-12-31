@@ -18,6 +18,7 @@ import { getClinicLogoPng, getWhatsappIconPng, SvgPngResult, drawConteoBadges } 
 import jsPDF from 'jspdf';
 import { useActiveClinicLocation } from '@/hooks/useActiveClinicLocation';
 import { getClinicName, getClinicAddress, formatClinicPhone } from '@/lib/clinicDisplay';
+import { resolveDocumentClinicLocation } from '@/lib/documentClinic';
 import AnimatedWhatsApp from '@/components/AnimatedWhatsApp';
 import AnimatedRubish from '@/components/AnimatedRubish';
 
@@ -55,7 +56,7 @@ export default function PresupuestosPage() {
 function PresupuestosPageContent() {
   const { userRole, isLoaded } = useRoleBasedAccess();
   const { user } = useUser();
-  const { location } = useActiveClinicLocation();
+  const { location, locations } = useActiveClinicLocation();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { bypassHistoricalMode, setBypassHistoricalMode, loadPatientSettings, savePatientSettings } = useHistoricalMode();
@@ -845,6 +846,9 @@ function PresupuestosPageContent() {
   };
 
   const generateQuotePdf = async (quote: Quote): Promise<jsPDF> => {
+    // A saved quote keeps the clinic it was created under, regardless of the
+    // active location selected in Configuración.
+    const quoteClinic = resolveDocumentClinicLocation(quote.clinic_location_id, locations, location);
     const pdf = new jsPDF();
     const pageWidth = pdf.internal.pageSize.getWidth();
     const margin = 20;
@@ -860,7 +864,7 @@ function PresupuestosPageContent() {
     // Header
     let headerY = 30;
     try {
-      const logoPng = await getClinicLogoPng(location);
+      const logoPng = await getClinicLogoPng(quoteClinic);
       const logoSize = 24;
       pdf.addImage(logoPng.dataUrl, 'PNG', pageWidth / 2 - logoSize / 2, 8, logoSize, logoSize);
       headerY = 44;
@@ -869,7 +873,7 @@ function PresupuestosPageContent() {
     }
     pdf.setFontSize(18);
     pdf.setFont('helvetica', 'bold');
-    pdf.text(getClinicName(location).toUpperCase(), pageWidth / 2, headerY, { align: 'center' });
+    pdf.text(getClinicName(quoteClinic).toUpperCase(), pageWidth / 2, headerY, { align: 'center' });
     pdf.setFontSize(14);
     pdf.text('DETALLES DEL PRESUPUESTO', pageWidth / 2, headerY + 10, { align: 'center' });
     pdf.setDrawColor(10, 77, 74);
@@ -1017,8 +1021,8 @@ function PresupuestosPageContent() {
     } catch (error) {
       console.error('Error cargando el icono de WhatsApp para el PDF:', error);
     }
-    const clinicName = getClinicName(location);
-    const clinicPhone = formatClinicPhone(location);
+    const clinicName = getClinicName(quoteClinic);
+    const clinicPhone = formatClinicPhone(quoteClinic);
     const footerLegend = (pdf: jsPDF, y: number) => {
       const fontSize = 9;
       const boldPart = 'Sistema de Gestion Diamond Link';
@@ -1048,7 +1052,7 @@ function PresupuestosPageContent() {
       }
       pdf.text(phonePart, x, y);
     };
-    const clinicAddress = getClinicAddress(location);
+    const clinicAddress = getClinicAddress(quoteClinic);
     const totalPages = pdf.getNumberOfPages();
     for (let i = 1; i <= totalPages; i++) {
       pdf.setPage(i);
@@ -1083,7 +1087,8 @@ function PresupuestosPageContent() {
         ? `L ${formatNumber(hnlTotal)} / $${formatNumber(usdTotal)}`
         : hasUSD ? `$${formatNumber(usdTotal)}` : `L ${formatNumber(hnlTotal)}`;
 
-      const clinicName = getClinicName(location);
+      const shareClinic = resolveDocumentClinicLocation(quote.clinic_location_id, locations, location);
+      const clinicName = getClinicName(shareClinic);
       const message = `Hola ${(quote.patient_name || '').split(' ')[0]}, le comparto su presupuesto de la ${clinicName}:\n\nFecha: ${formatDate(getQuoteDisplayDate(quote))}\n${quote.treatment_description ? `Tratamiento: ${quote.treatment_description}\n` : ''}Total: ${totals}\nEstado: ${getStatusText(quote.status)}\n\nQuedamos a su disposicion.`;
 
       const file = new File([pdfBlob], filename, { type: 'application/pdf' });

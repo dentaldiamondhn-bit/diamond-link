@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { getPublicGiftCertificateByToken } from '@/lib/giftCertificates/serverRepository';
 import { PublicGiftCertificateCard } from '@/components/gift-certificates/PublicGiftCertificateCard';
 import type { PublicGiftCertificate } from '@/lib/giftCertificates/types';
-import { getActiveClinicLocationForUser } from '@/lib/server/clinicLocation';
+import { getClinicLocationForCertificate } from '@/lib/server/clinicLocation';
 import { getClinicName } from '@/lib/clinicDisplay';
 
 export const dynamic = 'force-dynamic';
@@ -19,7 +19,7 @@ export async function generateMetadata({
   try {
     const cert = await getPublicGiftCertificateByToken(token);
     if (cert) {
-      const location = await getActiveClinicLocationForUser(cert.issuedByUserId || '');
+      const location = await getClinicLocationForCertificate(cert);
       clinicName = getClinicName(location);
     }
   } catch {
@@ -50,7 +50,7 @@ export default async function VerificarGiftCertificatePage({
 
   let location = null;
   try {
-    location = await getActiveClinicLocationForUser(certificate.issuedByUserId || '');
+    location = await getClinicLocationForCertificate(certificate);
   } catch {
     // Use defaults
   }

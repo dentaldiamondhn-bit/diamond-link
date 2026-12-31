@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { TermsBackLink } from '@/components/gift-certificates/TermsBackLink';
-import { getActiveClinicLocationForUser, getDefaultActiveClinicLocation } from '@/lib/server/clinicLocation';
+import { getClinicLocationForCertificate, getDefaultActiveClinicLocation } from '@/lib/server/clinicLocation';
 import { getPublicGiftCertificateByToken } from '@/lib/giftCertificates/serverRepository';
 import { getClinicLogo, getClinicName, getClinicAddress, getClinicWhatsAppHref, formatClinicPhone, type ClinicLocationDisplay } from '@/lib/clinicDisplay';
 
@@ -66,8 +66,8 @@ async function resolveTermsLocation(token?: string): Promise<ClinicLocationDispl
   if (token) {
     try {
       const cert = await getPublicGiftCertificateByToken(token);
-      if (cert?.issuedByUserId) {
-        return await getActiveClinicLocationForUser(cert.issuedByUserId);
+      if (cert) {
+        return await getClinicLocationForCertificate(cert);
       }
     } catch {
       // Invalid token: fall back to the default active clinic.

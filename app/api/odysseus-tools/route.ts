@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { createClient } from '@/lib/supabase/server';
+import { getActiveClinicLocationForUser } from '@/lib/server/clinicLocation';
 
 export const dynamic = 'force-dynamic';
 
@@ -75,7 +76,7 @@ export async function POST(request: NextRequest) {
         result = await getQuotes(supabase, params);
         break;
       case 'create_quote':
-        result = await createQuote(supabase, params);
+        result = await createQuote(supabase, params, userId);
         break;
       case 'update_quote':
         result = await updateQuote(supabase, params);
@@ -543,7 +544,7 @@ async function getQuotes(supabase: any, params: any) {
   return { quotes: quotes || [] };
 }
 
-async function createQuote(supabase: any, params: any) {
+async function createQuote(supabase: any, params: any, userId?: string | null) {
   const {
     patient_id,
     patient_name,
@@ -560,6 +561,16 @@ async function createQuote(supabase: any, params: any) {
     throw new Error('Missing required fields: patient_id, patient_name, items, total_amount, doctor_name');
   }
   
+  // Saved quotes are pinned to the clinic location active at creation time;
+  // switching the active location later must not change this document.
+  let clinic_location_id: string | null = null;
+  try {
+    const clinicLocation = await getActiveClinicLocationForUser(userId || '');
+    clinic_location_id = clinicLocation?.id || null;
+  } catch (clinicError) {
+    console.error('Error resolving clinic location for quote:', clinicError);
+  }
+
   // Calculate expiration date
   const quoteDate = quote_date ? new Date(quote_date) : new Date();
   const expires_at = new Date(quoteDate.getTime() + 180 * 24 * 60 * 60 * 1000).toISOString();
@@ -579,6 +590,7 @@ async function createQuote(supabase: any, params: any) {
       status: 'pending',
       expires_at,
       created_at,
+      clinic_location_id,
     }])
     .select()
     .single();

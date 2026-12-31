@@ -237,5 +237,6 @@ export function toPublicGiftCertificate(
     redeemedPatientName: record.redemption_patient_name,
     redeemedTreatmentName: record.redemption_treatment_name,
     issuedByUserId: record.issued_by,
+    clinicLocationId: record.clinic_location_id,
   };
 }

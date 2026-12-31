@@ -101,6 +101,22 @@ export async function getActiveClinicLocationForUser(userId: string): Promise<Cl
   }
 }
 
+/**
+ * Resolves the clinic identity that belongs to a saved gift certificate.
+ * Certificates stamped with a location keep it forever; unstamped legacy
+ * certificates fall back to the issuer's active location (historical behavior).
+ */
+export async function getClinicLocationForCertificate(certificate: {
+  clinicLocationId?: string | null;
+  issuedByUserId?: string | null;
+}): Promise<ClinicLocation> {
+  if (certificate.clinicLocationId) {
+    const byId = await getClinicLocationById(certificate.clinicLocationId);
+    if (byId) return byId;
+  }
+  return getActiveClinicLocationForUser(certificate.issuedByUserId || '');
+}
+
 export async function getClinicLocationById(locationId: string): Promise<ClinicLocation | null> {
   const supabase = createServerServiceClient();
 
@@ -118,6 +134,22 @@ export async function getClinicLocationById(locationId: string): Promise<ClinicL
   }
 
   return data as unknown as ClinicLocation;
+}
+
+export async function getAllClinicLocations(): Promise<ClinicLocation[]> {
+  const supabase = createServerServiceClient();
+
+  const { data, error } = await supabase
+    .from('clinic_locations')
+    .select(COLUMNS)
+    .order('created_at', { ascending: true });
+
+  if (error) {
+    console.error('Error fetching clinic locations:', error);
+    return [];
+  }
+
+  return (data ?? []) as unknown as ClinicLocation[];
 }
 
 export async function getDefaultActiveClinicLocation(): Promise<ClinicLocation> {
