@@ -3,7 +3,7 @@
 import { useUser } from '@clerk/nextjs';
 import { useRoleBasedAccess } from '@/hooks/useRoleBasedAccess';
 import { useSettingsTabs, SettingsTabNav } from '@/components/SettingsTabNav';
-import { useState } from 'react';
+import { useState, Suspense } from 'react';
 
 import MiPerfil from '@/components/settings/MiPerfil';
 import Apariencia from '@/components/settings/Apariencia';
@@ -75,30 +75,34 @@ export default function SettingsPage() {
         {/* Desktop vertical nav / Mobile pills */}
         <div className="flex-1 lg:w-64 shrink-0">
           <div className="hidden lg:flex flex-col gap-1">
-            <SettingsTabNav tabs={tabs} activeTab={activeTab} onTabChange={setTab} />
+            <Suspense fallback={<div className="flex flex-col gap-1" />}>
+              <SettingsTabNav tabs={tabs} activeTab={activeTab} onTabChange={setTab} />
+            </Suspense>
           </div>
           {/* Mobile: scrollable horizontal pills */}
           <div className="lg:hidden mt-4 overflow-x-auto border-b border-gray-200 dark:border-gray-700 pb-2">
-            <div className="flex gap-2 min-w-fit">
-              {tabs.map((tab) => {
-                const active = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setTab(tab.id)}
-                    aria-pressed={active}
-                    className={`whitespace-nowrap shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
-                      active
-                        ? 'bg-teal-600 border-teal-500 text-white'
-                        : 'border-transparent text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/50'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
+            <Suspense fallback={<div className="flex gap-2 min-w-fit" />}>
+              <div className="flex gap-2 min-w-fit">
+                {tabs.map((tab) => {
+                  const active = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setTab(tab.id)}
+                      aria-pressed={active}
+                      className={`whitespace-nowrap shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                        active
+                          ? 'bg-teal-600 border-teal-500 text-white'
+                          : 'border-transparent text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/50'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </Suspense>
           </div>
         </div>
 
