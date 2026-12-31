@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { getActiveClinicLocationForUser } from '@/lib/server/clinicLocation'
-import { getClinicName, getClinicAddress } from '@/lib/clinicDisplay'
+import { getClinicName, getClinicAddress, formatClinicPhone } from '@/lib/clinicDisplay'
 
 async function getClinicInfo() {
   let location = null
@@ -12,7 +12,7 @@ async function getClinicInfo() {
   return {
     name: getClinicName(location),
     address: getClinicAddress(location),
-    email: 'dentaldiamondhn@gmail.com'
+    phone: formatClinicPhone(location),
   }
 }
 
@@ -20,8 +20,13 @@ const SECTIONS = [
   {
     title: '1. Responsable del tratamiento',
     body: [
-      ({ name, address, email }: { name: string; address: string; email: string }) =>
-        `${name}, con domicilio en ${address}. Correo de contacto: ${email}.`,
+      ({ name, address, phone }: { name: string; address: string; phone: string }) => {
+        const locationPart = address ? `${name}, con domicilio en ${address}.` : `${name}.`;
+        const contactPart = phone
+          ? ` Contacto por WhatsApp: ${phone}.`
+          : ' Para contactarnos, utilice los canales de atención de la clínica.';
+        return `${locationPart}${contactPart}`;
+      },
       'Esta Política de Privacidad explica qué datos recopilamos a través de Diamond Link, por qué los usamos, dónde se almacenan y qué derechos tiene usted.',
     ],
   },
@@ -60,7 +65,12 @@ const SECTIONS = [
     title: '6. Retención y sus derechos',
     body: [
       'Conservamos sus datos únicamente el tiempo necesario para prestar el servicio y cumplir con las obligaciones legales aplicables.',
-      'Usted tiene derecho a acceder, rectificar y solicitar la eliminación de sus datos personales. Para ejercer estos derechos, contáctenos en dentaldiamondhn@gmail.com.',
+      ({ phone }: { name: string; address: string; phone: string }) =>
+        `Usted tiene derecho a acceder, rectificar y solicitar la eliminación de sus datos personales. ${
+          phone
+            ? `Para ejercer estos derechos, contáctenos por WhatsApp al ${phone}.`
+            : 'Para ejercer estos derechos, comuníquese con la clínica.'
+        }`,
     ],
   },
   {
@@ -88,7 +98,7 @@ export default async function PrivacyPage() {
           <Link href="/sign-in" className="text-teal-400 text-sm hover:text-teal-300 transition-colors">
             ← Volver</Link>
           <h1 className="text-3xl font-bold text-white mt-4">Política de Privacidad</h1>
-          <p className="text-gray-400 text-sm mt-2">Diamond Link — {clinic.name} · Última actualización: 14 de septiembre de 2026</p>
+          <p className="text-gray-400 text-sm mt-2">{[`Diamond Link`, clinic.name].filter(Boolean).join(' — ')} · Última actualización: 14 de septiembre de 2026</p>
         </header>
 
         <div className="space-y-8">

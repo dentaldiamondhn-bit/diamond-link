@@ -4,9 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 // https://host/.well-known/carddav before attempting PROPFIND.
 // The address book resource lives at /api/dav/contacts.
 export function GET(request: NextRequest) {
-  const host = request.headers.get('Host') ?? 'app.dentaldiamondhn.com';
-  const base = `${request.nextUrl.protocol}//${host}`;
-  return NextResponse.redirect(new URL('/api/dav/contacts', base), 301);
+  return NextResponse.redirect(new URL('/api/dav/contacts', request.nextUrl.origin), 301);
 }
 
 export function OPTIONS() {

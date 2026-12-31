@@ -257,16 +257,17 @@ export function whitelistPhoneForWhatsApp(phone: string): string {
   return phone.replace(/[^\d]/g, '')
 }
 
-const CLINIC_GREETING = 'Clínica Dental Diamond'
-
-/** Default WhatsApp greeting used by the quick actions ("Hola {nombre}, …"). */
-export function whatsappGreeting(patientName?: string): string {
-  return patientName ? `Hola ${patientName}, le saludamos de ${CLINIC_GREETING}.` : ''
+export function whatsappGreeting(patientName?: string, clinicName?: string): string {
+  if (!patientName) return ''
+  const resolvedClinicName = clinicName?.trim()
+  return resolvedClinicName
+    ? `Hola ${patientName}, le saludamos de ${resolvedClinicName}.`
+    : `Hola ${patientName}.`
 }
 
-export function whatsappDeepLink(phone: string, patientName?: string): string {
+export function whatsappDeepLink(phone: string, patientName?: string, clinicName?: string): string {
   const e164 = formatToE164(phone)
-  const text = whatsappGreeting(patientName)
+  const text = whatsappGreeting(patientName, clinicName)
   if (!e164) {
     const base = `https://wa.me/${whitelistPhoneForWhatsApp(phone)}`
     return text ? `${base}?text=${encodeURIComponent(text)}` : base

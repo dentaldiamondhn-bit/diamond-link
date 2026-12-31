@@ -2,6 +2,14 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { auth } from '@clerk/nextjs/server';
 import { createClerkClient } from '@clerk/backend';
+import { getActiveClinicLocationForUser, getDefaultActiveClinicLocation } from '@/lib/server/clinicLocation';
+import type { ClinicLocationDisplay } from '@/lib/clinicDisplay';
+import {
+  WHATSAPP_TEMPLATE_TIPOS,
+  buildDefaultWhatsAppTemplates,
+  encodeClinicTemplatePlaceholders,
+  interpolateWhatsAppTemplate,
+} from '@/lib/whatsappTemplates';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -16,50 +24,17 @@ const VALID_TIPOS: Record<string, boolean> = {
   otro: true,
 };
 
-const DEFAULT_TEMPLATES: Record<string, string> = {
-  limpieza: `💎 ¡Hola! Somos Clínica Dental Diamond 🦷
-
-¡Esperamos que estés muy bien! 🌞
-Solo queríamos recordarte que ya toca tu limpieza dental 😉
-Hacerla cada 6 meses ayuda a mantener tu sonrisa sana y brillante 😁✨
-
-💎 También aprovecha tu 14vo con las siguientes promociones 💎😁✨:
-*Limpieza mas 3 tapones en molares a 1,599lps*
-*Limpieza al 2x1 a 900lps*
-*3 tapones en molares a 999lps*
-
-Agenda tu cita con nosotros:
-📞 9498-5346 o en nuestra pagina *dentaldiamondhn.com*
-📍 Barrio Guamilito 6ta calle entre 9y10 avenida, Plaza Insolh local A3
-
-¡Nos encantará verte pronto y cuidar tu sonrisa! 💙
-Clínica Dental Diamond – Tu sonrisa, nuestra prioridad 😍`,
-
-  ortodoncia: `💎 ¡Hola! Somos Clínica Dental Diamond 🦷
-
-¡Esperamos que estés muy bien! 🌞
-Es hora de tu revisión de ortodoncia 📋
-Mantener tus aparatos o alineadores en óptimas condiciones es clave para una sonrisa perfecta 😁✨
-
-Agenda tu cita de control con nosotros:
-📞 9498-5346 o en nuestra pagina *dentaldiamondhn.com*
-📍 Barrio Guamilito 6ta calle entre 9y10 avenida, Plaza Insolh local A3
-
-¡Nos encantará verte pronto! 💙
-Clínica Dental Diamond – Tu sonrisa, nuestra prioridad 😍`,
-
-  otro: `💎 ¡Hola! Somos Clínica Dental Diamond 🦷
-
-¡Esperamos que estés muy bien! 🌞
-Solo queríamos recordarte que es importante mantener tus controles al día 😁✨
-
-Agenda tu cita con nosotros:
-📞 9498-5346 o en nuestra pagina *dentaldiamondhn.com*
-📍 Barrio Guamilito 6ta calle entre 9y10 avenida, Plaza Insolh local A3
-
-¡Nos encantará verte pronto! 💙
-Clínica Dental Diamond – Tu sonrisa, nuestra prioridad 😍`,
-};
+async function resolveRequestLocation(): Promise<ClinicLocationDisplay> {
+  try {
+    const { userId } = await auth();
+    if (userId) {
+      return await getActiveClinicLocationForUser(userId);
+    }
+  } catch {
+    // Unauthenticated or unavailable session: fall back to the default active location.
+  }
+  return await getDefaultActiveClinicLocation();
+}
 
 async function getCurrentUser(): Promise<{ userId: string; role: string; name: string; image: string } | null> {
   try {
@@ -81,6 +56,7 @@ export async function GET(request: NextRequest) {
   try {
     const searchParams = request.nextUrl.searchParams;
     const tipo = searchParams.get('tipo');
+    const location = await resolveRequestLocation();
 
     // If tipo is specified, return history for that tipo
     if (tipo) {
@@ -101,7 +77,11 @@ export async function GET(request: NextRequest) {
         return NextResponse.json([]);
       }
 
-      return NextResponse.json(data || []);
+      const history = (data || []).map((row) => ({
+        ...row,
+        message_text: interpolateWhatsAppTemplate(row.message_text, location),
+      }));
+      return NextResponse.json(history);
     }
 
     // Otherwise return current templates
@@ -115,13 +95,19 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    const templates: Record<string, string> = {};
+    const fallbackTemplates = buildDefaultWhatsAppTemplates(location);
+    const templates: Record<string, string> = { ...fallbackTemplates };
     if (data && data.length > 0) {
       for (const row of data) {
-        templates[row.tipo] = row.message_text;
+        if (VALID_TIPOS[row.tipo]) {
+          templates[row.tipo] = interpolateWhatsAppTemplate(row.message_text, location);
+        }
       }
-    } else {
-      Object.assign(templates, DEFAULT_TEMPLATES);
+    }
+    for (const templateTipo of WHATSAPP_TEMPLATE_TIPOS) {
+      if (!templates[templateTipo]) {
+        templates[templateTipo] = fallbackTemplates[templateTipo];
+      }
     }
 
     return NextResponse.json(templates);
@@ -149,7 +135,13 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: 'No valid templates to save' }, { status: 400 });
     }
 
-    const updates: Array<{ tipo: string; message_text: string }> = Object.entries(templates).map(([tipo, message_text]) => ({
+    const location = await resolveRequestLocation();
+    const encodedTemplates: Record<string, string> = {};
+    for (const [tipo, message_text] of Object.entries(templates)) {
+      encodedTemplates[tipo] = encodeClinicTemplatePlaceholders(message_text, location);
+    }
+
+    const updates: Array<{ tipo: string; message_text: string }> = Object.entries(encodedTemplates).map(([tipo, message_text]) => ({
       tipo,
       message_text,
     }));
@@ -166,7 +158,7 @@ export async function PUT(request: NextRequest) {
 
     // Save history for all template updates
     const currentUser = await getCurrentUser();
-    const entriesToInsert = Object.entries(templates).map(([tipo, message_text]) => ({
+    const entriesToInsert = Object.entries(encodedTemplates).map(([tipo, message_text]) => ({
       tipo,
       message_text,
       changed_by: currentUser?.userId || '',
@@ -184,7 +176,12 @@ export async function PUT(request: NextRequest) {
       }
     }
 
-    return NextResponse.json({ ok: true, templates: data });
+    const resolvedTemplates = (data || []).map((row) => ({
+      ...row,
+      message_text: interpolateWhatsAppTemplate(row.message_text, location),
+    }));
+
+    return NextResponse.json({ ok: true, templates: resolvedTemplates });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }

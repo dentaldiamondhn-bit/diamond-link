@@ -12,7 +12,6 @@ async function getClinicInfo() {
   return {
     name: getClinicName(location),
     address: getClinicAddress(location),
-    city: getClinicAddress(location).split(',')[0] || 'San Pedro Sula'
   }
 }
 
@@ -72,8 +71,8 @@ const SECTIONS = [
   {
     title: '9. Legislación aplicable',
     body: [
-      ({ city }: { city: string }) =>
-        `Estos términos se rigen por las leyes de la República de Honduras. Cualquier controversia será sometida a los tribunales competentes de ${city}, Honduras.`,
+      ({ name }: { name: string }) =>
+        `Estos términos se rigen por las leyes aplicables en la jurisdicción donde ${name ? `${name} presta servicios` : 'la clínica presta servicios'}. Cualquier controversia será sometida a los tribunales competentes de dicha jurisdicción.`,
     ],
   },
 ]
@@ -95,7 +94,7 @@ export default async function TermsPage() {
           <Link href="/sign-in" className="text-teal-400 text-sm hover:text-teal-300 transition-colors">
             ← Volver</Link>
           <h1 className="text-3xl font-bold text-white mt-4">Términos de Servicio</h1>
-          <p className="text-gray-400 text-sm mt-2">Diamond Link — {clinic.name} · Última actualización: 14 de septiembre de 2026</p>
+          <p className="text-gray-400 text-sm mt-2">{[`Diamond Link`, clinic.name].filter(Boolean).join(' — ')} · Última actualización: 14 de septiembre de 2026</p>
         </header>
 
         <div className="space-y-8">

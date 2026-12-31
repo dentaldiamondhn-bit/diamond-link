@@ -2,6 +2,7 @@ import type { ReportExportChart } from '../utils/exportReportToExcel.ts';
 import type { ReportExportContext } from './reportExports.ts';
 import { USD_TO_HNL_FALLBACK_RATE } from './exportStudio.ts';
 import type { ExportCurrencyMode, ExportSectionId } from './exportStudio.ts';
+import { getClinicLogo, type ClinicLocationDisplay } from '@/lib/clinicDisplay';
 
 // ---------------------------------------------------------------------------
 // Client-side report charts. Spec builders are pure and unit-testable under
@@ -751,45 +752,49 @@ export function renderExportCharts(
 }
 
 // ---------------------------------------------------------------------------
-// Clinic logo (SVG → PNG data URL, cached)
+// Clinic logo (SVG/PNG → PNG data URL, cached per URL)
 // ---------------------------------------------------------------------------
 
-let cachedLogoPromise: Promise<string | null> | null = null;
+const logoPngCache = new Map<string, Promise<string | null>>();
 
-export function loadClinicLogoPng(): Promise<string | null> {
+export function loadClinicLogoPng(location?: ClinicLocationDisplay | null): Promise<string | null> {
   if (typeof document === 'undefined' || typeof Image === 'undefined') {
     return Promise.resolve(null);
   }
-  if (!cachedLogoPromise) {
-    cachedLogoPromise = (async () => {
+  const logoUrl = getClinicLogo(location, 'light');
+  if (!logoUrl) return Promise.resolve(null);
+  const existing = logoPngCache.get(logoUrl);
+  if (existing) return existing;
+
+  const promise = (async () => {
+    try {
+      const response = await fetch(logoUrl, { cache: 'no-store' });
+      if (!response.ok) return null;
+      const blob = await response.blob();
+      const blobUrl = URL.createObjectURL(blob);
       try {
-        const response = await fetch('/Logo.svg');
-        if (!response.ok) return null;
-        const svg = await response.text();
-        const blobUrl = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
-        try {
-          const image = new Image();
-          image.decoding = 'async';
-          await new Promise<void>((resolve, reject) => {
-            image.onload = () => resolve();
-            image.onerror = () => reject(new Error('No se pudo cargar el logo'));
-            image.src = blobUrl;
-          });
-          const size = 128;
-          const canvas = document.createElement('canvas');
-          canvas.width = size;
-          canvas.height = size;
-          const ctx = canvas.getContext('2d');
-          if (!ctx) return null;
-          ctx.drawImage(image, 0, 0, size, size);
-          return canvas.toDataURL('image/png');
-        } finally {
-          URL.revokeObjectURL(blobUrl);
-        }
-      } catch {
-        return null;
+        const image = new Image();
+        image.decoding = 'async';
+        await new Promise<void>((resolve, reject) => {
+          image.onload = () => resolve();
+          image.onerror = () => reject(new Error('No se pudo cargar el logo'));
+          image.src = blobUrl;
+        });
+        const size = 128;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        ctx.drawImage(image, 0, 0, size, size);
+        return canvas.toDataURL('image/png');
+      } finally {
+        URL.revokeObjectURL(blobUrl);
       }
-    })();
-  }
-  return cachedLogoPromise;
+    } catch {
+      return null;
+    }
+  })();
+  logoPngCache.set(logoUrl, promise);
+  return promise;
 }

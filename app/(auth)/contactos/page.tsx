@@ -48,6 +48,8 @@ import { CreateAppointmentModal, type PrefilledContact } from '@/components/cale
 import { ToastProvider } from '@/components/calendar-new/Toast';
 import { Button } from '@/components/ui/button';
 import { UserPreferencesService } from '@/services/userPreferencesService';
+import { useActiveClinicLocation } from '@/hooks/useActiveClinicLocation';
+import { getClinicName } from '@/lib/clinicDisplay';
 
 type EditorState = { open: boolean; editing: LocalContact | null };
 
@@ -70,6 +72,9 @@ const ONLINE_SSR_SNAPSHOT = true;
 const ALL_COLUMN_KEYS = COLUMNS.map((c) => c.key);
 
 export default function ContactosPage() {
+  const { location } = useActiveClinicLocation();
+  const clinicName = getClinicName(location);
+
   const { user } = useUser();
   const router = useRouter();
   const [filter, setFilter] = useState<ContactFilter>('all');
@@ -467,6 +472,7 @@ const labelList = useMemo(() => labels ?? [], [labels]);
                 onDeleteSelected={() => undefined}
                 onRestoreSelected={() => undefined}
                 onPurgeSelected={() => undefined}
+                clinicName={clinicName}
               />
             ) : sorted.length === 0 ? (
               <EmptyState
@@ -501,6 +507,7 @@ const labelList = useMemo(() => labels ?? [], [labels]);
                 onDeleteSelected={trashSelected}
                 onRestoreSelected={restoreSelected}
                 onPurgeSelected={purgeSelected}
+                clinicName={clinicName}
               />
             )}
           </div>
@@ -520,6 +527,7 @@ const labelList = useMemo(() => labels ?? [], [labels]);
         onToggleLabel={handleToggleLabel}
         onAddLabel={handleAddLabel}
         onEditMedical={setMedicalEditor}
+        clinicName={clinicName}
       />
 
       <ContactEditorModal

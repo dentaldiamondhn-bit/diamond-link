@@ -2,12 +2,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { createHash } from 'crypto';
 import {
-  CLINIC_NAME,
   davHeaders,
   isAuthorized,
   unauthorized,
 } from '@/lib/contacts/dav-auth';
 import { escapeVCardText, foldVCardLines, formatToE164 } from '@/lib/contacts/vcard';
+import { getClinicName } from '@/lib/clinicDisplay';
+import { getActiveClinicLocationForUser } from '@/lib/server/clinicLocation';
 
 // Single-address GET for CardDAV clients that request a specific card UID,
 // e.g. GET /api/dav/contacts/<uid>.vcf.
@@ -35,7 +36,7 @@ interface DavContactRow {
   contact_emails?: DavEmailRow[] | null;
 }
 
-function toVCard(c: DavContactRow): string {
+function toVCard(c: DavContactRow, clinicName: string): string {
   const name = [c.first_name, c.last_name].filter(Boolean).join(' ').trim();
   const lines = [
     'BEGIN:VCARD',
@@ -45,7 +46,8 @@ function toVCard(c: DavContactRow): string {
   ];
   lines.push(`FN:${escapeVCardText(name || 'Sin nombre')}`);
   lines.push(`N:${escapeVCardText(c.last_name ?? '')};${escapeVCardText(c.first_name ?? '')};;;`);
-  lines.push(`ORG:${escapeVCardText(c.company ?? CLINIC_NAME)}`);
+  const organization = c.company?.trim() || clinicName;
+  if (organization) lines.push(`ORG:${escapeVCardText(organization)}`);
   if (c.job_title) lines.push(`TITLE:${escapeVCardText(c.job_title)}`);
   const phones = c.contact_phones ?? [];
   for (const p of phones) {
@@ -115,7 +117,8 @@ export async function GET(
   // Soft-deleted / archived tombstone -> 410 so the client deletes it.
   if (row.deleted_at != null) return gone();
 
-  const body = toVCard(row);
+  const location = await getActiveClinicLocationForUser(auth.userId);
+  const body = toVCard(row, getClinicName(location));
   const etag = `"${createHash('md5').update(`${auth.userId}|${row.id}|${row.updated_at ?? ''}`).digest('hex')}"`;
 
   if (request.headers.get('if-none-match') === etag) {

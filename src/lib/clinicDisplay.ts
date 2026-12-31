@@ -14,10 +14,10 @@ export interface ClinicLocationDisplay {
 
 const DEFAULT_DISPLAY: ClinicLocationDisplay = {
   id: '',
-  name: 'Clínica Dental Diamond',
-  address: 'Bo. Guamilito 6ta calle entre 9 y 10 avenida, Plaza INSOLH local A3, San Pedro Sula, Honduras',
+  name: '',
+  address: null,
   phone_country: '+504',
-  phone_number: '9498-5346',
+  phone_number: null,
   logo_url: '/Logo.svg',
   logo_dark_url: null,
   rtn: null,
@@ -39,12 +39,30 @@ function normalizeLocation(loc: ClinicLocation | ClinicLocationDisplay | null | 
   };
 }
 
+function clinicPhoneDigits(loc: ClinicLocationDisplay): string {
+  return loc.phone_number?.replace(/\D/g, '') ?? '';
+}
+
+function clinicCountryDigits(loc: ClinicLocationDisplay): string {
+  return loc.phone_country?.replace(/\D/g, '') ?? '';
+}
+
+function formatLocalPhoneDigits(digits: string): string {
+  return digits.length === 8 ? `${digits.slice(0, 4)}-${digits.slice(4)}` : digits;
+}
+
+export function formatClinicPhoneLocal(location: ClinicLocation | ClinicLocationDisplay | null | undefined): string {
+  const loc = normalizeLocation(location);
+  return formatLocalPhoneDigits(clinicPhoneDigits(loc));
+}
+
 export function formatClinicPhone(location: ClinicLocation | ClinicLocationDisplay | null | undefined): string {
   const loc = normalizeLocation(location);
-  const country = loc.phone_country?.replace('+', '') ?? '504';
-  const number = loc.phone_number?.replace(/\D/g, '') ?? '94985346';
-  const formatted = number.length === 8 ? `${number.slice(0, 4)}-${number.slice(4)}` : number;
-  return `+${country} ${formatted}`;
+  const country = clinicCountryDigits(loc);
+  const number = clinicPhoneDigits(loc);
+  if (!number) return '';
+  const formatted = formatLocalPhoneDigits(number);
+  return country ? `+${country} ${formatted}` : formatted;
 }
 
 export function getClinicLogo(
@@ -55,12 +73,12 @@ export function getClinicLogo(
   if (theme === 'dark' && loc.logo_dark_url) {
     return loc.logo_dark_url;
   }
-  return loc.logo_url ?? DEFAULT_DISPLAY.logo_url;
+  return loc.logo_url || DEFAULT_DISPLAY.logo_url;
 }
 
 export function getClinicAddress(location: ClinicLocation | ClinicLocationDisplay | null | undefined): string {
   const loc = normalizeLocation(location);
-  return loc.address ?? DEFAULT_DISPLAY.address;
+  return loc.address ?? '';
 }
 
 export function getClinicName(location: ClinicLocation | ClinicLocationDisplay | null | undefined): string {
@@ -80,38 +98,41 @@ export function getClinicRTN(location: ClinicLocation | ClinicLocationDisplay | 
 
 export function getClinicFooter(location: ClinicLocation | ClinicLocationDisplay | null | undefined): string {
   const loc = normalizeLocation(location);
-  const parts = [loc.name];
-  if (loc.address) parts.push(loc.address.split(',')[0]);
-  parts.push(formatClinicPhone(loc));
+  const parts: string[] = [];
+  if (loc.name) parts.push(loc.name);
+  if (loc.address) parts.push(loc.address.split(',')[0].trim());
+  const phone = formatClinicPhone(loc);
+  if (phone) parts.push(phone);
   return parts.join(' · ');
 }
 
 export function getClinicShortAddress(location: ClinicLocation | ClinicLocationDisplay | null | undefined): string {
   const loc = normalizeLocation(location);
-  if (!loc.address) return 'San Pedro Sula, Honduras';
-  const parts = loc.address.split(',');
-  return parts.slice(0, 2).join(', ').trim() || 'San Pedro Sula, Honduras';
+  if (!loc.address) return '';
+  const parts = loc.address.split(',').map((part) => part.trim()).filter(Boolean);
+  return parts.slice(0, 2).join(', ');
 }
 
 export function getClinicCity(location: ClinicLocation | ClinicLocationDisplay | null | undefined): string {
   const loc = normalizeLocation(location);
-  if (!loc.address) return 'San Pedro Sula';
-  const parts = loc.address.split(',');
-  const cityPart = parts.find((p) => p.trim().toLowerCase().includes('san pedro') || p.trim().toLowerCase().includes('sula'));
-  return cityPart?.trim() ?? 'San Pedro Sula';
+  if (!loc.address) return '';
+  const parts = loc.address.split(',').map((part) => part.trim()).filter(Boolean);
+  return parts.length >= 3 ? parts[parts.length - 2] : '';
 }
 
 export function getClinicWhatsAppHref(location: ClinicLocation | ClinicLocationDisplay | null | undefined): string {
   const loc = normalizeLocation(location);
-  const country = loc.phone_country?.replace('+', '') ?? '504';
-  const number = loc.phone_number?.replace(/\D/g, '') ?? '94985346';
+  const country = clinicCountryDigits(loc);
+  const number = clinicPhoneDigits(loc);
+  if (!number) return '';
   return `https://wa.me/${country}${number}`;
 }
 
 export function formatClinicPhoneForTel(location: ClinicLocation | ClinicLocationDisplay | null | undefined): string {
   const loc = normalizeLocation(location);
-  const country = loc.phone_country?.replace('+', '') ?? '504';
-  const number = loc.phone_number?.replace(/\D/g, '') ?? '94985346';
+  const country = clinicCountryDigits(loc);
+  const number = clinicPhoneDigits(loc);
+  if (!number) return '';
   return `+${country}${number}`;
 }
 

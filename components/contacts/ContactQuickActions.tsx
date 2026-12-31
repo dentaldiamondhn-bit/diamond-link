@@ -17,11 +17,13 @@ interface ContactQuickActionsProps {
   phone: string;
   /** Used to preamble the WhatsApp / SMS greeting. */
   patientName: string;
+  /** Active clinic name used to preamble the WhatsApp greeting. */
+  clinicName?: string;
   size?: 'sm' | 'md';
   className?: string;
 }
 
-export function ContactQuickActions({ phone, patientName, size = 'md', className }: ContactQuickActionsProps) {
+export function ContactQuickActions({ phone, patientName, clinicName, size = 'md', className }: ContactQuickActionsProps) {
   const btn = cn(
     'rounded-full transition-colors',
     'rounded-full transition-colors p-2',
@@ -31,7 +33,7 @@ export function ContactQuickActions({ phone, patientName, size = 'md', className
   // long-press → open/copy link works) and only falls back to the native
   // `whatsapp://` intent inside the Capacitor shell, where a plain https link
   // would just render a web page in the WebView.
-  const greeting = whatsappGreeting(patientName);
+  const greeting = whatsappGreeting(patientName, clinicName);
   const waHref = whatsappHref(phone, greeting);
 
   return (

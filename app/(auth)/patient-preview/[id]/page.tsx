@@ -22,7 +22,7 @@ import { supabase } from '@/lib/supabase';
 import { useUser } from '@clerk/nextjs';
 import { SimpleTimezoneFix } from '@/services/simpleTimezoneFix';
 import { useActiveClinicLocation } from '@/hooks/useActiveClinicLocation';
-import { getClinicName, getClinicAddress, getClinicFooter, formatClinicPhone, getClinicLogo, type ClinicLocationDisplay } from '@/lib/clinicDisplay';
+import { getClinicName, getClinicAddress, getClinicCity, getClinicFooter, formatClinicPhone, getClinicLogo, type ClinicLocationDisplay } from '@/lib/clinicDisplay';
 import HistoricalBanner from '@/components/HistoricalBanner';
 import AnimatedWhatsApp from '@/components/AnimatedWhatsApp';
 import AnimatedUser from '@/components/AnimatedUser';
@@ -590,7 +590,7 @@ export default function PatientPreviewPage() {
     const footerLegend = (pdf: jsPDF, y: number) => {
       const fontSize = 9;
       const boldPart = 'Sistema de Gestion Diamond Link';
-      const midPart = ` - ${clinicName} - app.dentaldiamondhn.com - `;
+      const midPart = ` - ${clinicName} - `;
       const phonePart = ` ${clinicPhone}`;
       const iconSize = 4.25;
       const gap = 1;
@@ -731,15 +731,14 @@ export default function PatientPreviewPage() {
       : new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
 
     const clinicName = getClinicName(location);
-    const clinicAddress = getClinicAddress(location);
-    const city = clinicAddress.split(',')[0] || 'San Pedro Sula';
+    const city = getClinicCity(location);
 
     return content
       .replace(/\{\{PATIENT_NAME\}\}/g, field(patient.nombre_completo || '_________________________'))
       .replace(/\{\{PATIENT_ID\}\}/g, field(patient.numero_identidad || '_____________________'))
       .replace(/\{\{PATIENT_ADDRESS\}\}/g, field(patient.direccion || '__________________________________________'))
       .replace(/\{\{DOCTOR_NAME\}\}/g, field(patient.doctor || '_________________________'))
-      .replace(/\{\{CURRENT_DATE\}\}/g, field(`${city}, ${consentDate}`))
+      .replace(/\{\{CURRENT_DATE\}\}/g, field(`${city ? `${city}, ` : ''}${consentDate}`))
       .replace(/\{\{REPRESENTANTE_LEGAL\}\}/g, field(patient.representante_legal || '_________________________________________'))
       .replace(/\{\{REP_NUMERO_IDENTIDAD\}\}/g, field(patient.rep_numero_identidad || '_________________________'))
       .replace(/\{\{CLINIC_NAME\}\}/g, clinicName)
@@ -2134,7 +2133,7 @@ export default function PatientPreviewPage() {
       <footer className="mt-10 pt-6 border-t border-gray-200 dark:border-gray-700 text-center text-xs text-gray-500 dark:text-gray-400 space-y-1">
         <p>
           <span className="font-semibold text-gray-700 dark:text-gray-300">Sistema de Gestion Diamond Link</span>
-          {' - '}{getClinicName(location)} - app.dentaldiamondhn.com - {formatClinicPhone(location)}
+          {' - '}{getClinicName(location)} - {formatClinicPhone(location)}
         </p>
         <p>{getClinicAddress(location)}</p>
       </footer>

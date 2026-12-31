@@ -52,6 +52,7 @@ interface ContactTableProps {
   onDeleteSelected: () => void;
   onRestoreSelected: () => void;
   onPurgeSelected: () => void;
+  clinicName?: string;
 }
 
 function SortableHeader({
@@ -113,6 +114,7 @@ export function ContactTable({
   onDeleteSelected,
   onRestoreSelected,
   onPurgeSelected,
+  clinicName,
 }: ContactTableProps) {
   const allSelected = contacts.length > 0 && contacts.every((c) => selection.has(c.id));
   const selectionCount = selection.size;
@@ -307,7 +309,7 @@ export function ContactTable({
                         </a>
                         {/* Always visible: hover-only controls are unreachable on touch. */}
                         <span className="inline-flex items-center ml-0.5">
-                          <ContactQuickActions phone={phone.phone_number} patientName={name} size="sm" />
+                          <ContactQuickActions phone={phone.phone_number} patientName={name} clinicName={clinicName} size="sm" />
                         </span>
                       </div>
                     ) : (

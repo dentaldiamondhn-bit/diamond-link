@@ -1022,7 +1022,7 @@ function PresupuestosPageContent() {
     const footerLegend = (pdf: jsPDF, y: number) => {
       const fontSize = 9;
       const boldPart = 'Sistema de Gestion Diamond Link';
-      const midPart = ` - ${clinicName} - app.dentaldiamondhn.com - `;
+      const midPart = ` - ${clinicName} - `;
       const phonePart = ` ${clinicPhone}`;
       const iconSize = 4.25;
       const gap = 1;

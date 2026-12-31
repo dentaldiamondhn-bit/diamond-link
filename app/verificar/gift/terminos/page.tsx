@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import { TermsBackLink } from '@/components/gift-certificates/TermsBackLink';
-import { getActiveClinicLocationForUser } from '@/lib/server/clinicLocation';
-import { getClinicLogo, getClinicName, getClinicAddress, getClinicWhatsAppHref, formatClinicPhone } from '@/lib/clinicDisplay';
+import { getActiveClinicLocationForUser, getDefaultActiveClinicLocation } from '@/lib/server/clinicLocation';
+import { getPublicGiftCertificateByToken } from '@/lib/giftCertificates/serverRepository';
+import { getClinicLogo, getClinicName, getClinicAddress, getClinicWhatsAppHref, formatClinicPhone, type ClinicLocationDisplay } from '@/lib/clinicDisplay';
 
 const SECTIONS_HEADINGS = [
   'Vigencia y vencimiento',
@@ -51,10 +52,9 @@ function getSectionBody(heading: string, phoneDisplay: string): React.ReactNode 
     case 'Verificación y seguridad':
       return (
         <div>
-          La tarjeta es válida únicamente al verificar su código QR oficial en{' '}
-          <span className="font-medium">www.dentaldiamondhn.com</span> o{' '}
-          <span className="font-medium">app.dentaldiamondhn.com</span>. Ante cualquier duda, confirme
-          con la clínica antes de realizar el pago.
+          La tarjeta es válida únicamente al verificar su código QR oficial en la página de
+          verificación de esta aplicación. Ante cualquier duda, confirme con la clínica antes de
+          realizar el pago.
         </div>
       );
     default:
@@ -62,37 +62,54 @@ function getSectionBody(heading: string, phoneDisplay: string): React.ReactNode 
   }
 }
 
-export async function generateMetadata(): Promise<Metadata> {
-  let clinicName = 'Clínica Dental Diamond';
-  let address = 'San Pedro Sula, Honduras';
-  try {
-    const location = await getActiveClinicLocationForUser('');
-    clinicName = location.name;
-    address = location.address?.split(',')[0] ?? 'San Pedro Sula';
-  } catch {
-    // Use defaults
+async function resolveTermsLocation(token?: string): Promise<ClinicLocationDisplay> {
+  if (token) {
+    try {
+      const cert = await getPublicGiftCertificateByToken(token);
+      if (cert?.issuedByUserId) {
+        return await getActiveClinicLocationForUser(cert.issuedByUserId);
+      }
+    } catch {
+      // Invalid token: fall back to the default active clinic.
+    }
   }
+  return await getDefaultActiveClinicLocation();
+}
+
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<{ token?: string }>;
+}): Promise<Metadata> {
+  const { token } = await searchParams;
+  const location = await resolveTermsLocation(token);
+  const clinicName = getClinicName(location);
+  const address = getClinicAddress(location);
+  const titleParts = ['Términos de Uso — Tarjetas de Regalo', clinicName].filter(Boolean);
+  const descriptionParts = [
+    `Términos y condiciones de uso de las Tarjetas de Regalo Digitales${clinicName ? ` de ${clinicName}` : ''}`,
+    address,
+  ].filter(Boolean);
   return {
-    title: `Términos de Uso — Tarjetas de Regalo | ${clinicName}`,
-    description: `Términos y condiciones de uso de las Tarjetas de Regalo Digitales de ${clinicName}, ${address}.`,
+    title: titleParts.join(' | '),
+    description: `${descriptionParts.join(', ')}.`,
   };
 }
 
-export default async function GiftCertificateTermsPage() {
-  let location = null;
-  try {
-    location = await getActiveClinicLocationForUser('');
-  } catch {
-    // Use defaults
-  }
-
+export default async function GiftCertificateTermsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ token?: string }>;
+}) {
+  const { token } = await searchParams;
+  const location = await resolveTermsLocation(token);
   const clinicName = getClinicName(location);
   const clinicAddress = getClinicAddress(location);
   const lightLogo = getClinicLogo(location, 'light');
   const darkLogo = getClinicLogo(location, 'dark');
   const whatsappHref = getClinicWhatsAppHref(location);
   const phoneDisplay = formatClinicPhone(location);
-  const city = clinicAddress.split(',')[0] || 'San Pedro Sula';
+  const subtitle = [clinicName, clinicAddress].filter(Boolean).join(' · ');
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10 dark:bg-slate-950">
@@ -115,9 +132,11 @@ export default async function GiftCertificateTermsPage() {
         <h1 className="mt-4 text-center text-xl font-semibold text-slate-900 dark:text-slate-100 sm:text-2xl">
           Términos de Uso — Tarjetas de Regalo Digitales
         </h1>
-        <p className="mt-1 text-center text-sm text-slate-500 dark:text-slate-400">
-          {clinicName} · {city}
-        </p>
+        {subtitle && (
+          <p className="mt-1 text-center text-sm text-slate-500 dark:text-slate-400">
+            {subtitle}
+          </p>
+        )}
 
         <div className="mt-8 space-y-6">
           {SECTIONS_HEADINGS.map((heading, index) => (
@@ -142,24 +161,22 @@ export default async function GiftCertificateTermsPage() {
               7. Contacto
             </h2>
             <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-              {clinicName} · {city} · WhatsApp{' '}
-              <a
-                href={whatsappHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-medium text-teal-700 underline-offset-2 hover:underline dark:text-teal-300"
-              >
-                {phoneDisplay}
-              </a>{' '}
-              ·{' '}
-              <a
-                href="https://www.dentaldiamondhn.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-medium text-teal-700 underline-offset-2 hover:underline dark:text-teal-300"
-              >
-                www.dentaldiamondhn.com
-              </a>
+              {subtitle && <>{subtitle} · </>}
+              {phoneDisplay ? (
+                <>
+                  WhatsApp{' '}
+                  <a
+                    href={whatsappHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-medium text-teal-700 underline-offset-2 hover:underline dark:text-teal-300"
+                  >
+                    {phoneDisplay}
+                  </a>
+                </>
+              ) : (
+                'Contáctenos para más información.'
+              )}
             </p>
           </section>
         </div>

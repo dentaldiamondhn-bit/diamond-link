@@ -5,8 +5,6 @@ import { verifyToken } from '@clerk/backend';
 // (app/api/dav/contacts/route.ts) and the middleware PROPFIND interceptor.
 // Next.js only routes the standard HTTP verbs, so PROPFIND is answered here.
 
-export const CLINIC_NAME = 'Clínica Dental Diamond';
-
 export const ADDRESSBOOK_XML = `<?xml version="1.0" encoding="utf-8" ?>
 <D:multistatus xmlns:C="urn:ietf:params:xml:ns:carddav" xmlns:D="DAV:">
   <D:response>

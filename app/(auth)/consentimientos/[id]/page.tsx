@@ -15,7 +15,7 @@ import { useUser } from '@clerk/nextjs';
 import HistoricalBanner from '../../../../components/HistoricalBanner';
 import { CONSENT_TEMPLATES, getConsentTemplate } from '../../../../utils/consentTemplates';
 import { useActiveClinicLocation } from '@/hooks/useActiveClinicLocation';
-import { getClinicName, getClinicAddress, getClinicLogo, formatClinicPhone } from '@/lib/clinicDisplay';
+import { getClinicName, getClinicAddress, getClinicCity, getClinicLogo, formatClinicPhone } from '@/lib/clinicDisplay';
 
 export default function ConsentimientoDocument() {
   const { location } = useActiveClinicLocation();
@@ -441,10 +441,10 @@ export default function ConsentimientoDocument() {
                     ? formatConsentDate(consentCreationDate) || new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })
                     : new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
                   const clinicAddress = getClinicAddress(location);
-                  const city = clinicAddress.split(',')[0] || 'San Pedro Sula';
+                  const city = getClinicCity(location);
                   content = content.replace(
                     /\{\{CURRENT_DATE\}\}/g, 
-                    `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${city}, ${currentDateDisplay}</span>`
+                    `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${city ? `${city}, ` : ''}${currentDateDisplay}</span>`
                   );
                   
                   content = content.replace(

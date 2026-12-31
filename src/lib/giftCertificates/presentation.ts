@@ -20,11 +20,14 @@ function trimmedOrNull(value: string | null | undefined): string | null {
 }
 
 function getLegalCopy(phoneDisplay: string): string {
-  return `No reembolsable ni canjeable por efectivo. Requiere cita previa vía WhatsApp al ${phoneDisplay}. Válido únicamente con código QR activo. Si el tratamiento elegido requiere una evaluación previa, esta se incluirá sin costo.`;
+  const appointment = phoneDisplay
+    ? `Requiere cita previa vía WhatsApp al ${phoneDisplay}.`
+    : 'Requiere cita previa vía WhatsApp.';
+  return `No reembolsable ni canjeable por efectivo. ${appointment} Válido únicamente con código QR activo. Si el tratamiento elegido requiere una evaluación previa, esta se incluirá sin costo.`;
 }
 
 function getContact(phoneDisplay: string): string {
-  return `WhatsApp ${phoneDisplay} · www.dentaldiamondhn.com`;
+  return phoneDisplay ? `WhatsApp ${phoneDisplay}` : '';
 }
 
 export function buildGiftCertificateRenderModel(
@@ -33,6 +36,7 @@ export function buildGiftCertificateRenderModel(
 ): GiftCertificateRenderModel {
   const isTreatment = record.coverage_type === 'treatment';
   const location = options.location ?? null;
+  const clinicName = getClinicName(location);
   const clinicFooter = getClinicFooter(location);
   const phoneDisplay = formatClinicPhone(location);
   const darkLogo = getClinicLogo(location, 'dark');
@@ -48,6 +52,7 @@ export function buildGiftCertificateRenderModel(
     issuedDateText: formatGiftCertificateDate(record.issued_at),
     expiresDateText: formatGiftCertificateDate(record.expires_at),
     dedication: trimmedOrNull(record.dedication),
+    clinicName,
     legalCopy: getLegalCopy(phoneDisplay),
     footer: clinicFooter,
     contact: getContact(phoneDisplay),
@@ -74,6 +79,7 @@ export function buildDraftGiftCertificateRenderModel(
     ? draft.amountHnl
     : null;
 
+  const clinicName = getClinicName(location);
   const clinicFooter = getClinicFooter(location);
   const phoneDisplay = formatClinicPhone(location);
   const darkLogo = getClinicLogo(location, 'dark');
@@ -89,6 +95,7 @@ export function buildDraftGiftCertificateRenderModel(
     issuedDateText: formatGiftCertificateDate(now),
     expiresDateText: formatGiftCertificateDate(expiresAt),
     dedication: trimmedOrNull(draft.dedication),
+    clinicName,
     legalCopy: getLegalCopy(phoneDisplay),
     footer: clinicFooter,
     contact: getContact(phoneDisplay),

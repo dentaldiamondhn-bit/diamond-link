@@ -42,11 +42,24 @@ const record = {
   updated_at: '2026-12-20T18:00:00.000Z',
 };
 
+const testLocation = {
+  id: 'loc-test',
+  name: 'Clínica Dental Prueba',
+  address: 'Av. Principal 123, San Pedro Sula, Honduras',
+  phone_country: '+504',
+  phone_number: '9999-1111',
+  logo_url: '/clinic-light.png',
+  logo_dark_url: '/clinic-dark.png',
+  rtn: 'TEST-RTN',
+  is_active: true,
+};
+
 describe('gift certificate presentation', () => {
   test('builds issued render model with canonical URL and localized values', () => {
     const model = buildGiftCertificateRenderModel(record, {
       qrDataUrl: 'data:image/png;base64,abc',
       baseUrl: 'https://example.test',
+      location: testLocation,
     });
     assert.equal(model.isDraft, false);
     assert.equal(model.folio, 'CDD-GIFT-2026-0007');
@@ -56,9 +69,10 @@ describe('gift certificate presentation', () => {
     assert.equal(model.issuedDateText, '20 de diciembre de 2026');
     assert.equal(model.expiresDateText, '20 de marzo de 2027');
     assert.equal(model.verificationUrl, `https://example.test/verificar/gift/${'a'.repeat(43)}`);
-    assert.equal(model.logoUrl, '/Logo.svg');
+    assert.equal(model.logoUrl, '/clinic-dark.png');
     assert.equal(model.qrDataUrl, 'data:image/png;base64,abc');
-    assert.equal(model.legalCopy, 'No reembolsable ni canjeable por efectivo. Requiere cita previa vía WhatsApp al +504 9498-5346. Válido únicamente con código QR activo. Si el tratamiento elegido requiere una evaluación previa, esta se incluirá sin costo.');
+    assert.equal(model.clinicName, 'Clínica Dental Prueba');
+    assert.equal(model.legalCopy, 'No reembolsable ni canjeable por efectivo. Requiere cita previa vía WhatsApp al +504 9999-1111. Válido únicamente con código QR activo. Si el tratamiento elegido requiere una evaluación previa, esta se incluirá sin costo.');
   });
 
   test('treatment coverage renders the treatment snapshot alongside its value', () => {
@@ -78,7 +92,7 @@ describe('gift certificate presentation', () => {
     const model = buildDraftGiftCertificateRenderModel({
       beneficiaryName: 'Ana',
       amountHnl: 500,
-    }, new Date('2026-12-20T18:00:00.000Z'));
+    }, new Date('2026-12-20T18:00:00.000Z'), testLocation);
     assert.equal(model.isDraft, true);
     assert.equal(model.qrDataUrl, null);
     assert.equal(model.folio.includes('•'), true);
@@ -89,8 +103,8 @@ describe('gift certificate presentation', () => {
 
   test('builds an encoded WhatsApp share URL with fixed message content', () => {
     const url = `https://app.dentaldiamondhn.com/verificar/gift/${'a'.repeat(43)}`;
-    const message = buildGiftWhatsAppMessage(record, url);
-    assert.equal(message, `¡Hola! Te comparto una Tarjeta de Regalo Digital de Clínica Dental Diamond.\n\nPara: María López\nValor: L 2,000.00\nFolio: CDD-GIFT-2026-0007\nVálida hasta: 20 de marzo de 2027\nVerifica aquí: ${url}`);
+    const message = buildGiftWhatsAppMessage(record, url, testLocation);
+    assert.equal(message, `¡Hola! Te comparto una Tarjeta de Regalo Digital de Clínica Dental Prueba.\n\nPara: María López\nValor: L 2,000.00\nFolio: CDD-GIFT-2026-0007\nVálida hasta: 20 de marzo de 2027\nVerifica aquí: ${url}`);
     assert.equal(buildGiftWhatsAppShareUrl(message), `https://wa.me/?text=${encodeURIComponent(message)}`);
     assert.equal(buildGiftCertificateFilename('CDD-GIFT-2026-0007', 'jpg'), 'tarjeta-regalo-CDD-GIFT-2026-0007.jpg');
     assert.equal(buildGiftCertificateFilename('bad/../folio', 'pdf'), 'tarjeta-regalo-bad-folio.pdf');

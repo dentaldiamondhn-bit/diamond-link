@@ -38,7 +38,7 @@ Recidiva (Movimiento Post-Tratamiento): Los dientes tienden a moverse toda la vi
 
 III. COMPLICACIONES POTENCIALES
 Daño Pulpar: Dientes con traumas previos o caries profundas pueden sufrir daño en el nervio al ser movidos, requiriendo endodoncia o, en casos graves, la pérdida del diente.
-Articulación Temporomandibular (ATM): Pueden aparecer ruidos, dolor o dolores de cabeza. Cualquier síntoma debe informarse de inmediato a la Dra. Calix.
+Articulación Temporomandibular (ATM): Pueden aparecer ruidos, dolor o dolores de cabeza. Cualquier síntoma debe informarse de inmediato al profesional tratante.
 Lesiones por Aparatos: Brackets o alambres sueltos pueden causar llagas o ser ingeridos/inhalados. Informe cualquier daño en cuanto lo advierta.
 Anclaje Temporal (Microtornillos): Si se requieren, existe riesgo de inflamación, aflojamiento o contacto con raíces nerviosas.
 

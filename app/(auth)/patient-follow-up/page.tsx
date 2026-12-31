@@ -11,7 +11,7 @@ import GlobalWhatsAppEdit from '@/components/GlobalWhatsAppEdit';
 import { FormattingToolbar } from '@/components/FormattingToolbar';
 import { realtimeSupabase, supabase } from '@/lib/supabase';
 import { useActiveClinicLocation } from '@/hooks/useActiveClinicLocation';
-import { getClinicName, getClinicAddress, getClinicWhatsAppHref, formatClinicPhone } from '@/lib/clinicDisplay';
+import { buildDefaultWhatsAppTemplates } from '@/lib/whatsappTemplates';
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -42,69 +42,6 @@ interface PatientFollowUp {
 
 type SortKey = 'days' | 'name' | 'date';
 type SortDir = 'asc' | 'desc';
-
-/* ------------------------------------------------------------------ */
-/*  WhatsApp message templates (dynamic)                               */
-/* ------------------------------------------------------------------ */
-function getWhatsAppTemplates(location: any): Record<string, string> {
-  const clinicName = getClinicName(location);
-  const clinicAddress = getClinicAddress(location);
-  const whatsappHref = getClinicWhatsAppHref(location);
-  const phoneDisplay = formatClinicPhone(location);
-  const whatsappNumber = whatsappHref.replace('https://wa.me/', '');
-
-  const baseTemplate = (tipo: string) => {
-    const specificContent = {
-      limpieza: `💎 ¡Hola! Somos ${clinicName} 🦷
-
-¡Esperamos que estés muy bien! 🌞
-Solo queríamos recordarte que ya toca tu limpieza dental 😉
-Hacerla cada 6 meses ayuda a mantener tu sonrisa sana y brillante 😁✨
-
-💎 También aprovecha tu 14vo con las siguientes promociones 💎😁✨:
-*Limpieza mas 3 tapones en molares a 1,599lps*
-*Limpieza al 2x1 a 900lps*
-*3 tapones en molares a 999lps*
-
-Agenda tu cita con nosotros:
-📞 ${phoneDisplay} o en nuestra pagina *dentaldiamondhn.com*
-📍 ${clinicAddress}
-
-¡Nos encantará verte pronto y cuidar tu sonrisa! 💙
-${clinicName} – Tu sonrisa, nuestra prioridad 😍`,
-      ortodoncia: `💎 ¡Hola! Somos ${clinicName} 🦷
-
-¡Esperamos que estés muy bien! 🌞
-Es hora de tu revisión de ortodoncia 📋
-Mantener tus aparatos o alineadores en óptimas condiciones es clave para una sonrisa perfecta 😁✨
-
-Agenda tu cita de control con nosotros:
-📞 ${phoneDisplay} o en nuestra pagina *dentaldiamondhn.com*
-📍 ${clinicAddress}
-
-¡Nos encantará verte pronto! 💙
-${clinicName} – Tu sonrisa, nuestra prioridad 😍`,
-      otro: `💎 ¡Hola! Somos ${clinicName} 🦷
-
-¡Esperamos que estés muy bien! 🌞
-Solo queríamos recordarte que es importante mantener tus controles al día 😁✨
-
-Agenda tu cita con nosotros:
-📞 ${phoneDisplay} o en nuestra pagina *dentaldiamondhn.com*
-📍 ${clinicAddress}
-
-¡Nos encantará verte pronto! 💙
-${clinicName} – Tu sonrisa, nuestra prioridad 😍`,
-    };
-    return specificContent[tipo as keyof typeof specificContent] || specificContent.otro;
-  };
-
-  return {
-    limpieza: baseTemplate('limpieza'),
-    ortodoncia: baseTemplate('ortodoncia'),
-    otro: baseTemplate('otro'),
-  };
-}
 
 /* ------------------------------------------------------------------ */
 /*  Helpers                                                            */
@@ -518,7 +455,7 @@ export default function PatientFollowUpPage() {
   const handleWhatsApp = async (patient: PatientFollowUp) => {
     // Always use global template first, then fallback to dynamic defaults
     const globalMessage = globalTemplates[patient.tipo_seguimiento];
-    const dynamicTemplates = getWhatsAppTemplates(location);
+    const dynamicTemplates = buildDefaultWhatsAppTemplates(location);
     const defaultMessage = globalMessage || dynamicTemplates[patient.tipo_seguimiento] || dynamicTemplates.otro;
     setMessageDraft(defaultMessage);
     setEditingMessage(patientRowKey(patient));

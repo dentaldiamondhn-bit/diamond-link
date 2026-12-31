@@ -116,7 +116,7 @@ const odontPieSlicePath = (startAngle: number, endAngle: number, r: number): str
   return `M 0 0 L ${x1} ${y1} A ${r} ${r} 0 ${largeArc} 1 ${x2} ${y2} Z`;
 };
 
-import { getClinicLogo, getClinicName, getClinicAddress, getClinicFooter, formatClinicPhone, getClinicRTN, replaceLegacyClinicName, type ClinicLocationDisplay } from '@/lib/clinicDisplay';
+import { getClinicLogo, getClinicName, getClinicAddress, getClinicCity, getClinicFooter, formatClinicPhone, getClinicRTN, replaceLegacyClinicName, type ClinicLocationDisplay } from '@/lib/clinicDisplay';
 
 export class ExportService {
   static async exportToPDF(
@@ -227,7 +227,7 @@ export class ExportService {
     const clinicRTN = getClinicRTN(location);
     const lightLogo = getClinicLogo(location, 'light');
     const darkLogo = getClinicLogo(location, 'dark');
-    const city = clinicAddress.split(',')[0] || 'San Pedro Sula';
+    const city = getClinicCity(location);
     const field = (label: string, value: string | number | null | undefined, fallback = 'N/A') => `
         <div class="field">
             <span class="field-label">${label}:</span>
@@ -952,7 +952,7 @@ export class ExportService {
 
     <div class="footer">
         <p>Generado el: ${new Date().toLocaleString('es-ES')}</p>
-        <p><strong>Sistema de Gestion Diamond Link</strong> - ${clinicName} - app.dentaldiamondhn.com - ${clinicPhone}</p>
+        <p><strong>Sistema de Gestion Diamond Link</strong> - ${clinicName} - ${clinicPhone}</p>
         <p>${clinicAddress}</p>
     </div>
 </body>
@@ -975,15 +975,15 @@ export class ExportService {
       ? formatConsentDate(fechaConsentimiento) || new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })
       : new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
 
-    const safeCity = city || 'San Pedro Sula';
-    const safeClinicName = clinicName || 'Clínica Dental Diamond';
+    const safeCity = city?.trim() ?? '';
+    const safeClinicName = clinicName?.trim() ?? '';
 
     return replaceLegacyClinicName(content, safeClinicName)
       .replace(/\{\{PATIENT_NAME\}\}/g, fieldWrap(patient.nombre_completo || '_________________________'))
       .replace(/\{\{PATIENT_ID\}\}/g, fieldWrap(patient.numero_identidad || '_____________________'))
       .replace(/\{\{PATIENT_ADDRESS\}\}/g, fieldWrap(patient.direccion || '__________________________________________'))
       .replace(/\{\{DOCTOR_NAME\}\}/g, fieldWrap(patient.doctor || '_________________________'))
-      .replace(/\{\{CURRENT_DATE\}\}/g, fieldWrap(`${safeCity}, ${consentDate}`))
+      .replace(/\{\{CURRENT_DATE\}\}/g, fieldWrap(`${safeCity ? `${safeCity}, ` : ''}${consentDate}`))
       .replace(/\{\{REPRESENTANTE_LEGAL\}\}/g, fieldWrap(patient.representante_legal || '_________________________________________'))
       .replace(/\{\{REP_NUMERO_IDENTIDAD\}\}/g, fieldWrap(patient.rep_numero_identidad || '_________________________'))
       .replace(/\{\{CLINIC_NAME\}\}/g, safeClinicName)

@@ -4,6 +4,7 @@ import { getPublicGiftCertificateByToken } from '@/lib/giftCertificates/serverRe
 import { PublicGiftCertificateCard } from '@/components/gift-certificates/PublicGiftCertificateCard';
 import type { PublicGiftCertificate } from '@/lib/giftCertificates/types';
 import { getActiveClinicLocationForUser } from '@/lib/server/clinicLocation';
+import { getClinicName } from '@/lib/clinicDisplay';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -14,18 +15,18 @@ export async function generateMetadata({
   params: Promise<{ token: string }>;
 }): Promise<Metadata> {
   const { token } = await params;
-  let clinicName = 'Clínica Dental Diamond';
+  let clinicName = '';
   try {
     const cert = await getPublicGiftCertificateByToken(token);
     if (cert) {
       const location = await getActiveClinicLocationForUser(cert.issuedByUserId || '');
-      clinicName = location.name;
+      clinicName = getClinicName(location);
     }
   } catch {
-    // Use default
+    // Fall back to a generic title.
   }
   return {
-    title: `Verificar Tarjeta de Regalo | ${clinicName}`,
+    title: clinicName ? `Verificar Tarjeta de Regalo | ${clinicName}` : 'Verificar Tarjeta de Regalo',
   };
 }
 
@@ -54,5 +55,11 @@ export default async function VerificarGiftCertificatePage({
     // Use defaults
   }
 
-  return <PublicGiftCertificateCard certificate={certificate} location={location} />;
+  return (
+    <PublicGiftCertificateCard
+      certificate={certificate}
+      location={location}
+      termsHref={`/verificar/gift/terminos?token=${encodeURIComponent(token)}`}
+    />
+  );
 }

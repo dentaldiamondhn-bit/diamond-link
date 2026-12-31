@@ -31,9 +31,14 @@ const STATUS_STYLES: Record<GiftCertificateStatus, { label: string; className: s
 interface PublicGiftCertificateCardProps {
   certificate: PublicGiftCertificate;
   location?: ClinicLocationDisplay | null;
+  termsHref?: string;
 }
 
-export function PublicGiftCertificateCard({ certificate, location }: PublicGiftCertificateCardProps) {
+export function PublicGiftCertificateCard({
+  certificate,
+  location,
+  termsHref = '/verificar/gift/terminos',
+}: PublicGiftCertificateCardProps) {
   const status = STATUS_STYLES[certificate.status];
   const clinicName = getClinicName(location);
   const lightLogo = getClinicLogo(location, 'light');
@@ -178,7 +183,7 @@ export function PublicGiftCertificateCard({ certificate, location }: PublicGiftC
             <li>Transferible a familiares y amigos antes de su canje.</li>
           </ul>
           <Link
-            href="/verificar/gift/terminos"
+            href={termsHref}
             className="mt-2 inline-flex min-h-11 items-center rounded-lg text-sm font-medium text-teal-700 transition-colors hover:text-teal-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500 dark:text-teal-300 dark:hover:text-teal-200"
           >
             Ver políticas completas →

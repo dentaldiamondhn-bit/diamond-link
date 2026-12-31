@@ -658,7 +658,6 @@ export function buildPrintHtml(params: StudioPrintParams): string {
   const clinicName = getClinicName(params.location);
   const clinicAddress = getClinicAddress(params.location);
   const clinicPhone = formatClinicPhone(params.location);
-  const clinicCity = clinicAddress.split(',')[0] || 'San Pedro Sula';
 
   return `<!DOCTYPE html>
 <html lang="es">
@@ -701,7 +700,7 @@ export function buildPrintHtml(params: StudioPrintParams): string {
 <div class="brand">
   <div>
     <h1>${escapeHtml(clinicName)}</h1>
-    <div class="tagline">${escapeHtml(clinicCity)}, Honduras</div>
+    ${clinicAddress ? `<div class="tagline">${escapeHtml(clinicAddress)}</div>` : ''}
   </div>
   <div class="brand-right">
     ${logoHtml}

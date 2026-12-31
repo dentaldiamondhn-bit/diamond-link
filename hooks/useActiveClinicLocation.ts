@@ -28,10 +28,10 @@ interface UseActiveClinicLocationReturn {
 
 const DEFAULT_LOCATION: ClinicLocation = {
   id: '',
-  name: 'Clínica Dental Diamond',
-  address: 'Bo. Guamilito 6ta calle entre 9 y 10 avenida, Plaza INSOLH local A3, San Pedro Sula, Honduras',
+  name: '',
+  address: null,
   phone_country: '+504',
-  phone_number: '9498-5346',
+  phone_number: null,
   logo_url: '/Logo.svg',
   logo_dark_url: null,
   cubicles: [{ id: 1, name: 'Cubículo 1', color: '#06b6d4', is_active: true }],

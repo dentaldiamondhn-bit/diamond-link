@@ -4,7 +4,6 @@ import {
   GIFT_CERTIFICATE_DEFAULT_BASE_URL,
   GIFT_CERTIFICATE_EXPIRY_DAYS,
   GIFT_CERTIFICATE_EXTENSION_DAYS,
-  GIFT_CERTIFICATE_LEGAL_COPY,
   GIFT_CERTIFICATE_PAYMENT_METHODS,
 } from '../src/lib/giftCertificates/constants.ts';
 import {
@@ -63,15 +62,11 @@ const record = {
 };
 
 describe('gift certificate domain', () => {
-  test('pins expiry, extension, accepted methods, dimensions and legal copy', () => {
+  test('pins expiry, extension, accepted methods and base URL', () => {
     assert.equal(GIFT_CERTIFICATE_EXPIRY_DAYS, 90);
     assert.equal(GIFT_CERTIFICATE_EXTENSION_DAYS, 30);
     assert.deepEqual([...GIFT_CERTIFICATE_PAYMENT_METHODS], ['efectivo', 'transferencia', 'tarjeta_pos']);
     assert.equal(GIFT_CERTIFICATE_DEFAULT_BASE_URL, 'https://app.dentaldiamondhn.com');
-    assert.equal(
-      GIFT_CERTIFICATE_LEGAL_COPY,
-      'No reembolsable ni canjeable por efectivo. Requiere cita previa vía WhatsApp al +504 9498-5346. Válido únicamente con código QR activo. Si el tratamiento elegido requiere una evaluación previa, esta se incluirá sin costo.',
-    );
   });
 
   test('treats expiry as inclusive and preserves non-active states', () => {

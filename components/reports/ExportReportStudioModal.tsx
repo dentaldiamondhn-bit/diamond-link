@@ -7,7 +7,7 @@ import { saveAs } from 'file-saver';
 import { cn } from '@/lib/utils';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useActiveClinicLocation } from '@/hooks/useActiveClinicLocation';
-import { getClinicName } from '@/lib/clinicDisplay';
+import { formatClinicPhone, getClinicAddress, getClinicName } from '@/lib/clinicDisplay';
 import {
   detectReportPreset,
   getClinicTodayKey,
@@ -315,13 +315,14 @@ export function ExportReportStudioModal({
 
   useEffect(() => {
     let cancelled = false;
-    loadClinicLogoPng().then((logo) => {
+    setLogoBase64(null);
+    loadClinicLogoPng(location).then((logo) => {
       if (!cancelled && logo) setLogoBase64(logo);
     });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [location]);
 
   useEffect(() => {
     let cancelled = false;
@@ -493,6 +494,8 @@ export function ExportReportStudioModal({
       generatedAt: stamp,
       userName: user.name || 'Usuario',
       userEmail: user.email || 'sin correo',
+      clinicName: getClinicName(location),
+      clinicLocation: [getClinicAddress(location), formatClinicPhone(location)].filter(Boolean).join(' · '),
       logoBase64: logoBase64 ?? undefined,
       sheetMetadata,
     };
@@ -800,6 +803,7 @@ export function ExportReportStudioModal({
                 zoom={zoom}
                 loading={previewLoading}
                 logoBase64={logoBase64 ?? undefined}
+                location={location}
               />
             </div>
           </div>

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { URL } from 'url';
 import { getActiveClinicLocationForUser } from '@/lib/server/clinicLocation';
-import { getClinicLogo, getClinicName, getClinicAddress } from '@/lib/clinicDisplay';
+import { getClinicLogo, getClinicName } from '@/lib/clinicDisplay';
 
 export async function GET(request: NextRequest) {
   try {
@@ -23,9 +23,7 @@ export async function GET(request: NextRequest) {
     }
 
     const clinicName = getClinicName(location);
-    const clinicAddress = getClinicAddress(location);
     const logoUrl = getClinicLogo(location, 'light');
-    const city = clinicAddress.split(',')[0] || 'San Pedro Sula';
 
     // Simple HTML content to avoid any template issues
     const htmlContent = `<!DOCTYPE html>

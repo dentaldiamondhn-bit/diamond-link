@@ -26,6 +26,18 @@ import {
   type ReportExportSheet,
 } from '../src/lib/utils/exportReportToExcel.ts';
 
+const testLocation = {
+  id: 'loc-test',
+  name: 'Clínica Dental Diamond',
+  address: 'Bo. Guamilito 6ta calle entre 9 y 10 avenida, Plaza INSOLH local A3, San Pedro Sula, Honduras',
+  phone_country: '+504',
+  phone_number: '9498-5346',
+  logo_url: '/clinic-light.png',
+  logo_dark_url: null,
+  rtn: null,
+  is_active: true,
+};
+
 function sampleSheet(): ReportExportSheet {
   return {
     name: 'Pacientes',
@@ -268,6 +280,7 @@ describe('buildPrintHtml', () => {
       rangeLabel: '01/12/2026 – 18/12/2026',
       generatedAt: '18/12/2026, 10:00',
       auditLine: 'Generado por Admin (admin@dental.diamond) · Clínica Dental Diamond · 18/12/2026, 10:00',
+      location: testLocation,
     });
     assert.equal(html.includes('<script'), false);
     assert.match(html, /María &quot;La Gira&quot; Pérez/, 'quotes escaped');
@@ -314,6 +327,7 @@ describe('buildPrintHtml', () => {
       generatedAt: '18/12/2026, 10:00',
       auditLine: 'Generado por Admin · Clínica Dental Diamond',
       logoBase64: 'data:image/png;base64,BBBB',
+      location: testLocation,
     });
 
     assert.match(html, /<img class="logo" src="data:image\/png;base64,BBBB"/);
@@ -329,6 +343,7 @@ describe('buildStudioShareSummary', () => {
       rangeLabel: '01/12/2026 – 18/12/2026',
       generatedAt: '18/12/2026, 10:00',
       entries: [{ label: 'Doctores / Honorarios', kpis: getSectionKpis('doctors', { doctorPerformance: [{ name: 'A', cobrado: 800 }] }) }],
+      location: testLocation,
     });
     assert.match(summary, /Clínica Dental Diamond/);
     assert.match(summary, /Periodo: 01\/12\/2026 – 18\/12\/2026/);
@@ -354,6 +369,8 @@ describe('buildReportExcelBlob', () => {
       generatedAt: '18/12/2026, 10:00',
       userName: 'Admin',
       userEmail: 'admin@dental.diamond',
+      clinicName: 'Clínica Dental Diamond',
+      clinicLocation: 'San Pedro Sula, Honduras · +504 9498-5346',
       sheetMetadata: {
         Pacientes: {
           sectionTitle: 'Pacientes',
@@ -450,6 +467,8 @@ describe('buildReportExcelBlob', () => {
       sectionTitle: 'Conteos',
       userName: 'Admin',
       userEmail: 'admin@dental.diamond',
+      clinicName: 'Clínica Dental Diamond',
+      clinicLocation: 'San Pedro Sula, Honduras · +504 9498-5346',
     });
 
     assert.equal(worksheet.getCell('A3').value, 'Conteos · Período: 2026-12-01 – 2026-12-18 · Generado: 18/12/2026, 10:00');

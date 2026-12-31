@@ -70,6 +70,7 @@ export interface GiftCertificateRenderModel {
   issuedDateText: string;
   expiresDateText: string;
   dedication: string | null;
+  clinicName: string;
   legalCopy: string;
   footer: string;
   contact: string;

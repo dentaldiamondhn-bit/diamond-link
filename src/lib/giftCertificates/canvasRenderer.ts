@@ -231,7 +231,12 @@ function drawCenteredLine(
   ctx.fillText(text, centerX, y);
 }
 
-function drawDiamondMonogram(ctx: CanvasRenderingContext2D, centerX: number, topY: number): number {
+function drawClinicMonogram(
+  ctx: CanvasRenderingContext2D,
+  centerX: number,
+  topY: number,
+  label: string,
+): number {
   const size = 64;
   ctx.save();
   ctx.fillStyle = GOLD;
@@ -244,8 +249,13 @@ function drawDiamondMonogram(ctx: CanvasRenderingContext2D, centerX: number, top
   ctx.fill();
   ctx.restore();
 
+  const text = label.trim().toUpperCase();
+  if (!text) return size + 12;
+
   setLetterSpacing(ctx, '8px');
-  drawCenteredLine(ctx, 'DIAMOND', centerX, topY + size + 44, GOLD_LIGHT, `600 30px ${DISPLAY_FONT}`);
+  const maxWidth = CONTENT_WIDTH - 140;
+  const { fontSize } = shrinkToFitSingleLine(ctx, text, maxWidth, 30, 16, DISPLAY_FONT, '600');
+  drawCenteredLine(ctx, text, centerX, topY + size + 44, GOLD_LIGHT, `600 ${fontSize}px ${DISPLAY_FONT}`);
   setLetterSpacing(ctx, '0px');
   return size + 56;
 }
@@ -450,7 +460,7 @@ export async function renderGiftCertificate(
   if (logoImage) {
     cursorY += drawImageContain(ctx, logoImage, centerX, cursorY, 320, 120) + 30;
   } else {
-    cursorY += drawDiamondMonogram(ctx, centerX, cursorY) + 30;
+    cursorY += drawClinicMonogram(ctx, centerX, cursorY, model.clinicName) + 30;
   }
 
   setLetterSpacing(ctx, '6px');

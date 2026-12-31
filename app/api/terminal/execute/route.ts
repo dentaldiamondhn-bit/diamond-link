@@ -977,7 +977,7 @@ async function getDiamondLinkConfig(section?: string) {
       },
       email: {
         provider: 'SendGrid',
-        from: 'noreply@dentaldiamondhn.com',
+        from: process.env.EMAIL_FROM || 'noreply@example.com',
         templates: true
       },
       storage: {

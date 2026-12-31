@@ -133,6 +133,7 @@ interface ContactDetailSheetProps {
   onToggleLabel: (c: LocalContact, labelId: string) => void;
   onAddLabel: (name: string, color?: string) => void;
   onEditMedical: (c: LocalContact) => void;
+  clinicName?: string;
 }
 
 export function ContactDetailSheet({
@@ -148,6 +149,7 @@ export function ContactDetailSheet({
   onToggleLabel,
   onAddLabel,
   onEditMedical,
+  clinicName,
 }: ContactDetailSheetProps) {
   const router = useRouter();
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -431,7 +433,7 @@ export function ContactDetailSheet({
                           </p>
                         </div>
                         <div className="flex items-center gap-1">
-                          <ContactQuickActions phone={mainPhone.phone_number} patientName={name} />
+                          <ContactQuickActions phone={mainPhone.phone_number} patientName={name} clinicName={clinicName} />
                           <button
                             onClick={handleShare}
                             className="p-2 rounded-full text-blue-500 hover:bg-blue-500/10 transition-colors"
@@ -472,7 +474,7 @@ export function ContactDetailSheet({
                           </a>
                           <span className="text-xs text-zinc-400 uppercase">{p.type}</span>
                           <span className="ml-auto">
-                            <ContactQuickActions phone={p.phone_number} patientName={name} />
+                            <ContactQuickActions phone={p.phone_number} patientName={name} clinicName={clinicName} />
                           </span>
                         </div>
                       ))}

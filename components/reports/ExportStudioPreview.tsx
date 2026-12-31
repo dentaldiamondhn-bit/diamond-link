@@ -14,7 +14,7 @@ import type {
   ReportExportColumn,
   ReportExportSheet,
 } from '@/lib/utils/exportReportToExcel';
-import { getClinicName, getClinicAddress, getClinicLogo, formatClinicPhone, type ClinicLocationDisplay } from '@/lib/clinicDisplay';
+import { getClinicName, getClinicAddress, formatClinicPhone, type ClinicLocationDisplay } from '@/lib/clinicDisplay';
 
 export interface ExportStudioPreviewSection {
   label: string;
@@ -134,10 +134,7 @@ export function ExportStudioPreview({
 }: ExportStudioPreviewProps) {
   const clinicName = getClinicName(location);
   const clinicAddress = getClinicAddress(location);
-  const lightLogo = getClinicLogo(location, 'light');
-  const darkLogo = getClinicLogo(location, 'dark');
   const phoneDisplay = formatClinicPhone(location);
-  const city = clinicAddress.split(',')[0] || 'San Pedro Sula';
 
   return (
     <div
@@ -156,7 +153,7 @@ export function ExportStudioPreview({
       <div className="mb-2 flex items-start justify-between gap-4 border-b-[3px] border-teal-500 pb-3">
         <div className="min-w-0">
           <p className="text-lg font-bold leading-tight text-slate-900">{clinicName}</p>
-          <p className="mt-0.5 text-[10px] text-slate-500">{city}, Honduras</p>
+          {clinicAddress && <p className="mt-0.5 text-[10px] text-slate-500">{clinicAddress}</p>}
         </div>
         <div className="flex min-w-0 items-center justify-end gap-3 text-right text-[10px] leading-relaxed text-slate-500">
           {logoBase64 && (

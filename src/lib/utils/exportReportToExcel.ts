@@ -48,6 +48,8 @@ export interface ReportExportMetadata {
   userName?: string;
   userEmail?: string;
   auditLine?: string;
+  clinicName?: string;
+  clinicLocation?: string;
   kpis?: readonly ReportExportKpi[];
   charts?: readonly ReportExportChart[];
 }
@@ -55,7 +57,7 @@ export interface ReportExportMetadata {
 export interface ReportExcelExportOptions extends ReportExportMetadata {
   /** Per-worksheet metadata keyed by worksheet name (overrides top-level options). */
   sheetMetadata?: Record<string, Partial<ReportExportMetadata>>;
-  /** Optional PNG data URL for the Clínica Dental Diamond mark. */
+  /** Optional PNG data URL for the clinic mark. */
   logoBase64?: string;
 }
 
@@ -90,9 +92,6 @@ const COLORS = {
   totalsBorder: 'CBD5E1',
 } as const;
 
-const BRAND_TITLE = 'Clínica Dental Diamond';
-const BRAND_LOCATION = 'San Pedro Sula, Honduras · +504 9498-5346';
-
 function solidFill(argb: string): Fill {
   return { type: 'pattern', pattern: 'solid', fgColor: { argb } };
 }
@@ -119,10 +118,12 @@ function resolveSheetMetadata(
   const sheetTitle = sheetMeta.sheetTitle ?? options.sheetTitle ?? sheet.name;
   const userName = sheetMeta.userName ?? options.userName ?? 'Usuario';
   const userEmail = sheetMeta.userEmail ?? options.userEmail ?? 'sin correo';
-  const auditLine =
-    sheetMeta.auditLine ??
-    options.auditLine ??
-    `Generado por ${userName} (${userEmail}) · Clínica Dental Diamond · ${generatedAt}`;
+  const clinicName = sheetMeta.clinicName ?? options.clinicName ?? '';
+  const clinicLocation = sheetMeta.clinicLocation ?? options.clinicLocation ?? '';
+  const auditParts = [`Generado por ${userName} (${userEmail})`];
+  if (clinicName) auditParts.push(clinicName);
+  auditParts.push(generatedAt);
+  const auditLine = sheetMeta.auditLine ?? options.auditLine ?? auditParts.join(' · ');
   const kpis = sheetMeta.kpis ?? sheet.kpis ?? options.kpis ?? [];
   const charts = sheet.charts ?? sheetMeta.charts ?? options.charts ?? [];
 
@@ -132,6 +133,8 @@ function resolveSheetMetadata(
     rangeLabel,
     generatedAt,
     auditLine,
+    clinicName,
+    clinicLocation,
     kpis,
     charts,
   };
@@ -180,7 +183,7 @@ function renderWorksheet(
 
   // Rows 1–2: branded banner.
   const titleCell = worksheet.getCell(1, 1);
-  titleCell.value = BRAND_TITLE;
+  titleCell.value = meta.clinicName;
   titleCell.font = { name: 'Calibri', size: 15, bold: true, color: { argb: COLORS.ink } };
   titleCell.alignment = { vertical: 'middle', horizontal: 'left' };
   titleCell.border = { bottom: { style: 'medium', color: { argb: COLORS.teal } } };
@@ -192,7 +195,7 @@ function renderWorksheet(
     if (splitCol >= lastCol) splitCol = lastCol - 1;
 
     const leftCell = worksheet.getCell(2, 1);
-    leftCell.value = BRAND_LOCATION;
+    leftCell.value = meta.clinicLocation;
     leftCell.font = { name: 'Calibri', size: 9, color: { argb: COLORS.muted } };
     leftCell.alignment = { vertical: 'middle', horizontal: 'left' };
     if (splitCol > 1) worksheet.mergeCells(2, 1, 2, splitCol);
@@ -204,7 +207,7 @@ function renderWorksheet(
     if (lastCol > splitCol + 1) worksheet.mergeCells(2, splitCol + 1, 2, lastCol);
   } else {
     const subtitleCell = worksheet.getCell(2, 1);
-    subtitleCell.value = `${BRAND_LOCATION} · Reporte del sistema · ${meta.sheetTitle}`;
+    subtitleCell.value = `${meta.clinicLocation ? `${meta.clinicLocation} · ` : ''}Reporte del sistema · ${meta.sheetTitle}`;
     subtitleCell.font = { name: 'Calibri', size: 9, color: { argb: COLORS.muted } };
     subtitleCell.alignment = { vertical: 'middle', horizontal: 'left' };
   }
