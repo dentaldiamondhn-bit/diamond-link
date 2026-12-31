@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { URL } from 'url';
-
-
+import { getActiveClinicLocationForUser } from '@/lib/server/clinicLocation';
+import { getClinicLogo, getClinicName, getClinicAddress } from '@/lib/clinicDisplay';
 
 export async function GET(request: NextRequest) {
   try {
@@ -9,10 +9,23 @@ export async function GET(request: NextRequest) {
     const consentimientoId = searchParams.get('id');
     const patientName = searchParams.get('patient');
     const date = searchParams.get('date');
+    const userId = searchParams.get('userId') || '';
 
     if (!consentimientoId || !patientName || !date) {
       return NextResponse.json({ error: 'Missing required parameters' }, { status: 400 });
     }
+
+    let location = null;
+    try {
+      location = await getActiveClinicLocationForUser(userId);
+    } catch {
+      // Use defaults
+    }
+
+    const clinicName = getClinicName(location);
+    const clinicAddress = getClinicAddress(location);
+    const logoUrl = getClinicLogo(location, 'light');
+    const city = clinicAddress.split(',')[0] || 'San Pedro Sula';
 
     // Simple HTML content to avoid any template issues
     const htmlContent = `<!DOCTYPE html>
@@ -36,8 +49,8 @@ export async function GET(request: NextRequest) {
 </head>
 <body>
     <div class="header">
-        <img src="/Logo.svg" alt="Clínica Dental Diamond" class="logo" />
-        <div class="title">CLINICA DENTAL DIAMOND</div>
+        <img src="${logoUrl}" alt="${clinicName}" class="logo" />
+        <div class="title">${clinicName.toUpperCase()}</div>
         <div class="subtitle">CONSENTIMIENTO INFORMADO</div>
     </div>
     
@@ -45,7 +58,7 @@ export async function GET(request: NextRequest) {
         <p>Yo, <span class="field">${patientName}</span> con el documento de identidad <span class="field">_____________________</span> y que resido en el domicilio <span class="field">__________________________________________</span> por medio del presente documento hago constar lo siguiente.</p>
         
         <div style="margin-left: 30px;">
-            <p>• Que he acudido a la clínica Dental Diamond donde he sido atendido por <span class="field">_________________________</span>.</p>
+            <p>• Que he acudido a la clínica ${clinicName} donde he sido atendido por <span class="field">_________________________</span>.</p>
             <p>• Que se me ha explicado que debo participar en la elaboración de un diagnostico odontológico el cual incluirá un exámen clínico, un examen radiográfico de ser necesario y un expediente clínico con mi información personal. Asi mismo, me ha sido advertido y se me ha explicado claramente los riesgos de salud que ocurrirían al no cumplir con las recomendaciones que el odontólogo me proporcione, liberándolo de toda responsabilidad.</p>
             <p>• Que entiendo que todos los tratamientos NO son gratuitos, ya que conllevan un costo el cual será comunicado previamente a realizar cualquier tratamiento y al llegar a un acuerdo se procederá luego de su cancelación.</p>
             <p>• Autorizo a la clínica antes dicha a la toma de fotografías publicación con fines demostrativos y educativos para posteriormente publicar en redes sociales.</p>

@@ -6,6 +6,7 @@ import { AlertCircle, Check, Copy, Download, FileDown, Loader2, MessageCircle, P
 import { saveAs } from 'file-saver';
 import { cn } from '@/lib/utils';
 import { useTheme } from '@/contexts/ThemeContext';
+import { useActiveClinicLocation } from '@/hooks/useActiveClinicLocation';
 import {
   detectReportPreset,
   getClinicTodayKey,
@@ -215,6 +216,7 @@ export function ExportReportStudioModal({
   isAdminRole,
 }: ExportReportStudioModalProps) {
   const { resolvedTheme } = useTheme();
+  const { location } = useActiveClinicLocation();
 
   const availableSections = useMemo(
     () => EXPORT_SECTIONS.filter((section) => section.id !== 'doctors' || isAdminRole),
@@ -464,13 +466,14 @@ export function ExportReportStudioModal({
     );
   };
 
-  const buildPrintParams = (stamp: string): StudioPrintParams => ({
+  const buildPrintParams = (stamp: string, loc?: typeof location | null): StudioPrintParams => ({
     sections: studioSections,
     rangeLabel,
     generatedAt: stamp,
     auditLine: `Generado por ${user.name || 'Usuario'} (${user.email || 'sin correo'}) · Clínica Dental Diamond · ${stamp}`,
     currencyMode,
     logoBase64: logoBase64 ?? undefined,
+    location: loc ?? undefined,
   });
 
   const buildExcelExportOptions = (stamp: string): ReportExcelExportOptions => {
@@ -500,11 +503,12 @@ export function ExportReportStudioModal({
       generatedAt: stamp,
       entries: studioSections.map((group) => ({ label: group.label, kpis: group.kpis })),
       currencyMode,
+      location,
     });
 
   const handlePrint = () => {
     if (sections.length === 0) return;
-    openPrintIframe(buildPrintHtml(buildPrintParams(getClinicTimestamp())));
+    openPrintIframe(buildPrintHtml(buildPrintParams(getClinicTimestamp(), location)));
   };
 
   const handleDownload = async () => {

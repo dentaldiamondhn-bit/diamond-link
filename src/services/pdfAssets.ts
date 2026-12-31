@@ -1,5 +1,6 @@
 import jsPDF from 'jspdf';
 import { ConteoEstadoEntry } from './presupuestoService';
+import { getClinicLogo, type ClinicLocationDisplay } from '@/lib/clinicDisplay';
 
 let cachedLogoPng: SvgPngResult | null = null;
 let cachedWhatsappIconPng: SvgPngResult | null = null;
@@ -102,9 +103,10 @@ async function renderSvgToPng(svg: string): Promise<SvgPngResult> {
   return { dataUrl: canvas.toDataURL('image/png'), width, height };
 }
 
-export async function getClinicLogoPng(): Promise<SvgPngResult> {
+export async function getClinicLogoPng(location?: ClinicLocationDisplay | null): Promise<SvgPngResult> {
   if (cachedLogoPng) return cachedLogoPng;
-  const res = await fetch('/Logo.svg');
+  const logoUrl = getClinicLogo(location, 'light');
+  const res = await fetch(logoUrl);
   if (!res.ok) throw new Error('No se pudo cargar el logo');
   const svg = await res.text();
   cachedLogoPng = await renderSvgToPng(svg);

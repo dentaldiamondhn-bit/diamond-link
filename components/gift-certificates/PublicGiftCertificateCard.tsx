@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { AlarmClock, CalendarCheck, CheckCircle2, Gift, MessageCircle, XCircle } from 'lucide-react';
 import { formatGiftAmount, formatGiftCertificateDate } from '@/lib/giftCertificates/domain';
 import type { GiftCertificateStatus, PublicGiftCertificate } from '@/lib/giftCertificates/types';
+import { getClinicLogo, getClinicName, getClinicWhatsAppHref, formatClinicPhone } from '@/lib/clinicDisplay';
+import type { ClinicLocationDisplay } from '@/lib/clinicDisplay';
 
 const STATUS_STYLES: Record<GiftCertificateStatus, { label: string; className: string; icon: React.ReactNode }> = {
   active: {
@@ -28,22 +30,28 @@ const STATUS_STYLES: Record<GiftCertificateStatus, { label: string; className: s
 
 interface PublicGiftCertificateCardProps {
   certificate: PublicGiftCertificate;
+  location?: ClinicLocationDisplay | null;
 }
 
-export function PublicGiftCertificateCard({ certificate }: PublicGiftCertificateCardProps) {
+export function PublicGiftCertificateCard({ certificate, location }: PublicGiftCertificateCardProps) {
   const status = STATUS_STYLES[certificate.status];
+  const clinicName = getClinicName(location);
+  const lightLogo = getClinicLogo(location, 'light');
+  const darkLogo = getClinicLogo(location, 'dark');
+  const whatsappHref = getClinicWhatsAppHref(location);
+  const phoneDisplay = formatClinicPhone(location);
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10 dark:bg-slate-950">
       <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-white/[0.08] dark:bg-slate-900 sm:p-8">
         <img
-          src="/Logo-light.svg"
-          alt="Clínica Dental Diamond"
+          src={lightLogo}
+          alt={clinicName}
           className="mx-auto block h-[60px] w-auto object-contain dark:hidden"
         />
         <img
-          src="/Logo.svg"
-          alt="Clínica Dental Diamond"
+          src={darkLogo}
+          alt={clinicName}
           className="mx-auto hidden h-[60px] w-auto object-contain dark:block"
         />
         <h1 className="mt-4 text-xl font-semibold text-slate-900 dark:text-slate-100 sm:text-2xl">
@@ -108,7 +116,7 @@ export function PublicGiftCertificateCard({ certificate }: PublicGiftCertificate
               tarjeta el día de la cita.
             </p>
             <a
-              href="https://wa.me/50494985346"
+              href={whatsappHref}
               target="_blank"
               rel="noopener noreferrer"
               className="mt-3 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500"
@@ -165,7 +173,7 @@ export function PublicGiftCertificateCard({ certificate }: PublicGiftCertificate
           <ul className="mt-2 list-disc space-y-1 pl-4 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
             <li>Válida por 3 meses (90 días) desde la fecha de emisión.</li>
             <li>No reembolsable ni canjeable por efectivo.</li>
-            <li>Requiere cita previa vía WhatsApp al +504 9498-5346.</li>
+            <li>Requiere cita previa vía WhatsApp al {phoneDisplay}.</li>
             <li>Válido únicamente con código QR activo y verificado.</li>
             <li>Transferible a familiares y amigos antes de su canje.</li>
           </ul>

@@ -116,9 +116,20 @@ const odontPieSlicePath = (startAngle: number, endAngle: number, r: number): str
   return `M 0 0 L ${x1} ${y1} A ${r} ${r} 0 ${largeArc} 1 ${x2} ${y2} Z`;
 };
 
+import { getClinicLogo, getClinicName, getClinicAddress, getClinicFooter, formatClinicPhone, getClinicRTN, type ClinicLocationDisplay } from '@/lib/clinicDisplay';
+
 export class ExportService {
-  static async exportToPDF(patient: Patient, consentimientos?: Consentimiento[], odontogram?: Odontogram | null, tratamientosCompletados?: CompletedTreatment[], presupuestos?: Presupuesto[], presupuestoCurrencyMap?: Record<string, string>, orthoVersions?: OrthodonticVersion[]): Promise<void> {
-    const printContent = this.generatePrintContent(patient, consentimientos || [], odontogram, tratamientosCompletados || [], presupuestos || [], presupuestoCurrencyMap || {}, orthoVersions || []);
+  static async exportToPDF(
+    patient: Patient,
+    consentimientos?: Consentimiento[],
+    odontogram?: Odontogram | null,
+    tratamientosCompletados?: CompletedTreatment[],
+    presupuestos?: Presupuesto[],
+    presupuestoCurrencyMap?: Record<string, string>,
+    orthoVersions?: OrthodonticVersion[],
+    location?: ClinicLocationDisplay | null
+  ): Promise<void> {
+    const printContent = this.generatePrintContent(patient, consentimientos || [], odontogram, tratamientosCompletados || [], presupuestos || [], presupuestoCurrencyMap || {}, orthoVersions || [], location);
 
     // Use a hidden iframe instead of window.open for PWA/mobile browser compatibility
     const iframe = document.createElement('iframe');
@@ -162,8 +173,17 @@ export class ExportService {
     }, 5000);
   }
 
-  static exportToHTML(patient: Patient, consentimientos?: Consentimiento[], odontogram?: Odontogram | null, tratamientosCompletados?: CompletedTreatment[], presupuestos?: Presupuesto[], presupuestoCurrencyMap?: Record<string, string>, orthoVersions?: OrthodonticVersion[]): void {
-    const htmlContent = this.generatePrintContent(patient, consentimientos || [], odontogram, tratamientosCompletados || [], presupuestos || [], presupuestoCurrencyMap || {}, orthoVersions || []);
+  static exportToHTML(
+    patient: Patient,
+    consentimientos?: Consentimiento[],
+    odontogram?: Odontogram | null,
+    tratamientosCompletados?: CompletedTreatment[],
+    presupuestos?: Presupuesto[],
+    presupuestoCurrencyMap?: Record<string, string>,
+    orthoVersions?: OrthodonticVersion[],
+    location?: ClinicLocationDisplay | null
+  ): void {
+    const htmlContent = this.generatePrintContent(patient, consentimientos || [], odontogram, tratamientosCompletados || [], presupuestos || [], presupuestoCurrencyMap || {}, orthoVersions || [], location);
     const blob = new Blob([htmlContent], { type: 'text/html' });
     const url = URL.createObjectURL(blob);
     
@@ -190,14 +210,31 @@ export class ExportService {
     URL.revokeObjectURL(url);
   }
 
-  private static generatePrintContent(patient: Patient, consentimientos: Consentimiento[] = [], odontogram?: Odontogram | null, tratamientosCompletados: CompletedTreatment[] = [], presupuestos: Presupuesto[] = [], presupuestoCurrencyMap: Record<string, string> = {}, orthoVersions: OrthodonticVersion[] = []): string {
+  private static generatePrintContent(
+    patient: Patient,
+    consentimientos: Consentimiento[] = [],
+    odontogram?: Odontogram | null,
+    tratamientosCompletados: CompletedTreatment[] = [],
+    presupuestos: Presupuesto[] = [],
+    presupuestoCurrencyMap: Record<string, string> = {},
+    orthoVersions: OrthodonticVersion[] = [],
+    location?: ClinicLocationDisplay | null
+  ): string {
+    const clinicName = getClinicName(location);
+    const clinicAddress = getClinicAddress(location);
+    const clinicFooter = getClinicFooter(location);
+    const clinicPhone = formatClinicPhone(location);
+    const clinicRTN = getClinicRTN(location);
+    const lightLogo = getClinicLogo(location, 'light');
+    const darkLogo = getClinicLogo(location, 'dark');
+    const city = clinicAddress.split(',')[0] || 'San Pedro Sula';
     const field = (label: string, value: string | number | null | undefined, fallback = 'N/A') => `
         <div class="field">
             <span class="field-label">${label}:</span>
             <span class="field-value">${value || fallback}</span>
         </div>`;
 
-    const consentPages = this.generateConsentPages(consentimientos, patient);
+    const consentPages = this.generateConsentPages(consentimientos, patient, city, clinicName);
     const orthoHistorySection = this.generateOrthoHistorySection(orthoVersions);
     const odontogramSection = this.generateOdontogramSection(odontogram);
     const tratamientosSection = this.generateCompletedTreatmentsSection(tratamientosCompletados);
@@ -915,15 +952,15 @@ export class ExportService {
 
     <div class="footer">
         <p>Generado el: ${new Date().toLocaleString('es-ES')}</p>
-        <p><strong>Sistema de Gestion Diamond Link</strong> - Clinica Dental Diamond - app.dentaldiamondhn.com - +504 9498-5346</p>
-        <p>SPS, Barrio Guamilito 6 calle entre 9 y 10 avenida, Plaza Insolh, Local A3</p>
+        <p><strong>Sistema de Gestion Diamond Link</strong> - ${clinicName} - app.dentaldiamondhn.com - ${clinicPhone}</p>
+        <p>${clinicAddress}</p>
     </div>
 </body>
 </html>
     `;
   }
 
-  private static processConsentContent(content: string, patient: Patient, fechaConsentimiento?: string): string {
+  private static processConsentContent(content: string, patient: Patient, fechaConsentimiento?: string, city?: string, clinicName?: string): string {
     if (!content) return content;
 
     const fieldWrap = (value: string) =>
@@ -938,19 +975,22 @@ export class ExportService {
       ? formatConsentDate(fechaConsentimiento) || new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })
       : new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
 
+    const safeCity = city || 'San Pedro Sula';
+    const safeClinicName = clinicName || 'Clínica Dental Diamond';
+
     return content
       .replace(/\{\{PATIENT_NAME\}\}/g, fieldWrap(patient.nombre_completo || '_________________________'))
       .replace(/\{\{PATIENT_ID\}\}/g, fieldWrap(patient.numero_identidad || '_____________________'))
       .replace(/\{\{PATIENT_ADDRESS\}\}/g, fieldWrap(patient.direccion || '__________________________________________'))
       .replace(/\{\{DOCTOR_NAME\}\}/g, fieldWrap(patient.doctor || '_________________________'))
-      .replace(/\{\{CURRENT_DATE\}\}/g, fieldWrap(`San Pedro Sula, ${consentDate}`))
+      .replace(/\{\{CURRENT_DATE\}\}/g, fieldWrap(`${safeCity}, ${consentDate}`))
       .replace(/\{\{REPRESENTANTE_LEGAL\}\}/g, fieldWrap(patient.representante_legal || '_________________________________________'))
       .replace(/\{\{REP_NUMERO_IDENTIDAD\}\}/g, fieldWrap(patient.rep_numero_identidad || '_________________________'))
-      .replace(/\{\{CLINIC_NAME\}\}/g, 'Clínica Dental Diamond HN')
+      .replace(/\{\{CLINIC_NAME\}\}/g, safeClinicName)
       .replace(/\n/g, '<br>');
   }
 
-  private static generateConsentPages(consentimientos: Consentimiento[], patient: Patient): string {
+  private static generateConsentPages(consentimientos: Consentimiento[], patient: Patient, city?: string, clinicName?: string): string {
     if (!consentimientos || consentimientos.length === 0) return '';
 
     const estadoLabel = (estado: string) => {
@@ -970,7 +1010,7 @@ export class ExportService {
         </div>
 
         <div class="consent-content">
-            ${this.processConsentContent(consentimiento.contenido, patient, consentimiento.fecha_consentimiento)}
+            ${this.processConsentContent(consentimiento.contenido, patient, consentimiento.fecha_consentimiento, city, clinicName)}
         </div>
 
         ${consentimiento.descripcion ? `<p style="font-size: 12px; color: #666; margin-top: 8px;">${consentimiento.descripcion}</p>` : ''}

@@ -21,6 +21,8 @@ import { createWhatsAppUrl, formatPhoneDisplay, parsePhoneNumber } from '@/utils
 import { supabase } from '@/lib/supabase';
 import { useUser } from '@clerk/nextjs';
 import { SimpleTimezoneFix } from '@/services/simpleTimezoneFix';
+import { useActiveClinicLocation } from '@/hooks/useActiveClinicLocation';
+import { getClinicName, getClinicAddress, getClinicFooter, formatClinicPhone, getClinicLogo, type ClinicLocationDisplay } from '@/lib/clinicDisplay';
 import HistoricalBanner from '@/components/HistoricalBanner';
 import AnimatedWhatsApp from '@/components/AnimatedWhatsApp';
 import AnimatedUser from '@/components/AnimatedUser';
@@ -75,6 +77,7 @@ export default function PatientPreviewPage() {
   const params = useParams();
   const router = useRouter();
   const { user, isLoaded } = useUser();
+  const { location } = useActiveClinicLocation();
   const [patient, setPatient] = useState<Patient | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -581,11 +584,13 @@ export default function PatientPreviewPage() {
     } catch (error) {
       console.error('Error cargando el icono de WhatsApp para el PDF:', error);
     }
+    const clinicName = getClinicName(location);
+    const clinicPhone = formatClinicPhone(location);
     const footerLegend = (pdf: jsPDF, y: number) => {
       const fontSize = 9;
       const boldPart = 'Sistema de Gestion Diamond Link';
-      const midPart = ' - Clinica Dental Diamond - app.dentaldiamondhn.com - ';
-      const phonePart = ' +504 9498-5346';
+      const midPart = ` - ${clinicName} - app.dentaldiamondhn.com - `;
+      const phonePart = ` ${clinicPhone}`;
       const iconSize = 4.25;
       const gap = 1;
       pdf.setFontSize(fontSize);
@@ -645,7 +650,8 @@ export default function PatientPreviewPage() {
         : hasUSD ? `$${formatPresupuestoNumber(usdTotal)}` : `L ${formatPresupuestoNumber(hnlTotal)}`;
 
       const statusText = getPresupuestoStatusInfo(quote.status).text;
-      const message = `Hola ${(quote.patient_name || '').split(' ')[0]}, le comparto su presupuesto de la Clinica Dental Diamond:\n\nFecha: ${formatPresupuestoDate(quote.quote_date || quote.created_at)}\n${quote.treatment_description ? `Tratamiento: ${quote.treatment_description}\n` : ''}Total: ${totals}\nEstado: ${statusText}\n\nQuedamos a su disposicion.`;
+      const clinicName = getClinicName(location);
+      const message = `Hola ${(quote.patient_name || '').split(' ')[0]}, le comparto su presupuesto de la ${clinicName}:\n\nFecha: ${formatPresupuestoDate(quote.quote_date || quote.created_at)}\n${quote.treatment_description ? `Tratamiento: ${quote.treatment_description}\n` : ''}Total: ${totals}\nEstado: ${statusText}\n\nQuedamos a su disposicion.`;
 
       const file = new File([pdfBlob], filename, { type: 'application/pdf' });
       const nav = navigator as any;
@@ -653,7 +659,7 @@ export default function PatientPreviewPage() {
       // Mobile: share the PDF file directly to WhatsApp via the Web Share API
       if (nav.share && nav.canShare && nav.canShare({ files: [file] })) {
         try {
-          await nav.share({ files: [file], title: 'Presupuesto - Clinica Dental Diamond', text: message });
+          await nav.share({ files: [file], title: `Presupuesto - ${clinicName}`, text: message });
           return;
         } catch (shareError: any) {
           if (shareError?.name === 'AbortError') return;
@@ -723,15 +729,19 @@ export default function PatientPreviewPage() {
       ? formatConsentDate(fechaConsentimiento) || new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })
       : new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
 
+    const clinicName = getClinicName(location);
+    const clinicAddress = getClinicAddress(location);
+    const city = clinicAddress.split(',')[0] || 'San Pedro Sula';
+
     return content
       .replace(/\{\{PATIENT_NAME\}\}/g, field(patient.nombre_completo || '_________________________'))
       .replace(/\{\{PATIENT_ID\}\}/g, field(patient.numero_identidad || '_____________________'))
       .replace(/\{\{PATIENT_ADDRESS\}\}/g, field(patient.direccion || '__________________________________________'))
       .replace(/\{\{DOCTOR_NAME\}\}/g, field(patient.doctor || '_________________________'))
-      .replace(/\{\{CURRENT_DATE\}\}/g, field(`San Pedro Sula, ${consentDate}`))
+      .replace(/\{\{CURRENT_DATE\}\}/g, field(`${city}, ${consentDate}`))
       .replace(/\{\{REPRESENTANTE_LEGAL\}\}/g, field(patient.representante_legal || '_________________________________________'))
       .replace(/\{\{REP_NUMERO_IDENTIDAD\}\}/g, field(patient.rep_numero_identidad || '_________________________'))
-      .replace(/\{\{CLINIC_NAME\}\}/g, 'Clínica Dental Diamond HN')
+      .replace(/\{\{CLINIC_NAME\}\}/g, clinicName)
       .replace(/\n/g, '<br>');
   };
 
@@ -1579,8 +1589,8 @@ export default function PatientPreviewPage() {
                 <div className="flex items-start justify-between gap-4 px-6 pt-6">
                   <div className="flex items-center space-x-3">
                     <img 
-                      src="/Logo.svg" 
-                      alt="Clínica Dental Diamond" 
+                      src={getClinicLogo(location, 'light')} 
+                      alt={getClinicName(location)} 
                       className="w-10 h-10"
                     />
                     <div>
@@ -2123,9 +2133,9 @@ export default function PatientPreviewPage() {
       <footer className="mt-10 pt-6 border-t border-gray-200 dark:border-gray-700 text-center text-xs text-gray-500 dark:text-gray-400 space-y-1">
         <p>
           <span className="font-semibold text-gray-700 dark:text-gray-300">Sistema de Gestion Diamond Link</span>
-          {' - '}Clinica Dental Diamond - app.dentaldiamondhn.com - +504 9498-5346
+          {' - '}{getClinicName(location)} - app.dentaldiamondhn.com - {formatClinicPhone(location)}
         </p>
-        <p>SPS, Barrio Guamilito 6 calle entre 9 y 10 avenida, Plaza Insolh, Local A3</p>
+        <p>{getClinicAddress(location)}</p>
       </footer>
 
       {/* Export Modal */}

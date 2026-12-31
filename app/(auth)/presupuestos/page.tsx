@@ -16,6 +16,8 @@ import { Odontogram, DienteData } from '@/types/odontogram';
 import { parseConteoPorEstado } from '@/services/presupuestoService';
 import { getClinicLogoPng, getWhatsappIconPng, SvgPngResult, drawConteoBadges } from '@/services/pdfAssets';
 import jsPDF from 'jspdf';
+import { useActiveClinicLocation } from '@/hooks/useActiveClinicLocation';
+import { getClinicName, formatClinicPhone } from '@/lib/clinicDisplay';
 import AnimatedWhatsApp from '@/components/AnimatedWhatsApp';
 import AnimatedRubish from '@/components/AnimatedRubish';
 
@@ -53,6 +55,7 @@ export default function PresupuestosPage() {
 function PresupuestosPageContent() {
   const { userRole, isLoaded } = useRoleBasedAccess();
   const { user } = useUser();
+  const { location } = useActiveClinicLocation();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { bypassHistoricalMode, setBypassHistoricalMode, loadPatientSettings, savePatientSettings } = useHistoricalMode();
@@ -1014,11 +1017,13 @@ function PresupuestosPageContent() {
     } catch (error) {
       console.error('Error cargando el icono de WhatsApp para el PDF:', error);
     }
+    const clinicName = getClinicName(location);
+    const clinicPhone = formatClinicPhone(location);
     const footerLegend = (pdf: jsPDF, y: number) => {
       const fontSize = 9;
       const boldPart = 'Sistema de Gestion Diamond Link';
-      const midPart = ' - Clinica Dental Diamond - app.dentaldiamondhn.com - ';
-      const phonePart = ' +504 9498-5346';
+      const midPart = ` - ${clinicName} - app.dentaldiamondhn.com - `;
+      const phonePart = ` ${clinicPhone}`;
       const iconSize = 4.25;
       const gap = 1;
       pdf.setFontSize(fontSize);
@@ -1077,7 +1082,8 @@ function PresupuestosPageContent() {
         ? `L ${formatNumber(hnlTotal)} / $${formatNumber(usdTotal)}`
         : hasUSD ? `$${formatNumber(usdTotal)}` : `L ${formatNumber(hnlTotal)}`;
 
-      const message = `Hola ${(quote.patient_name || '').split(' ')[0]}, le comparto su presupuesto de la Clinica Dental Diamond:\n\nFecha: ${formatDate(getQuoteDisplayDate(quote))}\n${quote.treatment_description ? `Tratamiento: ${quote.treatment_description}\n` : ''}Total: ${totals}\nEstado: ${getStatusText(quote.status)}\n\nQuedamos a su disposicion.`;
+      const clinicName = getClinicName(location);
+      const message = `Hola ${(quote.patient_name || '').split(' ')[0]}, le comparto su presupuesto de la ${clinicName}:\n\nFecha: ${formatDate(getQuoteDisplayDate(quote))}\n${quote.treatment_description ? `Tratamiento: ${quote.treatment_description}\n` : ''}Total: ${totals}\nEstado: ${getStatusText(quote.status)}\n\nQuedamos a su disposicion.`;
 
       const file = new File([pdfBlob], filename, { type: 'application/pdf' });
       const nav = navigator as any;
@@ -1087,7 +1093,7 @@ function PresupuestosPageContent() {
       // on web, attaching a file to WhatsApp is only possible via navigator.share.
       if (nav.share && nav.canShare && nav.canShare({ files: [file] })) {
         try {
-          await nav.share({ files: [file], title: 'Presupuesto - Clinica Dental Diamond', text: message });
+          await nav.share({ files: [file], title: `Presupuesto - ${clinicName}`, text: message });
         } catch (shareError: any) {
           if (shareError?.name === 'AbortError') return;
           console.error('Error al compartir:', shareError);

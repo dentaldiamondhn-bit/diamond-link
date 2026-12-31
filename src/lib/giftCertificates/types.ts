@@ -50,6 +50,7 @@ export interface PublicGiftCertificate {
   redeemedAt: string | null;
   redeemedPatientName: string | null;
   redeemedTreatmentName: string | null;
+  issuedByUserId: string;
 }
 
 export interface GiftRedemptionAmounts {

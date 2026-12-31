@@ -14,8 +14,11 @@ import { getPatientType } from '../../../../utils/patientTypeUtils';
 import { useUser } from '@clerk/nextjs';
 import HistoricalBanner from '../../../../components/HistoricalBanner';
 import { CONSENT_TEMPLATES, getConsentTemplate } from '../../../../utils/consentTemplates';
+import { useActiveClinicLocation } from '@/hooks/useActiveClinicLocation';
+import { getClinicName, getClinicAddress, getClinicLogo, formatClinicPhone } from '@/lib/clinicDisplay';
 
 export default function ConsentimientoDocument() {
+  const { location } = useActiveClinicLocation();
   const [patient, setPatient] = useState<Patient | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -382,13 +385,13 @@ export default function ConsentimientoDocument() {
             {/* Logo and Clinic Header */}
             <div className="flex items-center space-x-4 mb-8">
               <img 
-                src="/Logo.svg" 
-                alt="Clínica Dental Diamond" 
+                src={getClinicLogo(location, 'light')} 
+                alt={getClinicName(location)} 
                 className="w-16 h-16"
               />
               <div>
                 <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
-                  CLINICA DENTAL DIAMOND
+                  {getClinicName(location).toUpperCase()}
                 </h1>
               </div>
             </div>
@@ -433,9 +436,11 @@ export default function ConsentimientoDocument() {
                   const currentDateDisplay = consentCreationDate
                     ? formatConsentDate(consentCreationDate) || new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })
                     : new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
+                  const clinicAddress = getClinicAddress(location);
+                  const city = clinicAddress.split(',')[0] || 'San Pedro Sula';
                   content = content.replace(
                     /\{\{CURRENT_DATE\}\}/g, 
-                    `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">San Pedro Sula, ${currentDateDisplay}</span>`
+                    `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${city}, ${currentDateDisplay}</span>`
                   );
                   
                   content = content.replace(

@@ -19,6 +19,7 @@ import {
 } from './reportExports.ts';
 import { CLINIC_TIME_ZONE } from './dateRange.ts';
 import { isCashFinancialTransaction } from './nonCash.ts';
+import { getClinicName, getClinicAddress, getClinicFooter, formatClinicPhone, getClinicLogo, type ClinicLocationDisplay } from '@/lib/clinicDisplay';
 
 export type ExportFormat = 'xlsx' | 'pdf' | 'csv';
 export type ExportCurrencyMode = 'hnl' | 'usd' | 'dual';
@@ -567,6 +568,7 @@ export interface StudioPrintParams {
   currencyMode?: ExportCurrencyMode;
   usdToHnlRate?: number;
   logoBase64?: string;
+  location?: ClinicLocationDisplay | null;
 }
 
 function escapeHtml(value: unknown): string {
@@ -648,15 +650,21 @@ export function buildPrintHtml(params: StudioPrintParams): string {
       return `<div class="section"><h2>${escapeHtml(section.label)}</h2>${kpisHtml}${chartsHtml}${sheetsHtml}</div>`;
     })
     .join('');
+
   const logoHtml = params.logoBase64
-    ? `<img class="logo" src="${escapeHtml(params.logoBase64)}" alt="Clínica Dental Diamond" />`
+    ? `<img class="logo" src="${escapeHtml(params.logoBase64)}" alt="${escapeHtml(getClinicName(params.location))}" />`
     : '';
+
+  const clinicName = getClinicName(params.location);
+  const clinicAddress = getClinicAddress(params.location);
+  const clinicPhone = formatClinicPhone(params.location);
+  const clinicCity = clinicAddress.split(',')[0] || 'San Pedro Sula';
 
   return `<!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="utf-8" />
-<title>Reporte — Clínica Dental Diamond</title>
+<title>Reporte — ${escapeHtml(clinicName)}</title>
 <style>
   @page { size: letter; margin: 12mm; }
   * { box-sizing: border-box; }
@@ -692,12 +700,12 @@ export function buildPrintHtml(params: StudioPrintParams): string {
 <body>
 <div class="brand">
   <div>
-    <h1>Clínica Dental Diamond</h1>
-    <div class="tagline">San Pedro Sula, Honduras</div>
+    <h1>${escapeHtml(clinicName)}</h1>
+    <div class="tagline">${escapeHtml(clinicCity)}, Honduras</div>
   </div>
   <div class="brand-right">
     ${logoHtml}
-    <div class="contact">+504 9498-5346<br />Reporte del sistema de gestión clínica</div>
+    <div class="contact">${escapeHtml(clinicPhone)}<br />Reporte del sistema de gestión clínica</div>
   </div>
 </div>
 <div class="doc-meta"><strong>${escapeHtml(params.sections.map((s) => s.label).join(' + ') || 'Reporte')}</strong> · Periodo: ${escapeHtml(params.rangeLabel)} · Generado: ${escapeHtml(params.generatedAt)}</div>
@@ -717,11 +725,13 @@ export function buildStudioShareSummary(input: {
   entries: ReadonlyArray<{ label: string; kpis: StudioKpi[] }>;
   currencyMode?: ExportCurrencyMode;
   usdToHnlRate?: number;
+  location?: ClinicLocationDisplay | null;
 }): string {
   const mode = input.currencyMode || 'hnl';
   const rate = input.usdToHnlRate && input.usdToHnlRate > 0 ? input.usdToHnlRate : USD_TO_HNL_FALLBACK_RATE;
+  const clinicName = getClinicName(input.location);
   const lines: string[] = [
-    '*Clínica Dental Diamond* — Reporte',
+    `*${clinicName}* — Reporte`,
     `Periodo: ${input.rangeLabel}`,
   ];
   for (const entry of input.entries) {
