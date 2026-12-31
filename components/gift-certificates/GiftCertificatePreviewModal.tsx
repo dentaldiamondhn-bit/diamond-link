@@ -13,6 +13,7 @@ import { buildGiftCertificateVerificationUrl, formatGiftAmount, formatGiftCertif
 import { createGiftCertificateQrDataUrl } from '@/lib/giftCertificates/qr';
 import { exportGiftCertificateJpg, exportGiftCertificatePdf } from '@/lib/giftCertificates/download';
 import { GiftCertificateCanvas } from '@/components/gift-certificates/GiftCertificateCanvas';
+import { useActiveClinicLocation } from '@/hooks/useActiveClinicLocation';
 import type { GiftCertificateRenderModel, GiftCertificateRecord } from '@/lib/giftCertificates/types';
 
 type QrState = 'idle' | 'loading' | 'ready' | 'error';
@@ -29,6 +30,7 @@ const ACTION_BUTTON_CLASS =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500 disabled:cursor-not-allowed disabled:opacity-50';
 
 export function GiftCertificatePreviewModal({ record, onClose }: GiftCertificatePreviewModalProps) {
+  const { location, loading: locationLoading } = useActiveClinicLocation();
   const [qrState, setQrState] = useState<QrState>('idle');
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [renderReady, setRenderReady] = useState(false);
@@ -76,8 +78,12 @@ export function GiftCertificatePreviewModal({ record, onClose }: GiftCertificate
 
   const renderModel: GiftCertificateRenderModel | null = useMemo(() => {
     if (!record || !qrDataUrl) return null;
-    return buildGiftCertificateRenderModel(record, { qrDataUrl, baseUrl });
-  }, [record, qrDataUrl, baseUrl]);
+    return buildGiftCertificateRenderModel(record, { qrDataUrl, baseUrl, location });
+  }, [record, qrDataUrl, baseUrl, location]);
+
+  useEffect(() => {
+    setRenderReady(false);
+  }, [renderModel]);
 
   const retryQr = () => {
     if (!record) return;
@@ -117,9 +123,10 @@ export function GiftCertificatePreviewModal({ record, onClose }: GiftCertificate
     if (!canvas) setRenderReady(false);
   }, []);
 
-  const downloadsEnabled = Boolean(record) && qrState === 'ready' && renderReady && Boolean(qrDataUrl);
+  const downloadsEnabled =
+    Boolean(record) && !locationLoading && qrState === 'ready' && renderReady && Boolean(qrDataUrl);
 
-  const whatsappMessage = record ? buildGiftWhatsAppMessage(record, verificationUrl) : '';
+  const whatsappMessage = record ? buildGiftWhatsAppMessage(record, verificationUrl, location) : '';
   const whatsappUrl = record ? buildGiftWhatsAppShareUrl(whatsappMessage, record.purchaser_phone) : '#';
 
   return (

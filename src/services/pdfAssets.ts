@@ -2,7 +2,7 @@ import jsPDF from 'jspdf';
 import { ConteoEstadoEntry } from './presupuestoService';
 import { getClinicLogo, type ClinicLocationDisplay } from '@/lib/clinicDisplay';
 
-let cachedLogoPng: SvgPngResult | null = null;
+const cachedLogoPngByUrl = new Map<string, SvgPngResult>();
 let cachedWhatsappIconPng: SvgPngResult | null = null;
 
 export interface SvgPngResult {
@@ -103,14 +103,47 @@ async function renderSvgToPng(svg: string): Promise<SvgPngResult> {
   return { dataUrl: canvas.toDataURL('image/png'), width, height };
 }
 
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('No se pudo leer el logo'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function getImageDimensions(src: string): Promise<{ width: number; height: number }> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
+    img.onerror = () => reject(new Error('No se pudo cargar el logo'));
+    img.src = src;
+  });
+}
+
 export async function getClinicLogoPng(location?: ClinicLocationDisplay | null): Promise<SvgPngResult> {
-  if (cachedLogoPng) return cachedLogoPng;
   const logoUrl = getClinicLogo(location, 'light');
+  const cached = cachedLogoPngByUrl.get(logoUrl);
+  if (cached) return cached;
+
   const res = await fetch(logoUrl);
   if (!res.ok) throw new Error('No se pudo cargar el logo');
-  const svg = await res.text();
-  cachedLogoPng = await renderSvgToPng(svg);
-  return cachedLogoPng;
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const isSvg = contentType.includes('svg') || /\.svg(\?|$)/i.test(logoUrl);
+
+  let result: SvgPngResult;
+  if (isSvg) {
+    const svg = await res.text();
+    result = await renderSvgToPng(svg);
+  } else {
+    const blob = await res.blob();
+    const dataUrl = await blobToDataUrl(blob);
+    const { width, height } = await getImageDimensions(dataUrl);
+    result = { dataUrl, width, height };
+  }
+
+  cachedLogoPngByUrl.set(logoUrl, result);
+  return result;
 }
 
 export async function getWhatsappIconPng(): Promise<SvgPngResult> {

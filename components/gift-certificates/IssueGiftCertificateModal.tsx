@@ -12,6 +12,7 @@ import { TreatmentService } from '@/services/treatmentService';
 import { currencyConversionService } from '@/services/currencyConversionService';
 import { buildE164, splitStoredPhone, validatePhoneNumber } from '@/lib/contacts/phoneUtils';
 import { GiftCertificateCanvas } from '@/components/gift-certificates/GiftCertificateCanvas';
+import { useActiveClinicLocation } from '@/hooks/useActiveClinicLocation';
 import { PatientSearchInput, type PatientSearchPick } from '@/components/gift-certificates/PatientSearchInput';
 import { PhoneField, type PhoneFieldValue } from '@/components/gift-certificates/PhoneField';
 import {
@@ -68,6 +69,7 @@ interface IssueGiftCertificateModalProps {
 }
 
 export function IssueGiftCertificateModal({ open, onClose, onIssued }: IssueGiftCertificateModalProps) {
+  const { location } = useActiveClinicLocation();
   const [beneficiaryName, setBeneficiaryName] = useState('');
   const [purchaserName, setPurchaserName] = useState('');
   const [purchaserPhone, setPurchaserPhone] = useState<PhoneFieldValue>({ country: '504', national: '' });
@@ -219,8 +221,9 @@ export function IssueGiftCertificateModal({ open, onClose, onIssued }: IssueGift
           dedication: dedication.trim() || undefined,
         },
         draftNowRef.current,
+        location,
       ),
-    [beneficiaryName, purchaserName, coverageType, selectedTreatmentName, amountText, dedication],
+    [beneficiaryName, purchaserName, coverageType, selectedTreatmentName, amountText, dedication, location],
   );
 
   const resetForm = () => {

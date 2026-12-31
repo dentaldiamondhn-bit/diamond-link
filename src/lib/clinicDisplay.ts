@@ -68,6 +68,11 @@ export function getClinicName(location: ClinicLocation | ClinicLocationDisplay |
   return loc.name;
 }
 
+export function replaceLegacyClinicName(content: string, clinicName: string): string {
+  if (!content || !clinicName) return content;
+  return content.replace(/cl[ií]nica dental diamond/gi, clinicName);
+}
+
 export function getClinicRTN(location: ClinicLocation | ClinicLocationDisplay | null | undefined): string {
   const loc = normalizeLocation(location);
   return loc.rtn ?? '';

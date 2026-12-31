@@ -116,7 +116,7 @@ const odontPieSlicePath = (startAngle: number, endAngle: number, r: number): str
   return `M 0 0 L ${x1} ${y1} A ${r} ${r} 0 ${largeArc} 1 ${x2} ${y2} Z`;
 };
 
-import { getClinicLogo, getClinicName, getClinicAddress, getClinicFooter, formatClinicPhone, getClinicRTN, type ClinicLocationDisplay } from '@/lib/clinicDisplay';
+import { getClinicLogo, getClinicName, getClinicAddress, getClinicFooter, formatClinicPhone, getClinicRTN, replaceLegacyClinicName, type ClinicLocationDisplay } from '@/lib/clinicDisplay';
 
 export class ExportService {
   static async exportToPDF(
@@ -978,7 +978,7 @@ export class ExportService {
     const safeCity = city || 'San Pedro Sula';
     const safeClinicName = clinicName || 'Clínica Dental Diamond';
 
-    return content
+    return replaceLegacyClinicName(content, safeClinicName)
       .replace(/\{\{PATIENT_NAME\}\}/g, fieldWrap(patient.nombre_completo || '_________________________'))
       .replace(/\{\{PATIENT_ID\}\}/g, fieldWrap(patient.numero_identidad || '_____________________'))
       .replace(/\{\{PATIENT_ADDRESS\}\}/g, fieldWrap(patient.direccion || '__________________________________________'))

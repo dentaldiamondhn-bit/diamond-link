@@ -448,7 +448,7 @@ export default function PatientPreviewPage() {
     // Header
     let headerY = 30;
     try {
-      const logoPng = await getClinicLogoPng();
+      const logoPng = await getClinicLogoPng(location);
       const logoSize = 24;
       pdf.addImage(logoPng.dataUrl, 'PNG', pageWidth / 2 - logoSize / 2, 8, logoSize, logoSize);
       headerY = 44;
@@ -457,7 +457,7 @@ export default function PatientPreviewPage() {
     }
     pdf.setFontSize(18);
     pdf.setFont('helvetica', 'bold');
-    pdf.text('CLINICA DENTAL DIAMOND', pageWidth / 2, headerY, { align: 'center' });
+    pdf.text(getClinicName(location).toUpperCase(), pageWidth / 2, headerY, { align: 'center' });
     pdf.setFontSize(14);
     pdf.text('DETALLES DEL PRESUPUESTO', pageWidth / 2, headerY + 10, { align: 'center' });
     pdf.setDrawColor(10, 77, 74);
@@ -748,7 +748,7 @@ export default function PatientPreviewPage() {
 
   const handlePrint = () => {
     if (patient) {
-      ExportService.exportToPDF(patient, consentimientos, odontogram, tratamientosCompletados, presupuestos, presupuestosCurrencyMap, orthoVersions);
+      ExportService.exportToPDF(patient, consentimientos, odontogram, tratamientosCompletados, presupuestos, presupuestosCurrencyMap, orthoVersions, location);
     }
   };
 
@@ -757,10 +757,10 @@ export default function PatientPreviewPage() {
     
     switch (format) {
       case 'pdf':
-        ExportService.exportToPDF(patient, consentimientos, odontogram, tratamientosCompletados, presupuestos, presupuestosCurrencyMap, orthoVersions);
+        ExportService.exportToPDF(patient, consentimientos, odontogram, tratamientosCompletados, presupuestos, presupuestosCurrencyMap, orthoVersions, location);
         break;
       case 'html':
-        ExportService.exportToHTML(patient, consentimientos, odontogram, tratamientosCompletados, presupuestos, presupuestosCurrencyMap, orthoVersions);
+        ExportService.exportToHTML(patient, consentimientos, odontogram, tratamientosCompletados, presupuestos, presupuestosCurrencyMap, orthoVersions, location);
         break;
       case 'json':
         ExportService.exportToJSON(patient);
@@ -1596,7 +1596,7 @@ export default function PatientPreviewPage() {
                     />
                     <div>
                       <h4 className="text-lg font-bold text-gray-900 dark:text-white">
-                        CLINICA DENTAL DIAMOND
+                        {getClinicName(location).toUpperCase()}
                       </h4>
                       <p className="text-sm text-gray-500 dark:text-gray-400">
                         {consentimiento.nombre_consentimiento}

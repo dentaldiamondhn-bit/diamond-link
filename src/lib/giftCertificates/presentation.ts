@@ -7,7 +7,7 @@ import {
   formatGiftCertificateDate,
 } from './domain.ts';
 import type { GiftCertificateRecord, GiftCertificateRenderModel } from './types.ts';
-import { getClinicLogo, getClinicName, getClinicFooter, getClinicWhatsAppHref, formatClinicPhone, type ClinicLocationDisplay } from '@/lib/clinicDisplay';
+import { getClinicLogo, getClinicName, getClinicFooter, formatClinicPhone, type ClinicLocationDisplay } from '@/lib/clinicDisplay';
 
 const DRAFT_FOLIO = 'CDD-GIFT-••••-••••';
 const DRAFT_BENEFICIARY_PLACEHOLDER = 'Nombre del beneficiario';
@@ -33,11 +33,9 @@ export function buildGiftCertificateRenderModel(
 ): GiftCertificateRenderModel {
   const isTreatment = record.coverage_type === 'treatment';
   const location = options.location ?? null;
-  const clinicName = getClinicName(location);
   const clinicFooter = getClinicFooter(location);
   const phoneDisplay = formatClinicPhone(location);
-  const whatsappHref = getClinicWhatsAppHref(location);
-  const lightLogo = getClinicLogo(location, 'light');
+  const darkLogo = getClinicLogo(location, 'dark');
 
   return {
     isDraft: false,
@@ -55,7 +53,7 @@ export function buildGiftCertificateRenderModel(
     contact: getContact(phoneDisplay),
     verificationUrl: buildGiftCertificateVerificationUrl(record.token, options.baseUrl),
     qrDataUrl: options.qrDataUrl ?? null,
-    logoUrl: lightLogo,
+    logoUrl: darkLogo,
   };
 }
 
@@ -76,10 +74,9 @@ export function buildDraftGiftCertificateRenderModel(
     ? draft.amountHnl
     : null;
 
-  const clinicName = getClinicName(location);
   const clinicFooter = getClinicFooter(location);
   const phoneDisplay = formatClinicPhone(location);
-  const lightLogo = getClinicLogo(location, 'light');
+  const darkLogo = getClinicLogo(location, 'dark');
 
   return {
     isDraft: true,
@@ -97,13 +94,12 @@ export function buildDraftGiftCertificateRenderModel(
     contact: getContact(phoneDisplay),
     verificationUrl: '',
     qrDataUrl: null,
-    logoUrl: lightLogo,
+    logoUrl: darkLogo,
   };
 }
 
 export function buildGiftWhatsAppMessage(record: GiftCertificateRecord, verificationUrl: string, location?: ClinicLocationDisplay | null): string {
   const clinicName = getClinicName(location);
-  const phoneDisplay = formatClinicPhone(location);
 
   const lines = [
     `¡Hola! Te comparto una Tarjeta de Regalo Digital de ${clinicName}.`,

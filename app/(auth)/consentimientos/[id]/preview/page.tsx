@@ -13,7 +13,7 @@ import { getRecordCategoryInfo } from '../../../../../utils/recordCategoryUtils'
 import HistoricalBanner from '../../../../../components/HistoricalBanner';
 import HistoricalBadge from '../../../../../components/HistoricalBadge';
 import { useActiveClinicLocation } from '@/hooks/useActiveClinicLocation';
-import { getClinicName, getClinicAddress, getClinicLogo, formatClinicPhone } from '@/lib/clinicDisplay';
+import { getClinicName, getClinicAddress, getClinicLogo, formatClinicPhone, replaceLegacyClinicName } from '@/lib/clinicDisplay';
 
 export default function ConsentimientoPreview() {
   const { location } = useActiveClinicLocation();
@@ -91,9 +91,10 @@ export default function ConsentimientoPreview() {
       const pdf = new jsPDF();
       
       // Add title (skip logo for now to ensure PDF works)
+      const clinicName = getClinicName(location);
       pdf.setFontSize(20);
       pdf.setFont('helvetica', 'bold');
-      pdf.text('CLINICA DENTAL DIAMOND', 105, 25, { align: 'center' });
+      pdf.text(clinicName.toUpperCase(), 105, 25, { align: 'center' });
       pdf.text('CONSENTIMIENTO INFORMADO', 105, 35, { align: 'center' });
       
       // Add patient info
@@ -103,7 +104,6 @@ export default function ConsentimientoPreview() {
       pdf.text(`y que resido en el domicilio ${patient.direccion}`, 20, 80);
       pdf.text('por medio del presente documento hago constar lo siguiente.', 20, 90);
       
-      const clinicName = getClinicName(location);
       // Add consentimiento points
       pdf.text(`• Que he acudido a la clínica ${clinicName} donde he sido atendido por`, 30, 110);
       pdf.text(`${patient.doctor}.`, 30, 120);
@@ -226,7 +226,7 @@ export default function ConsentimientoPreview() {
     const clinicAddress = getClinicAddress(location);
     const city = clinicAddress.split(',')[0] || 'San Pedro Sula';
 
-    let processed = content
+    let processed = replaceLegacyClinicName(content, clinicName)
       .replace(/\{\{PATIENT_NAME\}\}/g, `<span class='font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block'>${patient.nombre_completo || '_________________________'}</span>`)
       .replace(/\{\{PATIENT_ID\}\}/g, `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${patient.numero_identidad || '_____________________'}</span>`)
       .replace(/\{\{PATIENT_ADDRESS\}\}/g, `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${patient.direccion || '__________________________________________'}</span>`)
