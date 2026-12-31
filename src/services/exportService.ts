@@ -116,7 +116,7 @@ const odontPieSlicePath = (startAngle: number, endAngle: number, r: number): str
   return `M 0 0 L ${x1} ${y1} A ${r} ${r} 0 ${largeArc} 1 ${x2} ${y2} Z`;
 };
 
-import { getClinicLogo, getClinicName, getClinicAddress, getClinicCity, getClinicFooter, formatClinicPhone, getClinicRTN, replaceLegacyClinicName, type ClinicLocationDisplay } from '@/lib/clinicDisplay';
+import { getClinicLogo, getClinicName, getClinicAddress, getClinicCity, getClinicFooter, formatClinicPhone, getClinicRTN, type ClinicLocationDisplay } from '@/lib/clinicDisplay';
 
 export class ExportService {
   static async exportToPDF(
@@ -234,7 +234,7 @@ export class ExportService {
             <span class="field-value">${value || fallback}</span>
         </div>`;
 
-    const consentPages = this.generateConsentPages(consentimientos, patient, city, clinicName);
+    const consentPages = this.generateConsentPages(consentimientos, patient, city);
     const orthoHistorySection = this.generateOrthoHistorySection(orthoVersions);
     const odontogramSection = this.generateOdontogramSection(odontogram);
     const tratamientosSection = this.generateCompletedTreatmentsSection(tratamientosCompletados);
@@ -960,7 +960,7 @@ export class ExportService {
     `;
   }
 
-  private static processConsentContent(content: string, patient: Patient, fechaConsentimiento?: string, city?: string, clinicName?: string): string {
+  private static processConsentContent(content: string, patient: Patient, fechaConsentimiento?: string, city?: string): string {
     if (!content) return content;
 
     const fieldWrap = (value: string) =>
@@ -976,9 +976,8 @@ export class ExportService {
       : new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
 
     const safeCity = city?.trim() ?? '';
-    const safeClinicName = clinicName?.trim() ?? '';
 
-    return replaceLegacyClinicName(content, safeClinicName)
+    return content
       .replace(/\{\{PATIENT_NAME\}\}/g, fieldWrap(patient.nombre_completo || '_________________________'))
       .replace(/\{\{PATIENT_ID\}\}/g, fieldWrap(patient.numero_identidad || '_____________________'))
       .replace(/\{\{PATIENT_ADDRESS\}\}/g, fieldWrap(patient.direccion || '__________________________________________'))
@@ -986,11 +985,10 @@ export class ExportService {
       .replace(/\{\{CURRENT_DATE\}\}/g, fieldWrap(`${safeCity ? `${safeCity}, ` : ''}${consentDate}`))
       .replace(/\{\{REPRESENTANTE_LEGAL\}\}/g, fieldWrap(patient.representante_legal || '_________________________________________'))
       .replace(/\{\{REP_NUMERO_IDENTIDAD\}\}/g, fieldWrap(patient.rep_numero_identidad || '_________________________'))
-      .replace(/\{\{CLINIC_NAME\}\}/g, safeClinicName)
       .replace(/\n/g, '<br>');
   }
 
-  private static generateConsentPages(consentimientos: Consentimiento[], patient: Patient, city?: string, clinicName?: string): string {
+  private static generateConsentPages(consentimientos: Consentimiento[], patient: Patient, city?: string): string {
     if (!consentimientos || consentimientos.length === 0) return '';
 
     const estadoLabel = (estado: string) => {
@@ -1010,7 +1008,7 @@ export class ExportService {
         </div>
 
         <div class="consent-content">
-            ${this.processConsentContent(consentimiento.contenido, patient, consentimiento.fecha_consentimiento, city, clinicName)}
+            ${this.processConsentContent(consentimiento.contenido, patient, consentimiento.fecha_consentimiento, city)}
         </div>
 
         ${consentimiento.descripcion ? `<p style="font-size: 12px; color: #666; margin-top: 8px;">${consentimiento.descripcion}</p>` : ''}

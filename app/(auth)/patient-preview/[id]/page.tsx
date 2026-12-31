@@ -22,7 +22,7 @@ import { supabase } from '@/lib/supabase';
 import { useUser } from '@clerk/nextjs';
 import { SimpleTimezoneFix } from '@/services/simpleTimezoneFix';
 import { useActiveClinicLocation } from '@/hooks/useActiveClinicLocation';
-import { getClinicName, getClinicAddress, getClinicCity, getClinicFooter, formatClinicPhone, getClinicLogo, replaceLegacyClinicName, type ClinicLocationDisplay } from '@/lib/clinicDisplay';
+import { getClinicName, getClinicAddress, getClinicCity, getClinicFooter, formatClinicPhone, getClinicLogo, type ClinicLocationDisplay } from '@/lib/clinicDisplay';
 import HistoricalBanner from '@/components/HistoricalBanner';
 import AnimatedWhatsApp from '@/components/AnimatedWhatsApp';
 import AnimatedUser from '@/components/AnimatedUser';
@@ -730,10 +730,9 @@ export default function PatientPreviewPage() {
       ? formatConsentDate(fechaConsentimiento) || new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })
       : new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
 
-    const clinicName = getClinicName(location);
     const city = getClinicCity(location);
 
-    return replaceLegacyClinicName(content, clinicName)
+    return content
       .replace(/\{\{PATIENT_NAME\}\}/g, field(patient.nombre_completo || '_________________________'))
       .replace(/\{\{PATIENT_ID\}\}/g, field(patient.numero_identidad || '_____________________'))
       .replace(/\{\{PATIENT_ADDRESS\}\}/g, field(patient.direccion || '__________________________________________'))
@@ -741,7 +740,6 @@ export default function PatientPreviewPage() {
       .replace(/\{\{CURRENT_DATE\}\}/g, field(`${city ? `${city}, ` : ''}${consentDate}`))
       .replace(/\{\{REPRESENTANTE_LEGAL\}\}/g, field(patient.representante_legal || '_________________________________________'))
       .replace(/\{\{REP_NUMERO_IDENTIDAD\}\}/g, field(patient.rep_numero_identidad || '_________________________'))
-      .replace(/\{\{CLINIC_NAME\}\}/g, clinicName)
       .replace(/\n/g, '<br>');
   };
 

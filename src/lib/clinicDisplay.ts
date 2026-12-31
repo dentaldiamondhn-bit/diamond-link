@@ -86,23 +86,6 @@ export function getClinicName(location: ClinicLocation | ClinicLocationDisplay |
   return loc.name;
 }
 
-export function replaceLegacyClinicName(content: string, clinicName: string): string {
-  if (!content || !clinicName) return content;
-  const name = clinicName.trim();
-  if (!name) return content;
-  const nameHasClinica = /^cl[ií]nica\b/i.test(name);
-  return content.replace(
-    /\bla\s+cl[ií]nica\s+dental\s+diamond\b|\bcl[ií]nica\s+dental\s+diamond\b|\bdental\s+diamond\b/gi,
-    (match) => {
-      if (/^la\s/i.test(match)) {
-        const replacement = nameHasClinica ? `la ${name}` : `la clínica ${name}`;
-        return match === match.toUpperCase() ? replacement.toUpperCase() : replacement;
-      }
-      return name;
-    }
-  );
-}
-
 export function getClinicRTN(location: ClinicLocation | ClinicLocationDisplay | null | undefined): string {
   const loc = normalizeLocation(location);
   return loc.rtn ?? '';

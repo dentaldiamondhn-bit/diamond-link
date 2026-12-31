@@ -12,7 +12,7 @@ import { getRecordCategoryInfo } from '../../../../../utils/recordCategoryUtils'
 import HistoricalBanner from '../../../../../components/HistoricalBanner';
 import HistoricalBadge from '../../../../../components/HistoricalBadge';
 import { useActiveClinicLocation } from '@/hooks/useActiveClinicLocation';
-import { getClinicName, getClinicCity, getClinicLogo, replaceLegacyClinicName } from '@/lib/clinicDisplay';
+import { getClinicName, getClinicCity, getClinicLogo } from '@/lib/clinicDisplay';
 
 export default function ConsentimientoPreview() {
   const { location } = useActiveClinicLocation();
@@ -221,10 +221,9 @@ export default function ConsentimientoPreview() {
       ? formatConsentDate(fechaConsentimiento) || new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })
       : new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
     
-    const clinicName = getClinicName(location);
     const city = getClinicCity(location);
 
-    let processed = replaceLegacyClinicName(content, clinicName)
+    let processed = content
       .replace(/\{\{PATIENT_NAME\}\}/g, `<span class='font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block'>${patient.nombre_completo || '_________________________'}</span>`)
       .replace(/\{\{PATIENT_ID\}\}/g, `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${patient.numero_identidad || '_____________________'}</span>`)
       .replace(/\{\{PATIENT_ADDRESS\}\}/g, `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${patient.direccion || '__________________________________________'}</span>`)
@@ -232,7 +231,6 @@ export default function ConsentimientoPreview() {
       .replace(/\{\{CURRENT_DATE\}\}/g, `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${city ? `${city}, ` : ''}${consentDate}</span>`)
       .replace(/\{\{REPRESENTANTE_LEGAL\}\}/g, `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${patient.representante_legal || '_________________________________________'}</span>`)
       .replace(/\{\{REP_NUMERO_IDENTIDAD\}\}/g, `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${patient.rep_numero_identidad || '_________________________'}</span>`)
-      .replace(/\{\{CLINIC_NAME\}\}/g, `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${clinicName}</span>`)
       .replace(/\n/g, '<br>');
 
     const FOTOGRAFIAS_BULLET = '• Autorizo a la clínica antes dicha a la toma de fotografías publicación con fines demostrativos y educativos para posteriormente publicar en redes sociales.';

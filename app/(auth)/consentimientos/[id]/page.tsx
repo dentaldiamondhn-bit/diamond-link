@@ -15,7 +15,7 @@ import { useUser } from '@clerk/nextjs';
 import HistoricalBanner from '../../../../components/HistoricalBanner';
 import { CONSENT_TEMPLATES, getConsentTemplate } from '../../../../utils/consentTemplates';
 import { useActiveClinicLocation } from '@/hooks/useActiveClinicLocation';
-import { getClinicName, getClinicCity, getClinicLogo, replaceLegacyClinicName } from '@/lib/clinicDisplay';
+import { getClinicName, getClinicCity, getClinicLogo } from '@/lib/clinicDisplay';
 
 export default function ConsentimientoDocument() {
   const { location } = useActiveClinicLocation();
@@ -33,6 +33,7 @@ export default function ConsentimientoDocument() {
   const [patientType, setPatientType] = useState<any>(null);
   const [selectedTemplate, setSelectedTemplate] = useState('general');
   const [consentimientoContent, setConsentimientoContent] = useState('');
+  const [isExistingContent, setIsExistingContent] = useState(false);
   const [consentCreationDate, setConsentCreationDate] = useState<string | null>(null);
   const [fotografiasToggle, setFotografiasToggle] = useState(false);
   
@@ -47,6 +48,7 @@ export default function ConsentimientoDocument() {
   const handleTemplateSelect = (templateId: string) => {
     setSelectedTemplate(templateId);
     setFotografiasToggle(false);
+    setIsExistingContent(false);
     const template = getConsentTemplate(templateId);
     if (template) {
       setConsentimientoContent(template.content);
@@ -130,10 +132,12 @@ export default function ConsentimientoDocument() {
           if (templateByType) {
             setSelectedTemplate(templateByType.id);
           }
-          const savedContent = typeof consentimiento.contenido === 'string' && consentimiento.contenido.trim()
+          const hasSavedContent = typeof consentimiento.contenido === 'string' && consentimiento.contenido.trim().length > 0;
+          const savedContent = hasSavedContent
             ? consentimiento.contenido
             : templateByType?.content ?? '';
           setConsentimientoContent(savedContent);
+          setIsExistingContent(hasSavedContent);
           if (consentimiento.fecha_consentimiento) {
             setConsentCreationDate(consentimiento.fecha_consentimiento);
           }
@@ -237,12 +241,11 @@ export default function ConsentimientoDocument() {
       // Create consentimiento record first
       const selectedTemplateData = getConsentTemplate(selectedTemplate);
       const clinicName = getClinicName(location);
-      const resolvedContent = clinicName
-        ? replaceLegacyClinicName(
-            consentimientoContent.replace(/\{\{CLINIC_NAME\}\}/g, clinicName),
-            clinicName
-          )
-        : consentimientoContent;
+      const resolvedContent = isExistingContent
+        ? consentimientoContent
+        : clinicName
+          ? consentimientoContent.replace(/\{\{CLINIC_NAME\}\}/g, clinicName)
+          : consentimientoContent;
       const consentimientoData = {
         paciente_id: pacienteId,
         tipo_consentimiento: selectedTemplateData?.type || 'otros',
@@ -418,7 +421,7 @@ export default function ConsentimientoDocument() {
               <div className="text-justify">
                 {(() => {
                   const clinicName = getClinicName(location);
-                  let content = replaceLegacyClinicName(consentimientoContent, clinicName);
+                  let content = consentimientoContent;
                   
                   // Replace patient info with styled spans
                   content = content.replace(
@@ -466,10 +469,12 @@ export default function ConsentimientoDocument() {
                     `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${patient?.rep_numero_identidad || '_________________________'}</span>`
                   );
 
-                  content = content.replace(
-                    /\{\{CLINIC_NAME\}\}/g, 
-                    `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${clinicName}</span>`
-                  );
+                  if (!isExistingContent) {
+                    content = content.replace(
+                      /\{\{CLINIC_NAME\}\}/g,
+                      `<span class="font-semibold border-b-2 border-gray-400 dark:border-gray-500 px-1 pb-1 inline-block">${clinicName}</span>`
+                    );
+                  }
                   
                   // Convert newlines to <br> tags for proper formatting
                   content = content.replace(/\n/g, '<br>');

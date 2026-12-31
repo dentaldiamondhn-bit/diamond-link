@@ -3,7 +3,6 @@ import {
   formatClinicPhoneLocal,
   getClinicAddress,
   getClinicName,
-  replaceLegacyClinicName,
   type ClinicLocationDisplay,
 } from '@/lib/clinicDisplay';
 
@@ -82,7 +81,7 @@ export function interpolateWhatsAppTemplate(
   for (const [placeholder, key] of WHATSAPP_TEMPLATE_PLACEHOLDERS) {
     resolved = resolved.split(placeholder).join(values[key]);
   }
-  return replaceLegacyClinicName(resolved, values.name);
+  return resolved;
 }
 
 export function encodeClinicTemplatePlaceholders(
