@@ -10,6 +10,7 @@ import { NotificationDropdown } from '@/components/NotificationDropdown';
 import GlobalSearch from '@/components/GlobalSearch';
 import { SupportWidget } from '@/components/support/SupportWidget';
 import PageHeaderTitle from '@/components/layout/PageHeaderTitle';
+import { Settings } from 'lucide-react';
 
 const USER_BUTTON_APPEARANCE = {
   elements: {
@@ -110,8 +111,9 @@ function AppHeader() {
               </p>
               <Link
                 href="/configuracion"
-                className="mt-1 text-xs font-medium text-teal-600 dark:text-teal-400 hover:underline"
+                className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-teal-600 dark:text-teal-400 hover:underline"
               >
+                <Settings className="h-3 w-3" aria-hidden="true" />
                 Configuración
               </Link>
             </div>

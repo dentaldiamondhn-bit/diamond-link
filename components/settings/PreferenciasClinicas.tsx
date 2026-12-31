@@ -130,8 +130,7 @@ export default function PreferenciasClinicas({ showToast }: PreferenciasClinicas
             <textarea
               value={whatsappTemplate}
               onChange={(e) => setWhatsappTemplate(e.target.value)}
-              rows={5}
-              className="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-teal-500 focus:ring-1 focus:ring-teal-500 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 font-mono"
+              className="w-full min-h-[120px] rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-teal-500 focus:ring-1 focus:ring-teal-500 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 font-mono resize-y"
               placeholder={DEFAULT_WHATSAPP_TEMPLATE}
             />
             <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
