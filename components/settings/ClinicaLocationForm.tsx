@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Cubicle, ClinicLocation, ClinicLocationInput } from '@/services/clinicLocationsService';
 
 interface ClinicaLocationFormProps {
@@ -45,6 +45,33 @@ export function ClinicaLocationForm({
 
   const logoFileInputRef = useRef<HTMLInputElement>(null);
   const logoDarkFileInputRef = useRef<HTMLInputElement>(null);
+
+  // Sync form state when location prop changes (e.g., switching between editing different branches)
+  // This is a safety net in addition to the key-based remount on the parent wrapper.
+  useEffect(() => {
+    if (!location) {
+      // Reset to defaults for new location
+      setName('');
+      setAddress('');
+      setPhoneCountry(DEFAULT_COUNTRY);
+      setPhoneNumber('');
+      setRtn('');
+      setIsActive(true);
+      setCubicles([{ id: 1, name: 'Cubículo 1', color: '#06b6d4', is_active: true }]);
+      setLogoFile(null);
+      setLogoDarkFile(null);
+      return;
+    }
+    setName(location.name ?? '');
+    setAddress(location.address ?? '');
+    setPhoneCountry(location.phone_country ?? DEFAULT_COUNTRY);
+    setPhoneNumber(location.phone_number ?? '');
+    setRtn(location.rtn ?? '');
+    setIsActive(location.is_active ?? true);
+    setCubicles(location.cubicles?.length ? [...location.cubicles] : [{ id: 1, name: 'Cubículo 1', color: '#06b6d4', is_active: true }]);
+    setLogoFile(null);
+    setLogoDarkFile(null);
+  }, [location?.id, location?.name, location?.address, location?.phone_country, location?.phone_number, location?.rtn, location?.is_active, location?.cubicles]);
 
   const addCubicle = useCallback(() => {
     const nextId =
