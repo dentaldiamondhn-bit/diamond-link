@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useClerk } from '@clerk/nextjs';
-import { FiUser, FiMail, FiUpload, FiShield, FiMapPin } from 'react-icons/fi';
+import { FiUser, FiMail, FiShield, FiMapPin, FiPenTool } from 'react-icons/fi';
 import HydratedUserButton from '@/components/HydratedUserButton';
 import { UserPreferencesService } from '@/services/userPreferencesService';
 import { StorageService } from '@/services/storageService';
+import SignatureModal from '@/components/SignatureModal';
 
 interface MiPerfilProps {
   user: any;
@@ -19,9 +20,9 @@ export default function MiPerfil({ user, showToast, clerkUserId }: MiPerfilProps
   const [activeLocationId, setActiveLocationId] = useState<string | null>(null);
   const [professionalTitle, setProfessionalTitle] = useState<string>('');
   const [licenseNumber, setLicenseNumber] = useState<string>('');
-  const [signatureFile, setSignatureFile] = useState<File | null>(null);
+  const [signatureData, setSignatureData] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [signatureModalOpen, setSignatureModalOpen] = useState(false);
 
   const loadPreferences = useCallback(async () => {
     try {
@@ -30,6 +31,7 @@ export default function MiPerfil({ user, showToast, clerkUserId }: MiPerfilProps
       setActiveLocationId(prefs.active_location_id ?? null);
       setProfessionalTitle(prefs.professional_title ?? '');
       setLicenseNumber(prefs.license_number ?? '');
+      setSignatureData(prefs.signature_url ?? null);
     } catch {
       // preferences row may not exist yet; defaults are empty
     }
@@ -52,24 +54,9 @@ export default function MiPerfil({ user, showToast, clerkUserId }: MiPerfilProps
     void loadLocations();
   }, [clerkUserId, loadPreferences, loadLocations]);
 
-  const uploadSignature = useCallback(async (file: File): Promise<string | null> => {
-    const dataUrl = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result as string);
-      reader.onerror = reject;
-      reader.readAsDataURL(file);
-    });
-    return StorageService.uploadSignature(dataUrl, clerkUserId, file.name);
-  }, [clerkUserId]);
-
   const handleSave = useCallback(async () => {
     setSaving(true);
     try {
-      let signatureUrl: string | undefined;
-      if (signatureFile) {
-        signatureUrl = await uploadSignature(signatureFile);
-      }
-
       const current = await UserPreferencesService.getUserPreferences(clerkUserId);
       await UserPreferencesService.saveUserPreferences({
         clerk_user_id: clerkUserId,
@@ -80,7 +67,7 @@ export default function MiPerfil({ user, showToast, clerkUserId }: MiPerfilProps
         active_location_id: activeLocationId,
         professional_title: professionalTitle || null,
         license_number: licenseNumber || null,
-        ...(signatureUrl ? { signature_url: signatureUrl } : {}),
+        signature_url: signatureData || null,
         updated_at: new Date().toISOString(),
       } as any);
 
@@ -96,10 +83,13 @@ export default function MiPerfil({ user, showToast, clerkUserId }: MiPerfilProps
     activeLocationId,
     professionalTitle,
     licenseNumber,
-    signatureFile,
-    uploadSignature,
+    signatureData,
     showToast,
   ]);
+
+  const handleSignatureSave = useCallback((data: string) => {
+    setSignatureData(data);
+  }, []);
 
   const roleLabel = (user?.publicMetadata?.role as string) || 'Usuario';
 
@@ -191,31 +181,37 @@ export default function MiPerfil({ user, showToast, clerkUserId }: MiPerfilProps
             />
           </div>
           <div className="flex flex-col gap-2">
-            <label className="text-xs font-medium text-gray-600 dark:text-gray-300">Firma digital (PNG/JPG)</label>
+            <label className="text-xs font-medium text-gray-600 dark:text-gray-300">Firma digital</label>
             <div className="flex items-center gap-2">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/png,image/jpeg"
-                className="sr-only"
-                onChange={(e) => {
-                  const file = e.target.files?.[0] ?? null;
-                  if (file) setSignatureFile(file);
-                }}
-              />
               <button
                 type="button"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={!!signatureFile}
-                className="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800 disabled:opacity-50 disabled:pointer-events-none"
+                onClick={() => setSignatureModalOpen(true)}
+                className="inline-flex items-center gap-2 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800"
               >
-                {signatureFile ? signatureFile.name : 'Seleccionar archivo'}
+                <FiPenTool className="h-4 w-4" />
+                {signatureData ? 'Editar firma' : 'Crear firma'}
               </button>
+              {signatureData && (
+                <button
+                  type="button"
+                  onClick={() => setSignatureData(null)}
+                  className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700 hover:bg-red-100 dark:border-red-900/30 dark:bg-red-900/20 dark:text-red-300"
+                >
+                  Eliminar
+                </button>
+              )}
             </div>
-            {signatureFile && (
-              <p className="text-xs text-teal-600 dark:text-teal-400">
-                {signatureFile.name} • se subirá al guardar
-              </p>
+            {signatureData && (
+              <div className="mt-2 relative inline-block">
+                <img
+                  src={signatureData}
+                  alt="Firma digital"
+                  className="h-16 w-auto rounded border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800"
+                />
+                <p className="text-xs text-teal-600 dark:text-teal-400 mt-1">
+                  Firma guardada
+                </p>
+              </div>
             )}
           </div>
         </div>
@@ -230,6 +226,15 @@ export default function MiPerfil({ user, showToast, clerkUserId }: MiPerfilProps
           </button>
         </div>
       </section>
+
+      <SignatureModal
+        isOpen={signatureModalOpen}
+        onClose={() => setSignatureModalOpen(false)}
+        onSave={handleSignatureSave}
+        title="Firma digital"
+        subtitle="Dibuja tu firma con el ratón o el dedo"
+        value={signatureData}
+      />
     </div>
   );
 }
