@@ -586,6 +586,7 @@ export default function PatientPreviewPage() {
     }
     const clinicName = getClinicName(location);
     const clinicPhone = formatClinicPhone(location);
+    const clinicAddress = getClinicAddress(location);
     const footerLegend = (pdf: jsPDF, y: number) => {
       const fontSize = 9;
       const boldPart = 'Sistema de Gestion Diamond Link';
@@ -626,7 +627,7 @@ export default function PatientPreviewPage() {
       footerLegend(pdf, 288);
       pdf.setFont('helvetica', 'normal');
       pdf.text(
-        'SPS, Barrio Guamilito 6 calle entre 9 y 10 avenida, Plaza Insolh, Local A3',
+        clinicAddress,
         pageWidth / 2,
         292,
         { align: 'center' }

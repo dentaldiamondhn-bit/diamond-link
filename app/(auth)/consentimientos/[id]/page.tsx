@@ -49,7 +49,9 @@ export default function ConsentimientoDocument() {
     setFotografiasToggle(false);
     const template = getConsentTemplate(templateId);
     if (template) {
-      setConsentimientoContent(template.content);
+      const clinicName = getClinicName(location);
+      const content = template.content.replace(/{{CLINIC_NAME}}/g, clinicName);
+      setConsentimientoContent(content);
     }
   };
 
@@ -126,7 +128,9 @@ export default function ConsentimientoDocument() {
           const templateByType = CONSENT_TEMPLATES.find(t => t.type === consentimiento.tipo_consentimiento);
           if (templateByType) {
             setSelectedTemplate(templateByType.id);
-            setConsentimientoContent(templateByType.content);
+            const clinicName = getClinicName(location);
+            const content = templateByType.content.replace(/{{CLINIC_NAME}}/g, clinicName);
+            setConsentimientoContent(content);
           }
           if (consentimiento.fecha_consentimiento) {
             setConsentCreationDate(consentimiento.fecha_consentimiento);

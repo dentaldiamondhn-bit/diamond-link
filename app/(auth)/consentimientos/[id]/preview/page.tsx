@@ -103,8 +103,9 @@ export default function ConsentimientoPreview() {
       pdf.text(`y que resido en el domicilio ${patient.direccion}`, 20, 80);
       pdf.text('por medio del presente documento hago constar lo siguiente.', 20, 90);
       
+      const clinicName = getClinicName(location);
       // Add consentimiento points
-      pdf.text('• Que he acudido a la clínica Dental Diamond donde he sido atendido por', 30, 110);
+      pdf.text(`• Que he acudido a la clínica ${clinicName} donde he sido atendido por`, 30, 110);
       pdf.text(`${patient.doctor}.`, 30, 120);
       pdf.text('• Que se me ha explicado que debo participar en la elaboración de un', 30, 130);
       pdf.text('diagnostico odontológico el cual incluirá un exámen clínico, un examen', 30, 140);

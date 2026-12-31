@@ -7,6 +7,13 @@ export interface ConsentTemplate {
   content: string;
 }
 
+// Helper function to inject dynamic clinic info into template content
+export function injectClinicInfo(content: string, clinicName: string): string {
+  return content
+    .replace(/Clínica Dental Diamond/g, clinicName)
+    .replace(/Clinica Dental Diamond/g, clinicName);
+}
+
 export const CONSENT_TEMPLATES: ConsentTemplate[] = [
   {
     id: 'ortodoncia',
@@ -14,9 +21,9 @@ export const CONSENT_TEMPLATES: ConsentTemplate[] = [
     type: 'ortodoncia',
     description: 'Consentimiento informado especial para tratamientos de ortodoncia y ortopedia dentofacial',
     content: `CONSENTIMIENTO INFORMADO PARA TRATAMIENTO DE ORTODONCIA
-CLÍNICA DENTAL DIAMOND
+{{CLINIC_NAME}}
 
-Un tratamiento de ortodoncia exitoso es el resultado de una excelente relación entre el especialista y el paciente. En Clínica Dental Diamond, nos dedicamos a lograr su mejor sonrisa; sin embargo, como en toda disciplina médica, existen riesgos y limitaciones que usted debe conocer y aceptar antes de iniciar.
+Un tratamiento de ortodoncia exitoso es el resultado de una excelente relación entre el especialista y el paciente. En {{CLINIC_NAME}}, nos dedicamos a lograr su mejor sonrisa; sin embargo, como en toda disciplina médica, existen riesgos y limitaciones que usted debe conocer y aceptar antes de iniciar.
 
 I. GENERALIDADES DEL TRATAMIENTO
 Naturaleza de la Especialidad: La Ortodoncia y Ortopedia Dentofacial se encarga del diagnóstico, prevención y corrección de las maloclusiones y anomalías óseas. En nuestra clínica, este tratamiento es supervisado o ejecutado por especialistas con postgrado acreditado.
@@ -25,7 +32,7 @@ Duración: El tiempo estimado puede extenderse por crecimiento imprevisto, falta
 
 II. RIESGOS Y LIMITACIONES COMUNES
 Molestias: Durante el periodo de adaptación o ajustes, es normal sentir sensibilidad. Se pueden utilizar analgésicos comunes.
-Descalcificación y Caries: La higiene deficiente con brackets aumenta drásticamente el riesgo de manchas blancas, caries y enfermedad periodontal. Son necesarias limpiezas regulares en Clínica Dental Diamond.
+Descalcificación y Caries: La higiene deficiente con brackets aumenta drásticamente el riesgo de manchas blancas, caries y enfermedad periodontal. Son necesarias limpiezas regulares en {{CLINIC_NAME}}.
 Resorción Radicular: Las raíces de algunos pacientes pueden acortarse durante el movimiento. Si se detecta una resorción significativa, el tratamiento podría pausarse o interrumpirse.
 Recidiva (Movimiento Post-Tratamiento): Los dientes tienden a moverse toda la vida. El uso de retenedores es obligatorio por años para mantener los resultados. Sin ellos, los dientes se desplazarán.
 
@@ -36,7 +43,7 @@ Lesiones por Aparatos: Brackets o alambres sueltos pueden causar llagas o ser in
 Anclaje Temporal (Microtornillos): Si se requieren, existe riesgo de inflamación, aflojamiento o contacto con raíces nerviosas.
 
 IV. RECONOCIMIENTO Y AUTORIZACIÓN
-Consentimiento de Tratamiento: Reconozco que he leído y entendido este formulario. He tenido la oportunidad de hacer preguntas y comprendo las alternativas al tratamiento (incluyendo no realizarse nada). Doy mi consentimiento para el plan propuesto en Clínica Dental Diamond.
+Consentimiento de Tratamiento: Reconozco que he leído y entendido este formulario. He tenido la oportunidad de hacer preguntas y comprendo las alternativas al tratamiento (incluyendo no realizarse nada). Doy mi consentimiento para el plan propuesto en {{CLINIC_NAME}}.
 Registros Diagnósticos: Autorizo la toma de radiografías, fotografías y modelos antes, durante y después del tratamiento.
 Uso de Información: Autorizo el uso de mis registros para fines de interconsulta profesional, educación o publicaciones científicas, resguardando mi identidad.
 Honorarios: Entiendo que el costo de ortodoncia no incluye servicios de otros especialistas (cirugía, limpiezas, endodoncias o restauraciones).
@@ -45,7 +52,7 @@ Firma del Paciente / Padre o Tutor: ____________________________________________
 (Nombre del Paciente: _______________________________________________________)
 Fecha: ____________________
 
-Firma del Profesional (Clínica Dental Diamond): ____________________________________`
+Firma del Profesional ({{CLINIC_NAME}}): ____________________________________`
   },
   {
     id: 'general',
@@ -53,11 +60,11 @@ Firma del Profesional (Clínica Dental Diamond): _______________________________
     type: 'otros',
     description: 'Consentimiento informado general para tratamientos odontológicos',
     content: `CONSENTIMIENTO INFORMADO GENERAL
-CLÍNICA DENTAL DIAMOND
+{{CLINIC_NAME}}
 
 Yo, {{PATIENT_NAME}} con el documento de identidad{{PATIENT_ID}} y que resido en el domicilio{{PATIENT_ADDRESS}} por medio del presente documento hago constar lo siguiente.
 
-• Que he acudido a la clínica Dental Diamond donde he sido atendido por {{DOCTOR_NAME}}.
+• Que he acudido a la clínica {{CLINIC_NAME}} donde he sido atendido por {{DOCTOR_NAME}}.
 
 • Que se me ha explicado que debo participar en la elaboración de un diagnostico odontológico el cual incluirá un exámen clínico, un examen radiográfico de ser necesario y un expediente clínico con mi información personal. Asi mismo, me ha sido advertido y se me ha explicado claramente los riesgos de salud que ocurrirían al no cumplir con las recomendaciones que el odontólogo me proporcione, liberándolo de toda responsabilidad.
 
@@ -84,6 +91,14 @@ b. Los beneficios esperados, riesgos y complicaciones potenciales de los procedi
 5. Que otorgo mi confianza al profesional tratante y autorizo la realización de los procedimientos necesarios para la atención odontopediátrica de mi representado.`
   }
 ];
+
+export interface ConsentTemplate {
+  id: string;
+  name: string;
+  type: string;
+  description: string;
+  content: string;
+}
 
 // Helper function to get template by ID
 export function getConsentTemplate(templateId: string): ConsentTemplate | undefined {
