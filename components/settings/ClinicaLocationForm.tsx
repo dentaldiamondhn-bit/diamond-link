@@ -141,8 +141,8 @@ export function ClinicaLocationForm({
         className="fixed inset-0 bg-black/40 backdrop-blur-sm"
         onClick={onClose}
       />
-      <div className="relative w-full max-w-2xl mx-4 lg:mx-0 lg:max-w-lg">
-        <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-xl dark:border-gray-700 dark:bg-gray-800">
+          <div className="relative w-full max-w-2xl mx-4 lg:mx-0 lg:max-w-lg">
+            <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-xl dark:border-gray-700 dark:bg-gray-800 max-h-[90vh] overflow-y-auto">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-lg font-bold text-gray-900 dark:text-gray-100">
               {location ? 'Editar sucursal' : 'Nueva sucursal'}
@@ -157,7 +157,8 @@ export function ClinicaLocationForm({
             </button>
           </div>
 
-          <form onSubmit={(e) => { e.preventDefault(); handleSave(); }} className="space-y-4">
+           <form onSubmit={(e) => { e.preventDefault(); handleSave(); }} className="space-y-4">
+            {/* Row 1: Nombre | Dirección */}
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="flex flex-col gap-2">
                 <label className="text-xs font-medium text-gray-600 dark:text-gray-300">
@@ -180,6 +181,10 @@ export function ClinicaLocationForm({
                   className="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-teal-500 focus:ring-1 focus:ring-teal-500 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
                 />
               </div>
+            </div>
+
+            {/* Row 2: País teléfono | Número teléfono */}
+            <div className="grid gap-4 sm:grid-cols-2">
               <div className="flex flex-col gap-2">
                 <label className="text-xs font-medium text-gray-600 dark:text-gray-300">
                   País del teléfono
@@ -205,27 +210,35 @@ export function ClinicaLocationForm({
                   </p>
                 )}
               </div>
-              <div className="flex flex-col gap-2">
-                <label className="text-xs font-medium text-gray-600 dark:text-gray-300">
-                  RTN (datos fiscales)
-                </label>
-                <input
-                  value={rtn}
-                  onChange={(e) => setRtn(e.target.value)}
-                  className="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-teal-500 focus:ring-1 focus:ring-teal-500 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
-                />
-              </div>
+            </div>
+
+            {/* Row 3: RTN (full width) */}
+            <div className="flex flex-col gap-2">
+              <label className="text-xs font-medium text-gray-600 dark:text-gray-300">
+                RTN (datos fiscales)
+              </label>
+              <input
+                value={rtn}
+                onChange={(e) => setRtn(e.target.value)}
+                className="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-teal-500 focus:ring-1 focus:ring-teal-500 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
+              />
+            </div>
+
+            {/* Row 4: Logo (claro) | Logo (oscuro) - side by side with dark mode friendly previews */}
+            <div className="grid gap-4 sm:grid-cols-2">
               <div className="flex flex-col gap-2">
                 <label className="text-xs font-medium text-gray-600 dark:text-gray-300">
                   Logo (claro)
                 </label>
                 {currentLogoUrl && !logoFile && (
-                  <div className="mb-2 flex items-center gap-2">
-                    <img
-                      src={currentLogoUrl}
-                      alt="Logo actual"
-                      className="h-12 w-auto rounded border border-gray-200 dark:border-gray-700"
-                    />
+                  <div className="mb-2">
+                    <div className="relative inline-block bg-gray-100 dark:bg-gray-200 rounded border border-gray-200 dark:border-gray-600 p-1">
+                      <img
+                        src={currentLogoUrl}
+                        alt="Logo actual"
+                        className="h-12 w-auto rounded"
+                      />
+                    </div>
                     <span className="text-xs text-gray-500 dark:text-gray-400">Logo actual</span>
                   </div>
                 )}
@@ -251,12 +264,14 @@ export function ClinicaLocationForm({
                   Logo (oscuro)
                 </label>
                 {currentLogoDarkUrl && !logoDarkFile && (
-                  <div className="mb-2 flex items-center gap-2">
-                    <img
-                      src={currentLogoDarkUrl}
-                      alt="Logo actual (oscuro)"
-                      className="h-12 w-auto rounded border border-gray-200 dark:border-gray-700"
-                    />
+                  <div className="mb-2">
+                    <div className="relative inline-block bg-gray-100 dark:bg-gray-200 rounded border border-gray-200 dark:border-gray-600 p-1">
+                      <img
+                        src={currentLogoDarkUrl}
+                        alt="Logo actual (oscuro)"
+                        className="h-12 w-auto rounded"
+                      />
+                    </div>
                     <span className="text-xs text-gray-500 dark:text-gray-400">Logo actual</span>
                   </div>
                 )}

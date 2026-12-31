@@ -229,11 +229,11 @@ export default function ClinicaSucursales({ showToast }: ClinicaSucursalesProps)
                     </div>
                     {loc.address && (
                       <p className="text-xs text-gray-500 dark:text-gray-400 truncate max-w-[220px]">
-                        <FiPhone className="h-3 w-3 shrink-0 text-gray-400 mr-1" />
                         {loc.address}
                       </p>
                     )}
-                    <p className="text-xs text-gray-500 dark:text-gray-400">
+                    <p className="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1">
+                      <FiPhone className="h-3 w-3 shrink-0 text-gray-400" />
                       {loc.phone_country} {loc.phone_number ?? ''}
                     </p>
                     {loc.rtn && (
