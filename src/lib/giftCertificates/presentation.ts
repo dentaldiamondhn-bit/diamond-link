@@ -7,7 +7,7 @@ import {
   formatGiftCertificateDate,
 } from './domain.ts';
 import type { GiftCertificateRecord, GiftCertificateRenderModel } from './types.ts';
-import { getClinicLogo, getClinicName, getClinicFooter, formatClinicPhone, type ClinicLocationDisplay } from '@/lib/clinicDisplay';
+import { getClinicLogo, getClinicName, getClinicFooter, formatClinicPhone, type ClinicLocationDisplay } from '../clinicDisplay.ts';
 
 const DRAFT_FOLIO = 'CDD-GIFT-••••-••••';
 const DRAFT_BENEFICIARY_PLACEHOLDER = 'Nombre del beneficiario';

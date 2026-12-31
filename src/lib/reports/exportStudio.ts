@@ -19,7 +19,7 @@ import {
 } from './reportExports.ts';
 import { CLINIC_TIME_ZONE } from './dateRange.ts';
 import { isCashFinancialTransaction } from './nonCash.ts';
-import { getClinicName, getClinicAddress, getClinicFooter, formatClinicPhone, getClinicLogo, type ClinicLocationDisplay } from '@/lib/clinicDisplay';
+import { getClinicName, getClinicAddress, formatClinicPhone, type ClinicLocationDisplay } from '../clinicDisplay.ts';
 
 export type ExportFormat = 'xlsx' | 'pdf' | 'csv';
 export type ExportCurrencyMode = 'hnl' | 'usd' | 'dual';

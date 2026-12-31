@@ -2,7 +2,7 @@ import type { ReportExportChart } from '../utils/exportReportToExcel.ts';
 import type { ReportExportContext } from './reportExports.ts';
 import { USD_TO_HNL_FALLBACK_RATE } from './exportStudio.ts';
 import type { ExportCurrencyMode, ExportSectionId } from './exportStudio.ts';
-import { getClinicLogo, type ClinicLocationDisplay } from '@/lib/clinicDisplay';
+import { getClinicLogo, type ClinicLocationDisplay } from '../clinicDisplay.ts';
 
 // ---------------------------------------------------------------------------
 // Client-side report charts. Spec builders are pure and unit-testable under
