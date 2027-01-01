@@ -1639,17 +1639,29 @@ export class ReportsService {
 
   static async getPatientStats(startDate?: string, endDate?: string, doctorEmail?: string, doctorUserId?: string, locationId?: string): Promise<PatientStats> {
     try {
-      // Query patients table directly (consistent with getDetailedPatientAnalytics),
-      // filtered by location_id and doctor_id. Patients registered at the selected
-      // location are counted regardless of whether they have treatments in the period.
+      // Compute period bounds as date-only strings (YYYY-MM-DD) for comparison
+      // against patients.fecha_inicio (also stored as YYYY-MM-DD).
+      const periodStart = startDate || new Date(new Date().setDate(new Date().getDate() - 30)).toISOString().split('T')[0];
+      const periodEnd = endDate || new Date().toISOString().split('T')[0];
+
+      // Query patients table directly, filtered by location_id, doctor_id, and
+      // fecha_inicio <= periodEnd (patients registered by end of period).
+      // Legacy rows with fecha_inicio IS NULL fall back to created_at for period
+      // filtering so they aren't silently dropped.
       let patientsQuery = supabase
         .from('patients')
-        .select('paciente_id, fecha_inicio, doctor_id, doctor')
+        .select('paciente_id, fecha_inicio, created_at, doctor_id, doctor')
         .order('paciente_id', { ascending: true });
 
       if (locationId) {
         patientsQuery = patientsQuery.eq('location_id', locationId);
       }
+
+      // Patients registered on or before the end of the period. Legacy rows with
+      // fecha_inicio IS NULL fall back to created_at for the same comparison.
+      patientsQuery = patientsQuery.or(
+        `fecha_inicio.lte.${periodEnd},(fecha_inicio.is.null,created_at.lte.${periodEnd})`
+      );
 
       // Doctor scoping: prefer doctor_id (UUID -> doctors.id) for accuracy;
       // fall back to doctor name text match for backward compatibility.
@@ -1670,20 +1682,24 @@ export class ReportsService {
 
       if (patientsError) throw patientsError;
 
-      const totalPatients = allPatients?.length || 0;
+      const patients = (allPatients || []) as Array<{
+        paciente_id: string;
+        fecha_inicio: string | null;
+        created_at: string | null;
+        doctor_id: string | null;
+        doctor: string | null;
+      }>;
 
-      // Determine new vs returning based on fecha_inicio (first treatment date).
-      // Patients whose fecha_inicio falls within the period are "new";
-      // patients whose fecha_inicio is before the period are "returning".
-      const periodStart = startDate || new Date(new Date().setDate(new Date().getDate() - 30)).toISOString();
-      const periodEnd = endDate || new Date().toISOString();
+      const totalPatients = patients.length;
 
+      // Classify patients by their registration date (fecha_inicio, or
+      // created_at as fallback for legacy rows with no fecha_inicio).
       let newPatients = 0;
       let returningPatients = 0;
 
-      for (const p of allPatients || []) {
-        const fechaInicio = p.fecha_inicio;
-        if (fechaInicio && fechaInicio >= periodStart && fechaInicio <= periodEnd) {
+      for (const p of patients) {
+        const regDate = p.fecha_inicio || p.created_at;
+        if (regDate && regDate >= periodStart && regDate <= periodEnd) {
           newPatients++;
         } else {
           returningPatients++;
@@ -1704,16 +1720,28 @@ export class ReportsService {
 
   static async getPatientDemographics(startDate?: string, endDate?: string, doctorEmail?: string, doctorUserId?: string, locationId?: string) {
     try {
+      // Compute period end as date-only string (YYYY-MM-DD) for comparison
+      // against patients.fecha_inicio (also stored as YYYY-MM-DD).
+      const periodEnd = endDate || new Date().toISOString().split('T')[0];
+
       // Query patients table directly (consistent with getDetailedPatientAnalytics),
-      // filtered by location_id and doctor_id.
+      // filtered by location_id, doctor_id, and fecha_inicio <= periodEnd.
+      // Legacy rows with fecha_inicio IS NULL fall back to created_at for period
+      // filtering so they aren't silently dropped.
       let patientsQuery = supabase
         .from('patients')
-        .select('paciente_id, edad, sexo, doctor_id, doctor')
+        .select('paciente_id, edad, sexo, doctor_id, doctor, fecha_inicio, created_at')
         .order('paciente_id', { ascending: true });
 
       if (locationId) {
         patientsQuery = patientsQuery.eq('location_id', locationId);
       }
+
+      // Patients registered on or before the end of the period. Legacy rows with
+      // fecha_inicio IS NULL fall back to created_at for the same comparison.
+      patientsQuery = patientsQuery.or(
+        `fecha_inicio.lte.${periodEnd},(fecha_inicio.is.null,created_at.lte.${periodEnd})`
+      );
 
       // Doctor scoping: prefer doctor_id (UUID -> doctors.id) for accuracy;
       // fall back to doctor name text match for backward compatibility.
@@ -1734,7 +1762,13 @@ export class ReportsService {
 
       if (error) throw error;
 
-      const patients = patientsData as unknown as { paciente_id: string; edad?: number; sexo?: string }[] | null;
+      const patients = patientsData as unknown as {
+        paciente_id: string;
+        edad?: number;
+        sexo?: string;
+        fecha_inicio: string | null;
+        created_at: string | null;
+      }[] | null;
 
       if (!patients?.length) {
         return {
@@ -1825,6 +1859,10 @@ export class ReportsService {
 
   static async getDetailedPatientAnalytics(startDate?: string, endDate?: string, doctorEmail?: string, doctorUserId?: string, locationId?: string): Promise<PatientAnalytics[]> {
     try {
+      // Compute period end as date-only string (YYYY-MM-DD) for comparison
+      // against patients.fecha_inicio (also stored as YYYY-MM-DD).
+      const periodEnd = endDate || new Date().toISOString().split('T')[0];
+
       // Doctor scoping: prefer doctor_id (UUID -> doctors.id) for accuracy;
       // fall back to doctor name text match for backward compatibility.
       let doctorId: string | null = null;
@@ -1840,7 +1878,7 @@ export class ReportsService {
       const patients = await fetchAllPages<PatientRow>(async (from, to) => {
         let q = supabase
           .from('patients')
-          .select('paciente_id, nombre_completo, numero_identidad, telefono, doctor, doctor_id, fecha_inicio, edad, sexo, location_id')
+          .select('paciente_id, nombre_completo, numero_identidad, telefono, doctor, doctor_id, fecha_inicio, created_at, edad, sexo, location_id')
           .order('paciente_id', { ascending: true })
           .range(from, to);
         if (locationId) {
@@ -1851,6 +1889,11 @@ export class ReportsService {
         } else if (doctorName) {
           q = q.eq('doctor', doctorName);
         }
+        // Patients registered on or before the end of the period. Legacy rows
+        // with fecha_inicio IS NULL fall back to created_at for the same comparison.
+        q = q.or(
+          `fecha_inicio.lte.${periodEnd},(fecha_inicio.is.null,created_at.lte.${periodEnd})`
+        );
         const { data, error } = await q;
         if (error) throw error;
         return (data || []) as PatientRow[];
