@@ -1639,15 +1639,16 @@ export class ReportsService {
 
   static async getPatientStats(startDate?: string, endDate?: string, doctorEmail?: string, doctorUserId?: string, locationId?: string): Promise<PatientStats> {
     try {
-      // Get treatments in date range to determine active patients
-      let treatmentsQuery = supabase
-        .from('tratamientos_completados')
-        .select('paciente_id, fecha_cita, patients!inner(doctor_id, doctor)')
-        .gte('fecha_cita', startDate || new Date(new Date().setDate(new Date().getDate() - 30)).toISOString())
-        .lte('fecha_cita', endDate || new Date().toISOString());
+      // Query patients table directly (consistent with getDetailedPatientAnalytics),
+      // filtered by location_id and doctor_id. Patients registered at the selected
+      // location are counted regardless of whether they have treatments in the period.
+      let patientsQuery = supabase
+        .from('patients')
+        .select('paciente_id, fecha_inicio, doctor_id, doctor')
+        .order('paciente_id', { ascending: true });
 
       if (locationId) {
-        treatmentsQuery = treatmentsQuery.eq('location_id', locationId);
+        patientsQuery = patientsQuery.eq('location_id', locationId);
       }
 
       // Doctor scoping: prefer doctor_id (UUID -> doctors.id) for accuracy;
@@ -1659,31 +1660,35 @@ export class ReportsService {
         doctorName = ctx.doctorName;
         doctorId = ctx.doctorId;
         if (doctorId) {
-          treatmentsQuery = treatmentsQuery.eq('patients.doctor_id', doctorId);
+          patientsQuery = patientsQuery.eq('doctor_id', doctorId);
         } else if (doctorName) {
-          treatmentsQuery = treatmentsQuery.eq('patients.doctor', doctorName);
+          patientsQuery = patientsQuery.eq('doctor', doctorName);
         }
       }
 
-      const { data: completedTreatments, error: completedError } = await treatmentsQuery;
+      const { data: allPatients, error: patientsError } = await patientsQuery;
 
-      if (completedError) throw completedError;
+      if (patientsError) throw patientsError;
 
-      // Count all patients who had activity in the date range
-      const uniquePatientIds = new Set(completedTreatments?.map(t => t.paciente_id) || []);
-      const totalPatients = uniquePatientIds.size;
+      const totalPatients = allPatients?.length || 0;
 
-      // For new vs returning, a "new" patient is one whose very first treatment
-      // falls within the date range. Since we only have treatments in the range,
-      // we conservatively label single-treatment patients as "new" and
-      // multi-treatment patients as "returning".
-      const patientTreatmentCounts = completedTreatments?.reduce<Record<string, number>>((acc, treatment) => {
-        acc[treatment.paciente_id] = (acc[treatment.paciente_id] || 0) + 1;
-        return acc;
-      }, {});
+      // Determine new vs returning based on fecha_inicio (first treatment date).
+      // Patients whose fecha_inicio falls within the period are "new";
+      // patients whose fecha_inicio is before the period are "returning".
+      const periodStart = startDate || new Date(new Date().setDate(new Date().getDate() - 30)).toISOString();
+      const periodEnd = endDate || new Date().toISOString();
 
-      const newPatients = Object.values(patientTreatmentCounts).filter((count: number) => count === 1).length;
-      const returningPatients = Object.values(patientTreatmentCounts).filter((count: number) => count > 1).length;
+      let newPatients = 0;
+      let returningPatients = 0;
+
+      for (const p of allPatients || []) {
+        const fechaInicio = p.fecha_inicio;
+        if (fechaInicio && fechaInicio >= periodStart && fechaInicio <= periodEnd) {
+          newPatients++;
+        } else {
+          returningPatients++;
+        }
+      }
 
       return {
         totalPatients,
@@ -1699,15 +1704,15 @@ export class ReportsService {
 
   static async getPatientDemographics(startDate?: string, endDate?: string, doctorEmail?: string, doctorUserId?: string, locationId?: string) {
     try {
-      // Get only patients who had treatments in the date range
-      let treatmentsQuery = supabase
-        .from('tratamientos_completados')
-        .select('paciente_id, patients!inner(edad, sexo, doctor, doctor_id)')
-        .gte('fecha_cita', startDate || new Date(new Date().setDate(new Date().getDate() - 30)).toISOString())
-        .lte('fecha_cita', endDate || new Date().toISOString());
+      // Query patients table directly (consistent with getDetailedPatientAnalytics),
+      // filtered by location_id and doctor_id.
+      let patientsQuery = supabase
+        .from('patients')
+        .select('paciente_id, edad, sexo, doctor_id, doctor')
+        .order('paciente_id', { ascending: true });
 
       if (locationId) {
-        treatmentsQuery = treatmentsQuery.eq('location_id', locationId);
+        patientsQuery = patientsQuery.eq('location_id', locationId);
       }
 
       // Doctor scoping: prefer doctor_id (UUID -> doctors.id) for accuracy;
@@ -1719,33 +1724,21 @@ export class ReportsService {
         doctorName = ctx.doctorName;
         doctorId = ctx.doctorId;
         if (doctorId) {
-          treatmentsQuery = treatmentsQuery.eq('patients.doctor_id', doctorId);
+          patientsQuery = patientsQuery.eq('doctor_id', doctorId);
         } else if (doctorName) {
-          treatmentsQuery = treatmentsQuery.eq('patients.doctor', doctorName);
+          patientsQuery = patientsQuery.eq('doctor', doctorName);
         }
       }
 
-      const { data: treatmentsData, error } = await treatmentsQuery;
+      const { data: patientsData, error } = await patientsQuery;
 
       if (error) throw error;
 
-      const treatments = treatmentsData as unknown as { paciente_id: string; patients?: { edad?: number; sexo?: string } }[] | null;
-
-      // Deduplicate by paciente_id to get unique patients in the date range
-      const patientMap = new Map<string, { edad?: number; sexo?: string }>();
-      treatments?.forEach((t) => {
-        if (t.patients && !patientMap.has(t.paciente_id)) {
-          patientMap.set(t.paciente_id, t.patients);
-        }
-      });
-
-      const patients = Array.from(patientMap.values());
-
-      if (error) throw error;
+      const patients = patientsData as unknown as { paciente_id: string; edad?: number; sexo?: string }[] | null;
 
       if (!patients?.length) {
-        return { 
-          averageAge: 0, 
+        return {
+          averageAge: 0,
           genderDistribution: { masculino: 0, femenino: 0 },
           ageCategories: {
             '0-17': 0,
@@ -1761,7 +1754,7 @@ export class ReportsService {
 
       // Calculate average age
       const validAges = patients.filter(p => p.edad && !isNaN(p.edad));
-      const averageAge = validAges.length > 0 
+      const averageAge = validAges.length > 0
         ? Math.round(validAges.reduce((sum, p) => sum + p.edad, 0) / validAges.length)
         : 0;
 
@@ -2582,6 +2575,35 @@ export class ReportsService {
     if (rpcPayload) {
       const deltaPercent = (current: number, prior: number): number | null =>
         prior > 0 ? Number((((current - prior) / prior) * 100).toFixed(1)) : null;
+
+      // Count patients registered at the selected location (consistent with
+      // getDetailedPatientAnalytics), not patients via treatments at the
+      // location. This ensures Pacientes Totales matches the patient table
+      // even when patients have no treatments in the period at that location.
+      let pacientesAtLocation: number | null = null;
+      try {
+        let patientsCountQuery = supabase
+          .from('patients')
+          .select('paciente_id', { count: 'exact', head: true });
+        if (locationId) {
+          patientsCountQuery = patientsCountQuery.eq('location_id', locationId);
+        }
+        if (doctorId) {
+          patientsCountQuery = patientsCountQuery.eq('doctor_id', doctorId);
+        } else if (doctorName) {
+          patientsCountQuery = patientsCountQuery.eq('doctor', doctorName);
+        }
+        const { count, error: countError } = await patientsCountQuery;
+        if (!countError) {
+          pacientesAtLocation = count ?? null;
+        }
+      } catch {
+        // Ignore count errors; fall back to RPC value below.
+      }
+
+      const pacientesValue = pacientesAtLocation ?? rpcPayload.pacientes;
+      const priorPacientesValue = pacientesAtLocation ?? rpcPayload.prior_pacientes;
+
       const seriesByDate = new Map(rpcPayload.series.map((s) => [s.date, s]));
       const series: OverviewSummaryPoint[] = dateKeys.map((date) => {
         const s = seriesByDate.get(date);
@@ -2682,13 +2704,13 @@ export class ReportsService {
         : {
             type: 'info',
             title: 'Resumen de Actividad',
-            description: `${rpcPayload.tratamientos} ${rpcPayload.tratamientos === 1 ? 'tratamiento completado' : 'tratamientos completados'} y ${rpcPayload.pacientes} ${rpcPayload.pacientes === 1 ? 'paciente con pagos' : 'pacientes con pagos'} en el período.`,
+            description: `${rpcPayload.tratamientos} ${rpcPayload.tratamientos === 1 ? 'tratamiento completado' : 'tratamientos completados'} y ${pacientesValue} ${pacientesValue === 1 ? 'paciente con pagos' : 'pacientes con pagos'} en el período.`,
           };
 
       return {
         kpis: {
           ingresos: { value: rpcPayload.ingresos, deltaPercent: deltaPercent(rpcPayload.ingresos, rpcPayload.prior_ingresos) },
-          pacientes: { value: rpcPayload.pacientes, deltaPercent: deltaPercent(rpcPayload.pacientes, rpcPayload.prior_pacientes) },
+          pacientes: { value: pacientesValue, deltaPercent: deltaPercent(pacientesValue, priorPacientesValue) },
           tratamientos: {
             value: rpcPayload.tratamientos,
             deltaPercent: deltaPercent(rpcPayload.tratamientos, rpcPayload.prior_tratamientos),
