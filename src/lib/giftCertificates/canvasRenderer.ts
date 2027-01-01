@@ -13,9 +13,23 @@ const TEXT_MUTED = 'rgba(255, 255, 255, 0.68)';
 const DISPLAY_FONT = 'Georgia, serif';
 const UI_FONT = 'Arial, sans-serif';
 
+function isCrossOrigin(src: string): boolean {
+  if (src.startsWith('data:')) return false;
+  if (src.startsWith('/')) return false;
+  try {
+    const url = new URL(src);
+    return url.origin !== window.location.origin;
+  } catch {
+    return true;
+  }
+}
+
 export async function loadImage(src: string): Promise<HTMLImageElement> {
   const image = await new Promise<HTMLImageElement>((resolve, reject) => {
     const img = new Image();
+    if (isCrossOrigin(src)) {
+      img.crossOrigin = 'anonymous';
+    }
     img.onload = () => resolve(img);
     img.onerror = () => reject(new Error('Image failed to load'));
     img.src = src;
