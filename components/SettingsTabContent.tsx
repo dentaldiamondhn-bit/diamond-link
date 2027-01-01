@@ -43,7 +43,7 @@ export function SettingsTabContent({ user, userRole, showToast, clerkUserId }: S
   return (
     <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-700 dark:bg-gray-800 flex flex-col lg:flex-row gap-6">
       {/* Desktop vertical nav / Mobile pills */}
-      <div className="flex-1 lg:w-64 shrink-0">
+      <div className="w-full lg:w-48 shrink-0">
         <div className="hidden lg:flex flex-col gap-1">
           <Suspense fallback={<div className="flex flex-col gap-1" />}>
             <SettingsTabNav tabs={tabs} activeTab={activeTab} onTabChange={setTab} />

@@ -48,7 +48,7 @@ export function SettingsTabNav({
             type="button"
             onClick={() => onTabChange(tab.id)}
             aria-pressed={active}
-            className={`w-full flex items-center gap-3 rounded-lg border px-3 py-2.5 text-sm font-medium transition-colors ${
+            className={`w-full flex items-center gap-3 rounded-lg border px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors ${
               active
                 ? 'bg-teal-600/10 border-teal-500/50 text-teal-600 dark:text-teal-400 dark:border-teal-500/40 dark:bg-teal-900/20'
                 : 'bg-transparent border-transparent text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/50'

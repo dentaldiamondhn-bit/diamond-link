@@ -5,6 +5,15 @@ export interface Cubicle {
   is_active: boolean;
 }
 
+export interface AssignedClinicUser {
+  id: string;
+  first_name: string;
+  last_name: string;
+  name: string;
+  email: string;
+  profileImageUrl: string | null;
+}
+
 export interface ClinicLocation {
   id: string;
   name: string;
@@ -19,6 +28,8 @@ export interface ClinicLocation {
   is_active: boolean;
   created_at: string;
   updated_at: string;
+  /** Present for admin callers only. */
+  assigned_users?: AssignedClinicUser[];
 }
 
 export interface ClinicLocationInput {

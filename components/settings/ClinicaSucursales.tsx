@@ -6,12 +6,16 @@ import { useRoleBasedAccess } from '@/hooks/useRoleBasedAccess';
 import { clinicLocationsService } from '@/services/clinicLocationsService';
 import { StorageService } from '@/services/storageService';
 import { ClinicaLocationForm } from '@/components/settings/ClinicaLocationForm';
-import { ClinicLocation } from '@/services/clinicLocationsService';
+import { ClinicLocation, AssignedClinicUser } from '@/services/clinicLocationsService';
 
 interface ClinicaSucursalesProps {
   user: any;
   showToast: (message: string, variant?: string) => void;
 }
+
+const avatarFor = (u: AssignedClinicUser) =>
+  u.profileImageUrl ||
+  `https://ui-avatars.com/api/?name=${encodeURIComponent((u.first_name || '') + ' ' + (u.last_name || ''))}&background=random`;
 
 export default function ClinicaSucursales({ showToast }: ClinicaSucursalesProps) {
   const { userRole } = useRoleBasedAccess();
@@ -198,70 +202,101 @@ export default function ClinicaSucursales({ showToast }: ClinicaSucursalesProps)
             {locations.map((loc) => (
               <div
                 key={loc.id}
-                className="flex items-center justify-between gap-3 px-4 py-3 rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800"
+                className="rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800"
               >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-900 flex items-center justify-center">
-                    {loc.logo_url ? (
-                      <img
-                        src={loc.logo_url}
-                        alt={`Logo ${loc.name}`}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <FiImage className="h-5 w-5 text-gray-400" />
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">
-                        {loc.name}
-                      </span>
-                      {loc.is_active ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-teal-100 text-teal-800 dark:bg-teal-900/20 dark:text-teal-300 px-2 py-0.5 text-[10px] font-medium">
-                          <FiCheck className="h-3 w-3" /> Activa
-                        </span>
+                <div className="flex items-center justify-between gap-3 px-4 py-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-900 flex items-center justify-center">
+                      {loc.logo_url ? (
+                        <img
+                          src={loc.logo_url}
+                          alt={`Logo ${loc.name}`}
+                          className="w-full h-full object-cover"
+                        />
                       ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/20 dark:text-amber-300 px-2 py-0.5 text-[10px] font-medium">
-                          <FiX className="h-3 w-3" /> Inactiva
-                        </span>
+                        <FiImage className="h-5 w-5 text-gray-400" />
                       )}
                     </div>
-                    {loc.address && (
-                      <p className="text-xs text-gray-500 dark:text-gray-400 truncate max-w-[220px]">
-                        {loc.address}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">
+                          {loc.name}
+                        </span>
+                        {loc.is_active ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-teal-100 text-teal-800 dark:bg-teal-900/20 dark:text-teal-300 px-2 py-0.5 text-[10px] font-medium">
+                            <FiCheck className="h-3 w-3" /> Activa
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/20 dark:text-amber-300 px-2 py-0.5 text-[10px] font-medium">
+                            <FiX className="h-3 w-3" /> Inactiva
+                          </span>
+                        )}
+                      </div>
+                      {loc.address && (
+                        <p className="text-xs text-gray-500 dark:text-gray-400 truncate max-w-[220px]">
+                          {loc.address}
+                        </p>
+                      )}
+                      <p className="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1">
+                        <FiPhone className="h-3 w-3 shrink-0 text-gray-400" />
+                        {loc.phone_country} {loc.phone_number ?? ''}
                       </p>
-                    )}
-                    <p className="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1">
-                      <FiPhone className="h-3 w-3 shrink-0 text-gray-400" />
-                      {loc.phone_country} {loc.phone_number ?? ''}
-                    </p>
-                    {loc.rtn && (
-                      <p className="text-xs text-gray-500 dark:text-gray-400">
-                        RTN: {loc.rtn}
-                      </p>
-                    )}
+                      {loc.rtn && (
+                        <p className="text-xs text-gray-500 dark:text-gray-400">
+                          RTN: {loc.rtn}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => { setEditing(loc); setOpen(true); }}
+                      disabled={savingId === loc.id}
+                      className="rounded-md hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-500"
+                      title="Editar"
+                    >
+                      <FiEdit className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(loc)}
+                      disabled={savingId === loc.id}
+                      className="rounded-md hover:bg-red-50 text-red-600 dark:hover:bg-red-900/20 dark:text-red-400"
+                      title="Desactivar"
+                    >
+                      <FiShieldOff className="h-4 w-4" />
+                    </button>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => { setEditing(loc); setOpen(true); }}
-                    disabled={savingId === loc.id}
-                    className="rounded-md hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-500"
-                    title="Editar"
-                  >
-                    <FiEdit className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(loc)}
-                    disabled={savingId === loc.id}
-                    className="rounded-md hover:bg-red-50 text-red-600 dark:hover:bg-red-900/20 dark:text-red-400"
-                    title="Desactivar"
-                  >
-                    <FiShieldOff className="h-4 w-4" />
-                  </button>
+                <div className="flex flex-wrap items-center gap-1.5 border-t border-white/10 px-4 py-2">
+                  {(loc.assigned_users ?? []).length === 0 ? (
+                    <span className="text-xs text-gray-500 dark:text-gray-400">
+                      Sin usuarios asignados
+                    </span>
+                  ) : (
+                    loc.assigned_users!.map((assigned) => (
+                      <span
+                        key={assigned.id}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-slate-100/80 dark:bg-white/5 pl-1 pr-2 py-1 text-xs text-gray-700 dark:text-gray-200"
+                      >
+                        <img
+                          src={avatarFor(assigned)}
+                          alt={`${assigned.first_name || ''} ${assigned.last_name || ''}`.trim()}
+                          className="w-6 h-6 rounded-full object-cover"
+                          onError={(e) => {
+                            e.currentTarget.src = avatarFor({ ...assigned, profileImageUrl: null });
+                          }}
+                        />
+                        <span className="max-w-[140px] truncate">
+                          {assigned.name ||
+                            `${assigned.first_name || ''} ${assigned.last_name || ''}`.trim() ||
+                            assigned.email ||
+                            'Usuario'}
+                        </span>
+                      </span>
+                    ))
+                  )}
                 </div>
               </div>
             ))}
