@@ -1,9 +1,13 @@
 import { supabase } from '../lib/supabase';
 import { Patient } from '../types/patient';
 import { DoctorValidator } from '../utils/doctorValidator';
+import { normalizeDoctorNameForMatch } from '../lib/reports/doctorPerformance';
 
 export class PatientService {
-  static async createPatient(patientData: Omit<Patient, 'paciente_id'>) {
+  static async createPatient(
+    patientData: Omit<Patient, 'paciente_id'>,
+    clerkUserId?: string
+  ) {
     try {
       console.log('Creating patient with data:', patientData);
       console.log('Doctor field:', patientData.doctor);
@@ -32,9 +36,51 @@ export class PatientService {
       console.log('Sanitized data before database insert:', sanitizedData);
       console.log('Doctor field after sanitization:', sanitizedData.doctor);
 
+      // Resolve doctor_id from doctors table by matching normalized name
+      let resolvedDoctorId: string | null = null;
+      if (sanitizedData.doctor && sanitizedData.doctor !== 'otro') {
+        const normalizedInput = normalizeDoctorNameForMatch(sanitizedData.doctor);
+        if (normalizedInput) {
+          const { data: doctors } = await supabase
+            .from('doctors')
+            .select('id, name')
+            .eq('is_active', true);
+          if (doctors) {
+            const match = doctors.find((d: { id: string; name: string }) =>
+              normalizeDoctorNameForMatch(d.name) === normalizedInput
+            );
+            if (match) resolvedDoctorId = match.id;
+          }
+        }
+      }
+
+      // Resolve location_id from user preferences (active clinic)
+      let resolvedLocationId: string | null = null;
+      if (clerkUserId) {
+        const { data: prefs } = await supabase
+          .from('user_preferences')
+          .select('active_location_id')
+          .eq('clerk_user_id', clerkUserId)
+          .single();
+        if (prefs?.active_location_id) {
+          resolvedLocationId = prefs.active_location_id;
+        }
+      }
+
+      const insertData = {
+        ...sanitizedData,
+        ...(resolvedDoctorId ? { doctor_id: resolvedDoctorId } : {}),
+        ...(resolvedLocationId ? { location_id: resolvedLocationId } : {}),
+      };
+
+      console.log('Insert data with doctor_id/location_id:', {
+        doctor_id: insertData.doctor_id,
+        location_id: insertData.location_id,
+      });
+
       const { data, error } = await supabase
         .from('patients')
-        .insert([sanitizedData])
+        .insert([insertData])
         .select();
 
       if (error) {
@@ -170,7 +216,11 @@ export class PatientService {
     }
   }
 
-  static async updatePatient(id: string, updates: Partial<Patient>): Promise<Patient> {
+  static async updatePatient(
+    id: string, 
+    updates: Partial<Patient>,
+    clerkUserId?: string
+  ): Promise<Patient> {
     try {
       // Sanitize doctor input if present
       const sanitizedUpdates = {
@@ -183,11 +233,48 @@ export class PatientService {
         })
       };
 
+      // Resolve doctor_id from doctors table if doctor name changed
+      let resolvedDoctorId: string | null = null;
+      if (sanitizedUpdates.doctor && sanitizedUpdates.doctor !== 'otro') {
+        const normalizedInput = normalizeDoctorNameForMatch(sanitizedUpdates.doctor);
+        if (normalizedInput) {
+          const { data: doctors } = await supabase
+            .from('doctors')
+            .select('id, name')
+            .eq('is_active', true);
+          if (doctors) {
+            const match = doctors.find((d: { id: string; name: string }) =>
+              normalizeDoctorNameForMatch(d.name) === normalizedInput
+            );
+            if (match) resolvedDoctorId = match.id;
+          }
+        }
+      }
+
+      // Resolve location_id from user preferences (active clinic)
+      let resolvedLocationId: string | null = null;
+      if (clerkUserId) {
+        const { data: prefs } = await supabase
+          .from('user_preferences')
+          .select('active_location_id')
+          .eq('clerk_user_id', clerkUserId)
+          .single();
+        if (prefs?.active_location_id) {
+          resolvedLocationId = prefs.active_location_id;
+        }
+      }
+
+      const insertData = {
+        ...sanitizedUpdates,
+        ...(resolvedDoctorId ? { doctor_id: resolvedDoctorId } : {}),
+        ...(resolvedLocationId ? { location_id: resolvedLocationId } : {}),
+      };
+
       const supabaseClient = supabase;
 
       const { data, error } = await supabaseClient
         .from('patients')
-        .update(sanitizedUpdates)
+        .update(insertData)
         .eq('paciente_id', id)
         .select();
 

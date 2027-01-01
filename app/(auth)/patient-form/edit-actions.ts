@@ -7,6 +7,7 @@ import { Patient } from '@/types/patient';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { auth } from '@clerk/nextjs/server';
+import { normalizeDoctorNameForMatch } from '@/lib/reports/doctorPerformance';
 
 // Helper function to calculate age at moment of consultation
 function calculateEdadAlMomentoConsulta(fechaNacimiento: string, fechaInicio: string): number {
@@ -66,12 +67,58 @@ async function getExistingDocuments(patientId: string): Promise<string[]> {
 const supabaseServer = createClient();
 
 // Server-only update function
-async function updatePatientServer(id: string, updates: Partial<Patient>): Promise<Patient> {
+async function updatePatientServer(
+  id: string, 
+  updates: Partial<Patient>,
+  clerkUserId?: string
+): Promise<Patient> {
   console.log('🔍 Updating patient in database:', { id, updates });
   
+  // Resolve doctor_id from doctors table if doctor name changed
+  let resolvedDoctorId: string | null = null;
+  if (updates.doctor && updates.doctor !== 'otro') {
+    const normalizedInput = normalizeDoctorNameForMatch(updates.doctor);
+    if (normalizedInput) {
+      const { data: doctors } = await supabaseServer
+        .from('doctors')
+        .select('id, name')
+        .eq('is_active', true);
+      if (doctors) {
+        const match = doctors.find((d: { id: string; name: string }) =>
+          normalizeDoctorNameForMatch(d.name) === normalizedInput
+        );
+        if (match) resolvedDoctorId = match.id;
+      }
+    }
+  }
+
+  // Resolve location_id from user preferences (active clinic)
+  let resolvedLocationId: string | null = null;
+  if (clerkUserId) {
+    const { data: prefs } = await supabaseServer
+      .from('user_preferences')
+      .select('active_location_id')
+      .eq('clerk_user_id', clerkUserId)
+      .single();
+    if (prefs?.active_location_id) {
+      resolvedLocationId = prefs.active_location_id;
+    }
+  }
+
+  const insertData = {
+    ...updates,
+    ...(resolvedDoctorId ? { doctor_id: resolvedDoctorId } : {}),
+    ...(resolvedLocationId ? { location_id: resolvedLocationId } : {}),
+  };
+
+  console.log('🔍 Insert data with doctor_id/location_id:', {
+    doctor_id: insertData.doctor_id,
+    location_id: insertData.location_id,
+  });
+
   const { data, error } = await supabaseServer
     .from('patients')
-    .update(updates)
+    .update(insertData)
     .eq('paciente_id', id)
     .select();
 
@@ -107,7 +154,8 @@ export async function updatePatient(patientId: string, formData: FormData) {
   try {
     console.log('🔍 Starting patient update for ID:', patientId);
     
-    // Handle document uploads - only if files are actually uploaded
+    // Get current user for location context
+    const { userId } = await auth();
     let documentUrls: string[] = [];
     const documentFiles = formData.getAll('documentos') as any[];
     
@@ -360,7 +408,7 @@ export async function updatePatient(patientId: string, formData: FormData) {
       }
     });
     
-    const updatedPatient = await updatePatientServer(patientId, patientData);
+    const updatedPatient = await updatePatientServer(patientId, patientData, userId);
     console.log('🔍 Patient updated successfully:', updatedPatient);
 
     // Attach the contact picked in the Teléfono field (best effort — a failed

@@ -224,7 +224,8 @@ export async function createPatient(formData: FormData) {
       }
 
       // Create patient first to get ID for file uploads
-      const patient = await PatientService.createPatient(tempPatientData);
+      const { userId } = await auth();
+      const patient = await PatientService.createPatient(tempPatientData, userId);
 
       // Attach the contact picked in the Teléfono field. Best effort: a failed
       // link must never lose the patient that was just created.

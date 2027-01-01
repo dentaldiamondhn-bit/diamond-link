@@ -52,6 +52,10 @@ export interface Patient {
   medico_cabecera?: string;
   doctor: typeof AVAILABLE_DOCTORS[number]['name'] | 'otro';
   otro_doctor?: string;
+  /** FK to public.doctors(id) (uuid). Doctor who owns this patient record. */
+  doctor_id?: string | null;
+  /** FK to public.clinic_locations(id) (uuid). Clinic location where registered. */
+  location_id?: string | null;
   fecha_inicio: string;
   seguro: 'Ninguno' | 'IHSS' | 'Mapfre' | 'Palic' | 'ficohsa_seguros' | 'otro';
   otro_seguro?: string;
