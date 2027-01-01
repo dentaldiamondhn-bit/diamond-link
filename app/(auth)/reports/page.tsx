@@ -882,7 +882,7 @@ export default function ReportsPage() {
     const fallbackRange = getPresetDateRange('monthly');
     const start = appliedStartDate || currentStartDate || fallbackRange.startDate;
     const end = appliedEndDate || currentEndDate || fallbackRange.endDate;
-    const cacheKey = `${timeRange}_${start}_${end}`;
+    const cacheKey = `${timeRange}_${start}_${end}_${selectedLocationId || 'all'}`;
     delete dataCache.current[cacheKey];
     setReloadTrigger(t => t + 1);
   };
@@ -1108,6 +1108,24 @@ export default function ReportsPage() {
                 </div>
               </div>
               <div className="flex items-center gap-3">
+                {/* Sucursal selector (admin/tech_support only) */}
+                {isAdminRole && (
+                  <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400 ml-3">
+                    <span>Sucursal</span>
+                    <select
+                      value={selectedLocationId || ''}
+                      onChange={(e) => setSelectedLocationId(e.target.value || null)}
+                      className="w-auto min-w-[185px] max-w-[230px] rounded-xl border border-slate-200/80 bg-white/80 dark:border-white/10 dark:bg-white/[0.05] text-xs text-slate-900 dark:text-slate-100 px-4 py-2.5 focus:outline-none focus:ring-1 focus:ring-teal-500/40"
+                    >
+                      <option value="">Todas las sucursales</option>
+                      {clinics.map((clinic) => (
+                        <option key={clinic.id} value={clinic.id}>
+                          {clinic.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
                 <label className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
                   <span>Desde</span>
                   <input
@@ -1158,28 +1176,7 @@ export default function ReportsPage() {
                 </button>
               </div>
             </div>
-
-            {/* Sucursal selector (admin/tech_support only) */}
-            {isAdminRole && (
-              <div className="flex flex-col items-start gap-1 pt-2 border-t border-slate-700/40 w-full">
-                <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
-                  <span>Sucursal</span>
-                </div>
-                <select
-                  value={selectedLocationId || ''}
-                  onChange={(e) => setSelectedLocationId(e.target.value || null)}
-                  className="w-full rounded-xl border border-slate-200/80 bg-white/80 dark:border-white/10 dark:bg-white/[0.05] text-xs text-slate-900 dark:text-slate-100 px-4 py-2.5 focus:outline-none focus:ring-1 focus:ring-teal-500/40"
-                >
-                  <option value="">Todas las sucursales</option>
-                  {clinics.map((clinic) => (
-                    <option key={clinic.id} value={clinic.id}>
-                      {clinic.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-            </div>
+          </div>
           </div>
           </div>
 

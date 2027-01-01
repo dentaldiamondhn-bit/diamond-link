@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
       financialTransactions: () => ReportsService.getFinancialTransactions(startDate, endDate, doctorEmail, doctorUserId, locationId),
       allFinancialTransactions: () => ReportsService.getAllFinancialTransactions(doctorEmail, doctorUserId, locationId),
       financialSummaryByTreatment: () => ReportsService.getFinancialSummaryByTreatment(startDate, endDate, doctorEmail, doctorUserId),
-      paymentStatusSummary: () => ReportsService.getPaymentStatusSummary(doctorEmail, doctorUserId),
+      paymentStatusSummary: () => ReportsService.getPaymentStatusSummary(doctorEmail, doctorUserId, locationId),
     };
 
     const requestedSections = sections && Array.isArray(sections)

@@ -218,6 +218,8 @@ export class PaymentService {
     applicablePaymentHnl?: number
   ): Promise<AddPaymentResult> {
     try {
+      let treatmentPacienteId: string | null = null;
+
       const processed = await processPaymentWithAdvance<Payment, PatientCredit>(
         {
           getTreatment: async (tratamientoCompletadoId: string) => {
@@ -232,6 +234,8 @@ export class PaymentService {
               return null;
             }
             if (!data) return null;
+
+            treatmentPacienteId = data.paciente_id ?? null;
 
             return {
               id: data.id,
@@ -255,6 +259,11 @@ export class PaymentService {
           insertPayment: async (row: Record<string, any>) => {
             const paymentRow = { ...row };
             delete paymentRow.fee_splits;
+            // Populate paciente_id from the linked treatment so treatment-linked
+            // payments carry the patient directly (not only via a join).
+            if (treatmentPacienteId && paymentRow.paciente_id == null) {
+              paymentRow.paciente_id = treatmentPacienteId;
+            }
             const { data, error } = await supabase
               .from('payments')
               .insert([paymentRow])

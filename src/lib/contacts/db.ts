@@ -43,6 +43,7 @@ export interface LocalContact {
   address?: string | null
   dob?: string | null
   emergency_contact?: string | null
+  location_id?: string | null
   is_favorite: boolean
   is_archived: boolean
   version?: number

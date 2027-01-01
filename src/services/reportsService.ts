@@ -1099,10 +1099,14 @@ export class ReportsService {
 
       const treatmentsMap = new Map<string, string>();
       if (allTreatmentIds.length > 0) {
-        const { data: treatments } = await supabase
+        let treatmentsQuery = supabase
           .from('tratamientos_completados')
           .select('id, paciente_id')
           .in('id', allTreatmentIds);
+        if (locationId) {
+          treatmentsQuery = treatmentsQuery.eq('location_id', locationId);
+        }
+        const { data: treatments } = await treatmentsQuery;
         if (treatments) {
           treatments.forEach((t: { id: string; paciente_id: string }) => treatmentsMap.set(t.id, t.paciente_id));
         }
@@ -2171,7 +2175,7 @@ export class ReportsService {
     }
   }
 
-  static async getPaymentStatusSummary(doctorEmail?: string, doctorUserId?: string): Promise<PaymentStatusSummary> {
+  static async getPaymentStatusSummary(doctorEmail?: string, doctorUserId?: string, locationId?: string): Promise<PaymentStatusSummary> {
     try {
       let patientIds: string[] | null = null;
       
@@ -2196,6 +2200,9 @@ export class ReportsService {
           .range(from, to);
         if (patientIds && patientIds.length > 0) {
           q = q.in('paciente_id', patientIds);
+        }
+        if (locationId) {
+          q = q.eq('location_id', locationId);
         }
         const { data, error } = await q;
         if (error) throw error;
