@@ -1083,29 +1083,31 @@ export default function ReportsPage() {
             <div className="rounded-2xl border border-slate-200 bg-white/80 dark:border-white/10 dark:bg-slate-900/50 backdrop-blur-sm p-4">
               <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between gap-x-6">
             {/* Periodo pills | Desde/Hasta + Refresh (single toolbar row) */}
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
-                <FiCalendar className="h-4 w-4" />
-                <span>Periodo</span>
+            <div className="flex items-center justify-between gap-3 w-full">
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+                  <FiCalendar className="h-4 w-4" />
+                  <span>Periodo</span>
+                </div>
+                <div className="inline-flex rounded-full border border-slate-200/80 bg-white/70 p-0.5 dark:border-white/10 dark:bg-white/[0.04]">
+                  {(['daily', 'weekly', 'monthly', 'yearly'] as const).map((range) => (
+                    <button
+                      key={range}
+                      type="button"
+                      onClick={() => handlePresetClick(range)}
+                      aria-pressed={activePreset === range}
+                      className={`rounded-full px-4 py-2.5 text-xs font-medium transition-colors ${
+                        activePreset === range
+                          ? 'bg-teal-500/15 text-teal-700 dark:text-teal-300'
+                          : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      {range === 'daily' ? 'Hoy' : range === 'weekly' ? 'Semana' : range === 'monthly' ? 'Mes' : 'Año'}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="inline-flex rounded-full border border-slate-200/80 bg-white/70 p-0.5 dark:border-white/10 dark:bg-white/[0.04]">
-                {(['daily', 'weekly', 'monthly', 'yearly'] as const).map((range) => (
-                  <button
-                    key={range}
-                    type="button"
-                    onClick={() => handlePresetClick(range)}
-                    aria-pressed={activePreset === range}
-                    className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                      activePreset === range
-                        ? 'bg-teal-500/15 text-teal-700 dark:text-teal-300'
-                        : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    {range === 'daily' ? 'Hoy' : range === 'weekly' ? 'Semana' : range === 'monthly' ? 'Mes' : 'Año'}
-                  </button>
-                ))}
-              </div>
-              <div className="flex items-center gap-3 ml-auto">
+              <div className="flex items-center gap-3">
                 <label className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
                   <span>Desde</span>
                   <input
@@ -1121,7 +1123,7 @@ export default function ReportsPage() {
                     onBlur={() => {
                       void commitCustomRange();
                     }}
-                    className="h-9 w-[136px] rounded-xl border border-slate-200 bg-white/80 px-2.5 text-xs text-slate-900 backdrop-blur-sm dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-100 tabular-nums focus:outline-none focus:ring-1 focus:ring-teal-500/40"
+                    className="h-9 px-4 rounded-xl border border-slate-200 bg-white/80 text-xs text-slate-900 backdrop-blur-sm dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-100 tabular-nums focus:outline-none focus:ring-1 focus:ring-teal-500/40"
                     style={{ colorScheme: resolvedTheme }}
                   />
                 </label>
@@ -1140,7 +1142,7 @@ export default function ReportsPage() {
                     onBlur={() => {
                       void commitCustomRange();
                     }}
-                    className="h-9 w-[136px] rounded-xl border border-slate-200 bg-white/80 px-2.5 text-xs text-slate-900 backdrop-blur-sm dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-100 tabular-nums focus:outline-none focus:ring-1 focus:ring-teal-500/40"
+                    className="h-9 px-4 rounded-xl border border-slate-200 bg-white/80 text-xs text-slate-900 backdrop-blur-sm dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-100 tabular-nums focus:outline-none focus:ring-1 focus:ring-teal-500/40"
                     style={{ colorScheme: resolvedTheme }}
                   />
                 </label>
@@ -1166,7 +1168,7 @@ export default function ReportsPage() {
                 <select
                   value={selectedLocationId || ''}
                   onChange={(e) => setSelectedLocationId(e.target.value || null)}
-                  className="w-full rounded-xl border border-slate-200/80 bg-white/80 dark:border-white/10 dark:bg-white/[0.05] text-xs text-slate-900 dark:text-slate-100 px-3 py-2 focus:outline-none focus:ring-1 focus:ring-teal-500/40"
+                  className="w-full rounded-xl border border-slate-200/80 bg-white/80 dark:border-white/10 dark:bg-white/[0.05] text-xs text-slate-900 dark:text-slate-100 px-4 py-2.5 focus:outline-none focus:ring-1 focus:ring-teal-500/40"
                 >
                   <option value="">Todas las sucursales</option>
                   {clinics.map((clinic) => (
