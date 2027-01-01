@@ -101,6 +101,18 @@ export function getClinicFooter(location: ClinicLocation | ClinicLocationDisplay
   return parts.join(' · ');
 }
 
+export function getClinicContactLines(
+  location: ClinicLocation | ClinicLocationDisplay | null | undefined
+): string[] {
+  const loc = normalizeLocation(location);
+  const lines: string[] = [];
+  if (loc.name) lines.push(loc.name);
+  if (loc.address) lines.push(loc.address);
+  const phone = formatClinicPhone(loc);
+  if (phone) lines.push(`Tel: ${phone}`);
+  return lines;
+}
+
 export function getClinicShortAddress(location: ClinicLocation | ClinicLocationDisplay | null | undefined): string {
   const loc = normalizeLocation(location);
   if (!loc.address) return '';
