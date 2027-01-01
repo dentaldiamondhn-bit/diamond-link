@@ -14,6 +14,7 @@ import { createGiftCertificateQrDataUrl } from '@/lib/giftCertificates/qr';
 import { exportGiftCertificateJpg, exportGiftCertificatePdf } from '@/lib/giftCertificates/download';
 import { GiftCertificateCanvas } from '@/components/gift-certificates/GiftCertificateCanvas';
 import { useActiveClinicLocation } from '@/hooks/useActiveClinicLocation';
+import { resolveDocumentClinicLocation } from '@/lib/documentClinic';
 import type { GiftCertificateRenderModel, GiftCertificateRecord } from '@/lib/giftCertificates/types';
 
 type QrState = 'idle' | 'loading' | 'ready' | 'error';
@@ -30,7 +31,7 @@ const ACTION_BUTTON_CLASS =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-500 disabled:cursor-not-allowed disabled:opacity-50';
 
 export function GiftCertificatePreviewModal({ record, onClose }: GiftCertificatePreviewModalProps) {
-  const { location, loading: locationLoading } = useActiveClinicLocation();
+  const { location, locations, loading: locationLoading } = useActiveClinicLocation();
   const [qrState, setQrState] = useState<QrState>('idle');
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [renderReady, setRenderReady] = useState(false);
@@ -76,10 +77,17 @@ export function GiftCertificatePreviewModal({ record, onClose }: GiftCertificate
     };
   }, [record, verificationUrl]);
 
+  // A saved certificate keeps the clinic that issued it, regardless of the
+  // active location selected in Configuración.
+  const certificateClinic = useMemo(
+    () => (record ? resolveDocumentClinicLocation(record.clinic_location_id, locations, location) : location),
+    [record, locations, location]
+  );
+
   const renderModel: GiftCertificateRenderModel | null = useMemo(() => {
     if (!record || !qrDataUrl) return null;
-    return buildGiftCertificateRenderModel(record, { qrDataUrl, baseUrl, location });
-  }, [record, qrDataUrl, baseUrl, location]);
+    return buildGiftCertificateRenderModel(record, { qrDataUrl, baseUrl, location: certificateClinic });
+  }, [record, qrDataUrl, baseUrl, certificateClinic]);
 
   useEffect(() => {
     setRenderReady(false);
@@ -126,7 +134,7 @@ export function GiftCertificatePreviewModal({ record, onClose }: GiftCertificate
   const downloadsEnabled =
     Boolean(record) && !locationLoading && qrState === 'ready' && renderReady && Boolean(qrDataUrl);
 
-  const whatsappMessage = record ? buildGiftWhatsAppMessage(record, verificationUrl, location) : '';
+  const whatsappMessage = record ? buildGiftWhatsAppMessage(record, verificationUrl, certificateClinic) : '';
   const whatsappUrl = record ? buildGiftWhatsAppShareUrl(whatsappMessage, record.purchaser_phone) : '#';
 
   return (
