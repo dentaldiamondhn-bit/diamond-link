@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils';
 import { isCashFinancialTransaction } from '@/lib/reports/nonCash';
 import { ReportsService, type OverviewSummary, type OverviewSummaryInsight, type DoctorPerformance } from '@/services/reportsService';
 import { PaymentService } from '@/services/paymentService';
+import { clinicLocationsService } from '@/services/clinicLocationsService';
 import { realtimeSupabase } from '@/lib/supabase';
 import {
   filterPatientAnalytics,
@@ -528,6 +529,8 @@ export default function ReportsPage() {
   const [doctorVolumeChartType, setDoctorVolumeChartType] = useState<CashFlowChartType>('bar');
   const [doctorFinanceChartType, setDoctorFinanceChartType] = useState<CashFlowChartType>('bar');
   const [hideInactiveDoctors, setHideInactiveDoctors] = useState(true);
+  const [clinics, setClinics] = useState<{ id: string; name: string; logo_url: string | null }[]>([]);
+  const [selectedLocationId, setSelectedLocationId] = useState<string | null>(null);
   const currentDatesRef = useRef<{ start: string; end: string }>({
     start: initialRange.startDate,
     end: initialRange.endDate,
@@ -713,7 +716,16 @@ export default function ReportsPage() {
       const start = appliedStartDate || currentStartDate || fallbackRange.startDate;
       const end = appliedEndDate || currentEndDate || fallbackRange.endDate;
       
-      const cacheKey = `${timeRange}_${start}_${end}`;
+      // Load clinic locations for branch selector (admin only)
+      if (isAdminRole) {
+        clinicLocationsService.list().then((clinics) => {
+          setClinics(clinics.filter((c) => c.is_active));
+        }).catch(() => {
+          setClinics([]);
+        });
+      }
+
+      const cacheKey = `${timeRange}_${start}_${end}_${selectedLocationId || 'all'}`;
       if (dataCache.current[cacheKey]) {
         const cached = dataCache.current[cacheKey];
         setSectionErrors(null);
@@ -768,6 +780,7 @@ export default function ReportsPage() {
               startDate,
               endDate,
               sections,
+              location_id: selectedLocationId || null,
             }),
           });
           const payload = await res.json().catch(() => null);
@@ -832,7 +845,7 @@ export default function ReportsPage() {
       loadWithDates();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user, userRole, timeRange, reloadTrigger, appliedStartDate, appliedEndDate, selectedYear]);
+  }, [user, userRole, timeRange, reloadTrigger, appliedStartDate, appliedEndDate, selectedYear, selectedLocationId]);
 
   // Realtime subscription to invalidate cache when doctor_fee_splits changes
   useEffect(() => {
@@ -850,7 +863,7 @@ export default function ReportsPage() {
           const fallbackRange = getPresetDateRange('monthly');
           const start = appliedStartDate || currentStartDate || fallbackRange.startDate;
           const end = appliedEndDate || currentEndDate || fallbackRange.endDate;
-          const cacheKey = `${timeRange}_${start}_${end}`;
+      const cacheKey = `${timeRange}_${start}_${end}_${selectedLocationId || 'all'}`;
           if (dataCache.current[cacheKey]) {
             delete dataCache.current[cacheKey];
           }
@@ -1088,6 +1101,40 @@ export default function ReportsPage() {
                         }`}
                       >
                         {range === 'daily' ? 'Hoy' : range === 'weekly' ? 'Semana' : range === 'monthly' ? 'Mes' : 'Año'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+                    <span>Sucursal</span>
+                  </div>
+                  <div className="inline-flex rounded-full border border-slate-200/80 bg-white/70 p-0.5 dark:border-white/10 dark:bg-white/[0.04]">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedLocationId(null)}
+                      aria-pressed={!selectedLocationId}
+                      className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                        !selectedLocationId
+                          ? 'bg-teal-500/15 text-teal-700 dark:text-teal-300'
+                          : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      Todas las sucursales
+                    </button>
+                    {clinics.map((clinic) => (
+                      <button
+                        key={clinic.id}
+                        type="button"
+                        onClick={() => setSelectedLocationId(clinic.id)}
+                        aria-pressed={selectedLocationId === clinic.id}
+                        className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                          selectedLocationId === clinic.id
+                            ? 'bg-teal-500/15 text-teal-700 dark:text-teal-300'
+                            : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        {clinic.name}
                       </button>
                     ))}
                   </div>

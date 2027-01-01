@@ -29,7 +29,8 @@
 CREATE OR REPLACE FUNCTION public.get_reports_overview_summary(
   p_start date,
   p_end date,
-  p_doctor_id uuid DEFAULT NULL
+  p_doctor_id uuid DEFAULT NULL,
+  p_location_id uuid DEFAULT NULL
 )
 RETURNS json
 LANGUAGE sql
@@ -79,6 +80,7 @@ current_payments AS (
     AND p.fecha_pago < b.end_ts
     AND lower(coalesce(p.metodo_pago, '')) <> 'saldo_positivo'
     AND (d.doctor_name IS NULL OR p.tratamiento_completado_id IS NOT NULL)
+    AND (p_location_id IS NULL OR p.location_id = p_location_id)
 ),
 current_cash AS (
   SELECT
@@ -106,6 +108,7 @@ current_treatments AS (
       SELECT 1 FROM public.patients pt
       WHERE pt.paciente_id = tc.paciente_id AND pt.doctor = d.doctor_name
     ))
+    AND (p_location_id IS NULL OR tc.location_id = p_location_id)
 ),
 current_treatment_count AS (
   SELECT count(*) AS tratamientos, count(DISTINCT paciente_id) AS pacientes
@@ -125,6 +128,7 @@ current_facturado AS (
       SELECT 1 FROM public.patients pt
       WHERE pt.paciente_id = tc.paciente_id AND pt.doctor = d.doctor_name
     ))
+    AND (p_location_id IS NULL OR tc.location_id = p_location_id)
 ),
 current_series AS (
   SELECT
@@ -171,6 +175,7 @@ current_appointments_by_day AS (
     AND e.date <= b.end_date
     AND lower(coalesce(e.status, '')) <> 'cancelled'
     AND (d.doctor_name IS NULL OR e.dentist = d.doctor_name)
+    AND (p_location_id IS NULL OR e.location_id = p_location_id)
   GROUP BY 1
 ),
 prior_payments AS (
@@ -191,6 +196,7 @@ prior_payments AS (
     AND p.fecha_pago < (b.start_date::text || 'T06:00:00.000Z')::timestamptz
     AND lower(coalesce(p.metodo_pago, '')) <> 'saldo_positivo'
     AND (d.doctor_name IS NULL OR p.tratamiento_completado_id IS NOT NULL)
+    AND (p_location_id IS NULL OR p.location_id = p_location_id)
 ),
 prior_cash AS (
   SELECT sum(
@@ -264,7 +270,8 @@ $$;
 --    is Dra. Sully Calix.
 CREATE OR REPLACE FUNCTION public.get_reports_doctor_performance(
   p_start date,
-  p_end date
+  p_end date,
+  p_location_id uuid DEFAULT NULL
 )
 RETURNS json
 LANGUAGE sql
@@ -289,6 +296,7 @@ deduplicated_details AS (
   CROSS JOIN bounds b
   WHERE tc.fecha_cita >= b.start_ts
     AND tc.fecha_cita < b.end_ts
+    AND (p_location_id IS NULL OR tc.location_id = p_location_id)
   ORDER BY v.id, v.creado_en DESC
 ),
 doctors_list AS (
@@ -308,14 +316,15 @@ doctor_treatments AS (
   LEFT JOIN deduplicated_details v ON true
   LEFT JOIN public.tratamientos_completados tc ON tc.id = v.tratamiento_completado_id
   LEFT JOIN public.patients pt ON pt.paciente_id = coalesce(v.paciente_id, tc.paciente_id)
-  WHERE regexp_replace(
+  WHERE (regexp_replace(
           lower(regexp_replace(trim(coalesce(nullif(v.doctor_name, ''), pt.doctor)), '\s+', ' ', 'g')),
           '^(dra|dr)\.?\s*', '', 'i'
         ) = regexp_replace(
           lower(regexp_replace(trim(dl.name), '\s+', ' ', 'g')),
           '^(dra|dr)\.?\s*', '', 'i'
         )
-     OR v.id IS NULL
+       OR v.id IS NULL)
+    AND (p_location_id IS NULL OR tc.location_id = p_location_id)
   GROUP BY dl.id, dl.name, dl.specialty, dl.is_owner
 ),
 doctor_payments AS (
@@ -336,6 +345,7 @@ doctor_payments AS (
     AND py.fecha_pago < b.end_ts
     AND lower(coalesce(py.metodo_pago, '')) <> 'saldo_positivo'
     AND py.tratamiento_completado_id IS NOT NULL
+    AND (p_location_id IS NULL OR py.location_id = p_location_id)
   GROUP BY pt.doctor
 ),
 doctor_fee_splits AS (
@@ -350,6 +360,7 @@ doctor_fee_splits AS (
   CROSS JOIN bounds b
   WHERE py.fecha_pago >= b.start_ts
     AND py.fecha_pago < b.end_ts
+    AND (p_location_id IS NULL OR py.location_id = p_location_id)
   GROUP BY dfs.doctor_id
 )
 SELECT coalesce(json_agg(json_build_object(

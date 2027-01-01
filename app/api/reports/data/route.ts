@@ -25,6 +25,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { timeRange, sections } = body || {};
     const { startDate, endDate } = normalizeReportDateRange(body?.startDate, body?.endDate);
+    const locationId = body?.location_id || null;
 
     if (!isValidReportDateKey(startDate) || !isValidReportDateKey(endDate) || startDate > endDate) {
       return NextResponse.json({ success: false, error: 'Invalid date range' }, { status: 400 });
@@ -38,18 +39,18 @@ export async function POST(req: NextRequest) {
     const errors: Record<string, string> = {};
 
     const sectionMap: Record<string, () => Promise<any>> = {
-      overviewSummary: () => ReportsService.getOverviewSummary(startDate, endDate, doctorEmail, doctorUserId),
-      reportData: () => ReportsService.getReportData(timeRange || 'monthly', startDate, endDate, doctorEmail, doctorUserId),
+      overviewSummary: () => ReportsService.getOverviewSummary(startDate, endDate, doctorEmail, doctorUserId, locationId),
+      reportData: () => ReportsService.getReportData(timeRange || 'monthly', startDate, endDate, doctorEmail, doctorUserId, locationId),
       ...(isAdmin
-        ? { doctorPerformance: () => ReportsService.getDoctorPerformance(startDate, endDate, doctorEmail, doctorUserId) }
+        ? { doctorPerformance: () => ReportsService.getDoctorPerformance(startDate, endDate, doctorEmail, doctorUserId, locationId) }
         : {}),
       treatmentTypes: () => ReportsService.getTreatmentTypes(startDate, endDate, doctorEmail, doctorUserId),
       patientStats: () => ReportsService.getPatientStats(startDate, endDate, doctorEmail, doctorUserId),
       patientDemographics: () => ReportsService.getPatientDemographics(startDate, endDate, doctorEmail, doctorUserId),
       revenueStats: () => ReportsService.getRevenueStats(startDate, endDate, doctorEmail, doctorUserId),
       detailedPatientAnalytics: () => ReportsService.getDetailedPatientAnalytics(startDate, endDate, doctorEmail, doctorUserId),
-      financialTransactions: () => ReportsService.getFinancialTransactions(startDate, endDate, doctorEmail, doctorUserId),
-      allFinancialTransactions: () => ReportsService.getAllFinancialTransactions(doctorEmail, doctorUserId),
+      financialTransactions: () => ReportsService.getFinancialTransactions(startDate, endDate, doctorEmail, doctorUserId, locationId),
+      allFinancialTransactions: () => ReportsService.getAllFinancialTransactions(doctorEmail, doctorUserId, locationId),
       financialSummaryByTreatment: () => ReportsService.getFinancialSummaryByTreatment(startDate, endDate, doctorEmail, doctorUserId),
       paymentStatusSummary: () => ReportsService.getPaymentStatusSummary(doctorEmail, doctorUserId),
     };

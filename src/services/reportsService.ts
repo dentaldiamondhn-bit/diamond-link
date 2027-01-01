@@ -369,7 +369,8 @@ export class ReportsService {
   private static async callOverviewSummaryRpc(
     startDate: string,
     endDate: string,
-    doctorId: string | null
+    doctorId: string | null,
+    locationId: string | null
   ): Promise<{
     ingresos: number;
     facturado: number;
@@ -396,6 +397,7 @@ export class ReportsService {
         p_start: startDate,
         p_end: endDate,
         p_doctor_id: doctorId,
+        p_location_id: locationId,
       });
       if (error) throw error;
       const payload = data as {
@@ -453,7 +455,8 @@ export class ReportsService {
    */
   private static async callDoctorPerformanceRpc(
     startDate: string,
-    endDate: string
+    endDate: string,
+    locationId: string | null
   ): Promise<
     Array<{
       doctorId: string;
@@ -474,6 +477,7 @@ export class ReportsService {
       const { data, error } = await supabase.rpc('get_reports_doctor_performance', {
         p_start: startDate,
         p_end: endDate,
+        p_location_id: locationId,
       });
       if (error) throw error;
       const rows = (data as Array<{
@@ -523,7 +527,8 @@ export class ReportsService {
     endDate: string,
     cashOnly: boolean,
     doctorEmail?: string,
-    doctorUserId?: string
+    doctorUserId?: string,
+    locationId?: string
   ): Promise<PaymentRow[]> {
     const hasDoctorScope = Boolean(doctorEmail || doctorUserId);
     const isDateKey = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
@@ -557,6 +562,9 @@ export class ReportsService {
       query = dateKeyRange
         ? query.lt('fecha_pago', endFilter)
         : query.lte('fecha_pago', endFilter);
+      if (locationId) {
+        query = query.eq('location_id', locationId);
+      }
       const { data, error } = await query.order('fecha_pago', { ascending: false });
       if (error) throw error;
       const rows = (data || []) as PaymentRow[];
@@ -570,9 +578,13 @@ export class ReportsService {
       treatmentIds,
       (q) => {
         const withStart = q.gte('fecha_pago', startFilter);
-        return dateKeyRange
+        let filtered = dateKeyRange
           ? withStart.lt('fecha_pago', endFilter)
           : withStart.lte('fecha_pago', endFilter);
+        if (locationId) {
+          filtered = filtered.eq('location_id', locationId);
+        }
+        return filtered;
       }
     );
     payments.sort((a, b) => new Date(b.fecha_pago).getTime() - new Date(a.fecha_pago).getTime());
@@ -588,9 +600,10 @@ export class ReportsService {
     startDate: string,
     endDate: string,
     doctorEmail?: string,
-    doctorUserId?: string
+    doctorUserId?: string,
+    locationId?: string
   ): Promise<PaymentRow[]> {
-    return this.fetchPaymentsInRange(startDate, endDate, true, doctorEmail, doctorUserId);
+    return this.fetchPaymentsInRange(startDate, endDate, true, doctorEmail, doctorUserId, locationId);
   }
 
   /** Cash actually received (HNL) within a date range — used by income figures. */
@@ -1073,12 +1086,12 @@ export class ReportsService {
     }
   }
 
-  static async getReportData(timeRange: 'daily' | 'weekly' | 'monthly' | 'yearly', startDate?: string, endDate?: string, doctorEmail?: string, doctorUserId?: string): Promise<ReportData[]> {
+  static async getReportData(timeRange: 'daily' | 'weekly' | 'monthly' | 'yearly', startDate?: string, endDate?: string, doctorEmail?: string, doctorUserId?: string, locationId?: string): Promise<ReportData[]> {
     try {
       const queryStartDate = startDate || this.getDateRangeStart(timeRange);
       const queryEndDate = endDate || new Date().toISOString();
 
-      const payments = await this.getCashPaymentsInRange(queryStartDate, queryEndDate, doctorEmail, doctorUserId);
+      const payments = await this.getCashPaymentsInRange(queryStartDate, queryEndDate, doctorEmail, doctorUserId, locationId);
 
       if (!payments || payments.length === 0) return [];
 
@@ -1204,7 +1217,7 @@ export class ReportsService {
     return aggregateFeeSplitsByDoctor(splits);
   }
 
-  static async getDoctorPerformance(startDate?: string, endDate?: string, doctorEmail?: string, doctorUserId?: string): Promise<DoctorPerformance[]> {
+  static async getDoctorPerformance(startDate?: string, endDate?: string, doctorEmail?: string, doctorUserId?: string, locationId?: string): Promise<DoctorPerformance[]> {
     try {
       const todayKey = new Date().toLocaleDateString('en-CA', { timeZone: CLINIC_TIME_ZONE });
       const providedStart = String(startDate || '').slice(0, 10);
@@ -1230,7 +1243,7 @@ export class ReportsService {
       // server-side (citas, pacientes, tratamientos, facturado, cash-only
       // cobrado, and honorarios from doctor_fee_splits regardless of
       // saldo_positivo) so wide ranges never hit the 1,000-row truncation.
-      const rpcPerformance = await this.callDoctorPerformanceRpc(startKey, endKey);
+      const rpcPerformance = await this.callDoctorPerformanceRpc(startKey, endKey, locationId);
       if (rpcPerformance) {
         let rows = rpcPerformance;
         if (doctorScopeName) {
@@ -1287,6 +1300,7 @@ export class ReportsService {
           .lt('fecha_cita', nextAfterEndKey)
           .order('fecha_cita', { ascending: true })
           .order('id', { ascending: true })
+          .eq('location_id', locationId)
           .range(from, from + pageSize - 1);
 
         if (error) throw error;
@@ -1305,7 +1319,7 @@ export class ReportsService {
       // (saldo_positivo and gift_certificate settlements), so fetch every
       // in-range payment (cashOnly=false) and keep the cash subset
       // (isCashLedgerEntry) for Cobrado figures only.
-      const paymentsInRange = await this.fetchPaymentsInRange(startKey, endKey, false);
+      const paymentsInRange = await this.fetchPaymentsInRange(startKey, endKey, false, doctorEmail, doctorUserId, locationId);
       const rawPayments = paymentsInRange.filter(isCashLedgerEntry);
       const payments: DoctorPerformancePayment[] = rawPayments
         .filter((payment) => Boolean(payment.tratamiento_completado_id))
@@ -1346,6 +1360,7 @@ export class ReportsService {
           .lt('date', nextAfterEndKey)
           .order('date', { ascending: true })
           .order('id', { ascending: true })
+          .eq('location_id', locationId)
           .range(from, from + pageSize - 1);
 
         if (error) throw error;
@@ -1853,7 +1868,7 @@ export class ReportsService {
     return allResults;
   }
 
-  static async getFinancialTransactions(startDate?: string, endDate?: string, doctorEmail?: string, doctorUserId?: string): Promise<FinancialTransaction[]> {
+  static async getFinancialTransactions(startDate?: string, endDate?: string, doctorEmail?: string, doctorUserId?: string, locationId?: string): Promise<FinancialTransaction[]> {
     try {
       const queryStartDate = startDate || new Date(new Date().setDate(new Date().getDate() - 30)).toISOString();
       const queryEndDate = endDate || new Date().toISOString();
@@ -1881,7 +1896,7 @@ export class ReportsService {
           'id, paciente_id, fecha_pago, monto_pago, metodo_pago, tratamiento_completado_id, moneda, monto_convertido, moneda_original, moneda_conversion, tasa_conversion',
           'tratamiento_completado_id',
           treatmentIds,
-          (q) => q.gte('fecha_pago', queryStartDate).lte('fecha_pago', queryEndDate)
+          (q) => q.gte('fecha_pago', queryStartDate).lte('fecha_pago', queryEndDate).eq('location_id', locationId)
         );
         if (doctorName) {
           const { data: doctorPatients } = await supabase
@@ -1895,7 +1910,7 @@ export class ReportsService {
               'id, paciente_id, fecha_pago, monto_pago, metodo_pago, tratamiento_completado_id, moneda, monto_convertido, moneda_original, moneda_conversion, tasa_conversion',
               'paciente_id',
               doctorPatientIds,
-              (q) => q.is('tratamiento_completado_id', null).gte('fecha_pago', queryStartDate).lte('fecha_pago', queryEndDate)
+              (q) => q.is('tratamiento_completado_id', null).gte('fecha_pago', queryStartDate).lte('fecha_pago', queryEndDate).eq('location_id', locationId)
             );
             payments = [...payments, ...advances];
           }
@@ -1907,6 +1922,7 @@ export class ReportsService {
           .select('id, paciente_id, fecha_pago, monto_pago, metodo_pago, tratamiento_completado_id, moneda, monto_convertido, moneda_original, moneda_conversion, tasa_conversion')
           .gte('fecha_pago', queryStartDate)
           .lte('fecha_pago', queryEndDate)
+          .eq('location_id', locationId)
           .order('fecha_pago', { ascending: false });
         if (error) throw error;
         payments = (data || []) as PaymentRow[];
@@ -2006,7 +2022,7 @@ export class ReportsService {
     }
   }
 
-  static async getAllFinancialTransactions(doctorEmail?: string, doctorUserId?: string): Promise<FinancialTransaction[]> {
+  static async getAllFinancialTransactions(doctorEmail?: string, doctorUserId?: string, locationId?: string): Promise<FinancialTransaction[]> {
     try {
       let treatmentIds: string[] | null = null;
       let doctorName: string | null = null;
@@ -2030,7 +2046,8 @@ export class ReportsService {
           'payments',
           'id, paciente_id, fecha_pago, monto_pago, metodo_pago, tratamiento_completado_id, moneda_original, moneda, monto_convertido, moneda_conversion, tasa_conversion',
           'tratamiento_completado_id',
-          treatmentIds
+          treatmentIds,
+          (q) => q.eq('location_id', locationId)
         );
         if (doctorName) {
           const { data: doctorPatients } = await supabase
@@ -2044,7 +2061,7 @@ export class ReportsService {
               'id, paciente_id, fecha_pago, monto_pago, metodo_pago, tratamiento_completado_id, moneda_original, moneda, monto_convertido, moneda_conversion, tasa_conversion',
               'paciente_id',
               doctorPatientIds,
-              (q) => q.is('tratamiento_completado_id', null)
+              (q) => q.is('tratamiento_completado_id', null).eq('location_id', locationId)
             );
             payments = [...payments, ...advances];
           }
@@ -2054,6 +2071,7 @@ export class ReportsService {
         const { data, error } = await supabase
           .from('payments')
           .select('id, paciente_id, fecha_pago, monto_pago, metodo_pago, tratamiento_completado_id, moneda_original, moneda, monto_convertido, moneda_conversion, tasa_conversion')
+          .eq('location_id', locationId)
           .order('fecha_pago', { ascending: false });
         if (error) throw error;
         payments = (data || []) as PaymentRow[];
@@ -2294,7 +2312,8 @@ export class ReportsService {
     startDate: string,
     endDate: string,
     doctorEmail?: string,
-    doctorUserId?: string
+    doctorUserId?: string,
+    locationId?: string
   ): Promise<OverviewSummary> {
     const currentStart = String(startDate || '').slice(0, 10);
     const currentEnd = String(endDate || '').slice(0, 10);
@@ -2346,7 +2365,7 @@ export class ReportsService {
     // Fast path: read-only SQL RPC computes KPIs + daily series server-side so
     // wide ranges (e.g. Año) never hit the 1,000-row PostgREST truncation.
     // Falls back to the TypeScript implementation when the RPC is unavailable.
-    const rpcPayload = await this.callOverviewSummaryRpc(currentStart, currentEnd, doctorId);
+    const rpcPayload = await this.callOverviewSummaryRpc(currentStart, currentEnd, doctorId, locationId);
     if (rpcPayload) {
       const deltaPercent = (current: number, prior: number): number | null =>
         prior > 0 ? Number((((current - prior) / prior) * 100).toFixed(1)) : null;
@@ -2491,6 +2510,9 @@ export class ReportsService {
     if (doctorName) {
       treatmentsQuery = treatmentsQuery.eq('patients.doctor', doctorName);
     }
+    if (locationId) {
+      treatmentsQuery = treatmentsQuery.eq('location_id', locationId);
+    }
 
     let eventsQuery = supabase
       .from('events')
@@ -2500,6 +2522,9 @@ export class ReportsService {
       .neq('status', 'cancelled');
     if (doctorName) {
       eventsQuery = eventsQuery.eq('dentist', doctorName);
+    }
+    if (locationId) {
+      eventsQuery = eventsQuery.eq('location_id', locationId);
     }
 
     let facturadoQuery = supabase
@@ -2519,8 +2544,8 @@ export class ReportsService {
       facturadoResult,
       outstandingResult,
     ] = await Promise.all([
-      this.getCashPaymentsInRange(currentStart, currentEnd, doctorEmail, doctorUserId),
-      this.getCashPaymentsInRange(priorStart, priorEnd, doctorEmail, doctorUserId),
+      this.getCashPaymentsInRange(currentStart, currentEnd, doctorEmail, doctorUserId, locationId),
+      this.getCashPaymentsInRange(priorStart, priorEnd, doctorEmail, doctorUserId, locationId),
       treatmentsQuery,
       eventsQuery,
       facturadoQuery,
