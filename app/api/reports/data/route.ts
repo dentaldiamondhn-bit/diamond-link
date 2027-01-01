@@ -44,11 +44,11 @@ export async function POST(req: NextRequest) {
       ...(isAdmin
         ? { doctorPerformance: () => ReportsService.getDoctorPerformance(startDate, endDate, doctorEmail, doctorUserId, locationId) }
         : {}),
-      treatmentTypes: () => ReportsService.getTreatmentTypes(startDate, endDate, doctorEmail, doctorUserId),
-      patientStats: () => ReportsService.getPatientStats(startDate, endDate, doctorEmail, doctorUserId),
-      patientDemographics: () => ReportsService.getPatientDemographics(startDate, endDate, doctorEmail, doctorUserId),
-      revenueStats: () => ReportsService.getRevenueStats(startDate, endDate, doctorEmail, doctorUserId),
-      detailedPatientAnalytics: () => ReportsService.getDetailedPatientAnalytics(startDate, endDate, doctorEmail, doctorUserId),
+      treatmentTypes: () => ReportsService.getTreatmentTypes(startDate, endDate, doctorEmail, doctorUserId, locationId),
+      patientStats: () => ReportsService.getPatientStats(startDate, endDate, doctorEmail, doctorUserId, locationId),
+      patientDemographics: () => ReportsService.getPatientDemographics(startDate, endDate, doctorEmail, doctorUserId, locationId),
+      revenueStats: () => ReportsService.getRevenueStats(startDate, endDate, doctorEmail, doctorUserId, locationId),
+      detailedPatientAnalytics: () => ReportsService.getDetailedPatientAnalytics(startDate, endDate, doctorEmail, doctorUserId, locationId),
       financialTransactions: () => ReportsService.getFinancialTransactions(startDate, endDate, doctorEmail, doctorUserId, locationId),
       allFinancialTransactions: () => ReportsService.getAllFinancialTransactions(doctorEmail, doctorUserId, locationId),
       financialSummaryByTreatment: () => ReportsService.getFinancialSummaryByTreatment(startDate, endDate, doctorEmail, doctorUserId),

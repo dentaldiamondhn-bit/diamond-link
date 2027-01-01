@@ -104,6 +104,10 @@ interface PatientRow {
   fecha_inicio: string;
   edad?: number;
   sexo?: string;
+  /** FK to public.doctors(id) (uuid). Doctor who owns this patient record. */
+  doctor_id?: string | null;
+  /** FK to public.clinic_locations(id) (uuid). Clinic location where registered. */
+  location_id?: string | null;
 }
 
 interface PaymentRow {
@@ -1546,7 +1550,7 @@ export class ReportsService {
     }
   }
 
-  static async getTreatmentTypes(startDate?: string, endDate?: string, doctorEmail?: string, doctorUserId?: string): Promise<TreatmentType[]> {
+  static async getTreatmentTypes(startDate?: string, endDate?: string, doctorEmail?: string, doctorUserId?: string, locationId?: string): Promise<TreatmentType[]> {
     try {
       let query = supabase
         .from('tratamientos_completados')
@@ -1562,6 +1566,10 @@ export class ReportsService {
         `)
         .gte('fecha_cita', startDate || this.getDateRangeStart('monthly'))
         .lte('fecha_cita', endDate || new Date().toISOString());
+
+      if (locationId) {
+        query = query.eq('location_id', locationId);
+      }
 
       if (doctorEmail || doctorUserId) {
         const doctorName = await this.resolveDoctorName(doctorEmail, doctorUserId);
@@ -1629,18 +1637,30 @@ export class ReportsService {
     }
   }
 
-  static async getPatientStats(startDate?: string, endDate?: string, doctorEmail?: string, doctorUserId?: string): Promise<PatientStats> {
+  static async getPatientStats(startDate?: string, endDate?: string, doctorEmail?: string, doctorUserId?: string, locationId?: string): Promise<PatientStats> {
     try {
       // Get treatments in date range to determine active patients
       let treatmentsQuery = supabase
         .from('tratamientos_completados')
-        .select('paciente_id, fecha_cita, patients!inner(doctor)')
+        .select('paciente_id, fecha_cita, patients!inner(doctor_id, doctor)')
         .gte('fecha_cita', startDate || new Date(new Date().setDate(new Date().getDate() - 30)).toISOString())
         .lte('fecha_cita', endDate || new Date().toISOString());
 
+      if (locationId) {
+        treatmentsQuery = treatmentsQuery.eq('location_id', locationId);
+      }
+
+      // Doctor scoping: prefer doctor_id (UUID -> doctors.id) for accuracy;
+      // fall back to doctor name text match for backward compatibility.
+      let doctorId: string | null = null;
+      let doctorName: string | null = null;
       if (doctorEmail || doctorUserId) {
-        const doctorName = await this.resolveDoctorName(doctorEmail, doctorUserId);
-        if (doctorName) {
+        const ctx = await this.resolveDoctorContext(doctorEmail, doctorUserId);
+        doctorName = ctx.doctorName;
+        doctorId = ctx.doctorId;
+        if (doctorId) {
+          treatmentsQuery = treatmentsQuery.eq('patients.doctor_id', doctorId);
+        } else if (doctorName) {
           treatmentsQuery = treatmentsQuery.eq('patients.doctor', doctorName);
         }
       }
@@ -1677,18 +1697,30 @@ export class ReportsService {
     }
   }
 
-  static async getPatientDemographics(startDate?: string, endDate?: string, doctorEmail?: string, doctorUserId?: string) {
+  static async getPatientDemographics(startDate?: string, endDate?: string, doctorEmail?: string, doctorUserId?: string, locationId?: string) {
     try {
       // Get only patients who had treatments in the date range
       let treatmentsQuery = supabase
         .from('tratamientos_completados')
-        .select('paciente_id, patients!inner(edad, sexo, doctor)')
+        .select('paciente_id, patients!inner(edad, sexo, doctor, doctor_id)')
         .gte('fecha_cita', startDate || new Date(new Date().setDate(new Date().getDate() - 30)).toISOString())
         .lte('fecha_cita', endDate || new Date().toISOString());
 
+      if (locationId) {
+        treatmentsQuery = treatmentsQuery.eq('location_id', locationId);
+      }
+
+      // Doctor scoping: prefer doctor_id (UUID -> doctors.id) for accuracy;
+      // fall back to doctor name text match for backward compatibility.
+      let doctorId: string | null = null;
+      let doctorName: string | null = null;
       if (doctorEmail || doctorUserId) {
-        const doctorName = await this.resolveDoctorName(doctorEmail, doctorUserId);
-        if (doctorName) {
+        const ctx = await this.resolveDoctorContext(doctorEmail, doctorUserId);
+        doctorName = ctx.doctorName;
+        doctorId = ctx.doctorId;
+        if (doctorId) {
+          treatmentsQuery = treatmentsQuery.eq('patients.doctor_id', doctorId);
+        } else if (doctorName) {
           treatmentsQuery = treatmentsQuery.eq('patients.doctor', doctorName);
         }
       }
@@ -1772,14 +1804,14 @@ export class ReportsService {
     }
   }
 
-  static async getRevenueStats(startDate?: string, endDate?: string, doctorEmail?: string, doctorUserId?: string): Promise<RevenueStats> {
+  static async getRevenueStats(startDate?: string, endDate?: string, doctorEmail?: string, doctorUserId?: string, locationId?: string): Promise<RevenueStats> {
     try {
       // If custom dates are provided, use them exactly as provided
       // Only use defaults if no dates are specified
       const queryStartDate = startDate || new Date(new Date().setDate(new Date().getDate() - 30)).toISOString();
       const queryEndDate = endDate || new Date().toISOString();
 
-      const payments = await this.getCashPaymentsInRange(queryStartDate, queryEndDate, doctorEmail, doctorUserId);
+      const payments = await this.getCashPaymentsInRange(queryStartDate, queryEndDate, doctorEmail, doctorUserId, locationId);
 
       const totalRevenue = payments.reduce(
         (sum, p) => sum + this.paymentToHNL(p.monto_pago, p.moneda, p.monto_convertido, p.moneda_conversion, p.tasa_conversion),
@@ -1798,19 +1830,34 @@ export class ReportsService {
     }
   }
 
-  static async getDetailedPatientAnalytics(startDate?: string, endDate?: string, doctorEmail?: string, doctorUserId?: string): Promise<PatientAnalytics[]> {
+  static async getDetailedPatientAnalytics(startDate?: string, endDate?: string, doctorEmail?: string, doctorUserId?: string, locationId?: string): Promise<PatientAnalytics[]> {
     try {
-      const doctorName = doctorEmail || doctorUserId
-        ? await this.resolveDoctorName(doctorEmail, doctorUserId)
-        : undefined;
+      // Doctor scoping: prefer doctor_id (UUID -> doctors.id) for accuracy;
+      // fall back to doctor name text match for backward compatibility.
+      let doctorId: string | null = null;
+      let doctorName: string | null = null;
+      
+      if (doctorEmail || doctorUserId) {
+        const ctx = await this.resolveDoctorContext(doctorEmail, doctorUserId);
+        doctorName = ctx.doctorName;
+        doctorId = ctx.doctorId;
+        if (!doctorName) return [];
+      }
 
       const patients = await fetchAllPages<PatientRow>(async (from, to) => {
         let q = supabase
           .from('patients')
-          .select('paciente_id, nombre_completo, numero_identidad, telefono, doctor, fecha_inicio, edad, sexo')
+          .select('paciente_id, nombre_completo, numero_identidad, telefono, doctor, doctor_id, fecha_inicio, edad, sexo, location_id')
           .order('paciente_id', { ascending: true })
           .range(from, to);
-        if (doctorName) q = q.eq('doctor', doctorName);
+        if (locationId) {
+          q = q.eq('location_id', locationId);
+        }
+        if (doctorId) {
+          q = q.eq('doctor_id', doctorId);
+        } else if (doctorName) {
+          q = q.eq('doctor', doctorName);
+        }
         const { data, error } = await q;
         if (error) throw error;
         return (data || []) as PatientRow[];
