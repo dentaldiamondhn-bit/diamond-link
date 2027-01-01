@@ -1657,11 +1657,6 @@ export class ReportsService {
         patientsQuery = patientsQuery.eq('location_id', locationId);
       }
 
-      // Patients registered on or before the end of the period. Legacy rows with
-      // fecha_inicio IS NULL fall back to created_at for the same comparison.
-      patientsQuery = patientsQuery.or(
-        `fecha_inicio.lte.${periodEnd},(fecha_inicio.is.null,created_at.lte.${periodEnd})`
-      );
 
       // Doctor scoping: prefer doctor_id (UUID -> doctors.id) for accuracy;
       // fall back to doctor name text match for backward compatibility.
@@ -1682,22 +1677,23 @@ export class ReportsService {
 
       if (patientsError) throw patientsError;
 
-      const patients = (allPatients || []) as Array<{
-        paciente_id: string;
-        fecha_inicio: string | null;
-        created_at: string | null;
-        doctor_id: string | null;
-        doctor: string | null;
-      }>;
+      // Filter by period using fecha_inicio (or created_at fallback for legacy
+      // rows with no fecha_inicio). Patients registered by end of period are
+      // included; new vs returning depends on whether fecha_inicio falls within
+      // [periodStart, periodEnd].
+      const filteredPatients = (allPatients || []).filter((p) => {
+        const regDate = p.fecha_inicio || p.created_at;
+        return regDate && regDate <= periodEnd;
+      });
 
-      const totalPatients = patients.length;
+      const totalPatients = filteredPatients.length;
 
       // Classify patients by their registration date (fecha_inicio, or
       // created_at as fallback for legacy rows with no fecha_inicio).
       let newPatients = 0;
       let returningPatients = 0;
 
-      for (const p of patients) {
+      for (const p of filteredPatients) {
         const regDate = p.fecha_inicio || p.created_at;
         if (regDate && regDate >= periodStart && regDate <= periodEnd) {
           newPatients++;
@@ -1737,11 +1733,6 @@ export class ReportsService {
         patientsQuery = patientsQuery.eq('location_id', locationId);
       }
 
-      // Patients registered on or before the end of the period. Legacy rows with
-      // fecha_inicio IS NULL fall back to created_at for the same comparison.
-      patientsQuery = patientsQuery.or(
-        `fecha_inicio.lte.${periodEnd},(fecha_inicio.is.null,created_at.lte.${periodEnd})`
-      );
 
       // Doctor scoping: prefer doctor_id (UUID -> doctors.id) for accuracy;
       // fall back to doctor name text match for backward compatibility.
@@ -1770,7 +1761,15 @@ export class ReportsService {
         created_at: string | null;
       }[] | null;
 
-      if (!patients?.length) {
+      // Filter by period using fecha_inicio (or created_at fallback for legacy
+      // rows with no fecha_inicio). Patients registered by end of period are
+      // included.
+      const filteredPatients = (patients || []).filter((p) => {
+        const regDate = p.fecha_inicio || p.created_at;
+        return regDate && regDate <= periodEnd;
+      });
+
+      if (!filteredPatients.length) {
         return {
           averageAge: 0,
           genderDistribution: { masculino: 0, femenino: 0 },
@@ -1787,13 +1786,13 @@ export class ReportsService {
       }
 
       // Calculate average age
-      const validAges = patients.filter(p => p.edad && !isNaN(p.edad));
+      const validAges = filteredPatients.filter(p => p.edad && !isNaN(p.edad));
       const averageAge = validAges.length > 0
         ? Math.round(validAges.reduce((sum, p) => sum + p.edad, 0) / validAges.length)
         : 0;
 
       // Calculate gender distribution
-      const genderCount = patients.reduce((acc, patient) => {
+      const genderCount = filteredPatients.reduce((acc, patient) => {
         const gender = patient.sexo?.toLowerCase() || '';
         if (gender.includes('m') && !gender.includes('f')) {
           acc.masculino++;
@@ -1889,14 +1888,16 @@ export class ReportsService {
         } else if (doctorName) {
           q = q.eq('doctor', doctorName);
         }
-        // Patients registered on or before the end of the period. Legacy rows
-        // with fecha_inicio IS NULL fall back to created_at for the same comparison.
-        q = q.or(
-          `fecha_inicio.lte.${periodEnd},(fecha_inicio.is.null,created_at.lte.${periodEnd})`
-        );
         const { data, error } = await q;
         if (error) throw error;
-        return (data || []) as PatientRow[];
+        // Filter by period using fecha_inicio (or created_at fallback for legacy
+        // rows with no fecha_inicio). Patients registered by end of period are
+        // included.
+        const filtered = (data || []).filter((p) => {
+          const regDate = p.fecha_inicio || p.created_at;
+          return regDate && regDate <= periodEnd;
+        });
+        return filtered as PatientRow[];
       });
 
       const treatments = await fetchAllPages<{ id: string; paciente_id: string; total_final: number; moneda?: string; monto_pagado: number; fecha_cita: string }>(
