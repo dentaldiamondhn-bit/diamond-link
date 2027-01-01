@@ -120,6 +120,7 @@ interface PaymentRow {
   tasa_conversion?: number;
   esSaldoPositivo?: boolean;
   esTarjetaDeRegalo?: boolean;
+  location_id?: string | null;
 }
 
 interface PresupuestoRow {
@@ -363,6 +364,87 @@ export class ReportsService {
   }
 
   /**
+   * Resolve full doctor context for payment scoping: display name, doctors.id
+   * (uuid), and patient IDs where this doctor is the patient's primary doctor.
+   * Returns null name when the doctor cannot be resolved (fail-closed).
+   */
+  private static async resolveDoctorContext(
+    doctorEmail?: string,
+    doctorUserId?: string
+  ): Promise<{ doctorName: string | null; doctorId: string | null; patientIds: string[] }> {
+    let doctorName: string | null = null;
+    let doctorId: string | null = null;
+    let patientIds: string[] = [];
+
+    if (doctorEmail) {
+      const { data } = await supabase.from('doctors').select('id, name').eq('user_email', doctorEmail).single();
+      if (data) {
+        doctorId = data.id;
+        doctorName = data.name;
+      }
+    }
+    if (!doctorId && doctorUserId) {
+      const { data } = await supabase.from('doctors').select('id, name').eq('user_id', doctorUserId).single();
+      if (data) {
+        doctorId = data.id;
+        doctorName = data.name;
+      }
+    }
+
+    if (doctorName) {
+      const { data: patients } = await supabase
+        .from('patients')
+        .select('paciente_id')
+        .eq('doctor', doctorName);
+      patientIds = (patients || []).map((p: { paciente_id: string }) => p.paciente_id);
+    }
+
+    return { doctorName, doctorId, patientIds };
+  }
+
+  /**
+   * Get treatment IDs associated with a doctor: treatments where this doctor is
+   * the patient's primary doctor, plus treatments where this doctor performed
+   * procedures (via vista_tratamientos_realizados_detalles.doctor_name). A
+   * doctor may perform procedures on a patient whose primary doctor is someone
+   * else, so both sources are combined.
+   */
+  private static async getDoctorAssociatedTreatmentIds(doctorName?: string | null): Promise<string[]> {
+    if (!doctorName) return [];
+    const ids = new Set<string>();
+
+    const { data: primaryTreatments } = await supabase
+      .from('tratamientos_completados')
+      .select('id')
+      .eq('patients.doctor', doctorName);
+    for (const t of (primaryTreatments || [])) ids.add(t.id);
+
+    const { data: itemTreatments } = await supabase
+      .from('vista_tratamientos_realizados_detalles')
+      .select('tratamiento_completado_id')
+      .eq('doctor_name', doctorName);
+    for (const row of (itemTreatments || [])) {
+      if (row.tratamiento_completado_id) ids.add(row.tratamiento_completado_id);
+    }
+
+    return Array.from(ids);
+  }
+
+  /**
+   * Get payment IDs that have doctor_fee_splits belonging to this doctor
+   * (doctors.id uuid). Covers payments where the doctor earned a specialist
+   * split even if they are not the patient's primary doctor.
+   */
+  private static async getDoctorAssociatedPaymentIds(doctorId?: string | null): Promise<string[]> {
+    if (!doctorId) return [];
+    const { data: splits } = await supabase
+      .from('doctor_fee_splits')
+      .select('payment_id')
+      .eq('doctor_id', doctorId);
+    return (splits || []).map((s) => s.payment_id).filter(Boolean);
+  }
+
+  /**
    * Read-only RPC wrapper for the overview summary. Falls back to null on any
    * error so callers can keep using the TypeScript implementation.
    */
@@ -542,19 +624,17 @@ export class ReportsService {
       ? new Date(`${addDateKeyDays(endDate, 1)}T06:00:00.000Z`).toISOString()
       : endDate;
     let treatmentIds: string[] | null = null;
+    let directPaymentIds: string[] | null = null;
     if (hasDoctorScope) {
-      const doctorName = await this.resolveDoctorName(doctorEmail, doctorUserId);
-      if (!doctorName) return [];
-      const { data: treatments, error: treatmentsError } = await supabase
-        .from('tratamientos_completados')
-        .select('id, patients!inner(doctor)')
-        .eq('patients.doctor', doctorName);
-      if (treatmentsError) throw treatmentsError;
-      treatmentIds = treatments?.map((t: { id: string }) => t.id) || [];
-      if (treatmentIds.length === 0) return [];
+      const ctx = await this.resolveDoctorContext(doctorEmail, doctorUserId);
+      if (!ctx.doctorName) return [];
+      treatmentIds = await this.getDoctorAssociatedTreatmentIds(ctx.doctorName);
+      directPaymentIds = await this.getDoctorAssociatedPaymentIds(ctx.doctorId);
+      if (treatmentIds.length === 0 && directPaymentIds.length === 0) return [];
     }
 
-    if (!treatmentIds) {
+    if (!treatmentIds && !directPaymentIds) {
+      // No doctor scope: admin / tech_support see all payments (location-filtered).
       let query = supabase
         .from('payments')
         .select('id, paciente_id, fecha_pago, monto_pago, metodo_pago, tratamiento_completado_id, moneda, monto_convertido, moneda_conversion, tasa_conversion')
@@ -571,25 +651,62 @@ export class ReportsService {
       return cashOnly ? rows.filter(isCashLedgerEntry) : rows;
     }
 
-    const payments = await this.batchInQuery<PaymentRow>(
-      'payments',
-      'id, paciente_id, fecha_pago, monto_pago, metodo_pago, tratamiento_completado_id, moneda, monto_convertido, moneda_conversion, tasa_conversion',
-      'tratamiento_completado_id',
-      treatmentIds,
-      (q) => {
-        const withStart = q.gte('fecha_pago', startFilter);
-        let filtered = dateKeyRange
-          ? withStart.lt('fecha_pago', endFilter)
-          : withStart.lte('fecha_pago', endFilter);
-        if (locationId) {
-          filtered = filtered.eq('location_id', locationId);
+    // Doctor scope: fetch payments for associated treatments AND directly-linked
+    // fee-split payments, then merge. Both paths are location-filtered.
+    const treatmentPayments: PaymentRow[] = treatmentIds && treatmentIds.length > 0
+      ? await this.batchInQuery<PaymentRow>(
+        'payments',
+        'id, paciente_id, fecha_pago, monto_pago, metodo_pago, tratamiento_completado_id, moneda, monto_convertido, moneda_conversion, tasa_conversion',
+        'tratamiento_completado_id',
+        treatmentIds,
+        (q) => {
+          const withStart = q.gte('fecha_pago', startFilter);
+          let filtered = dateKeyRange
+            ? withStart.lt('fecha_pago', endFilter)
+            : withStart.lte('fecha_pago', endFilter);
+          if (locationId) {
+            filtered = filtered.eq('location_id', locationId);
+          }
+          return filtered;
         }
-        return filtered;
-      }
-    );
-    payments.sort((a, b) => new Date(b.fecha_pago).getTime() - new Date(a.fecha_pago).getTime());
+      )
+      : [];
 
-    return cashOnly ? payments.filter(isCashLedgerEntry) : payments;
+    const directPayments: PaymentRow[] = directPaymentIds && directPaymentIds.length > 0
+      ? await (async () => {
+        const allRows: PaymentRow[] = [];
+        const batchSize = 50;
+        for (let i = 0; i < directPaymentIds.length; i += batchSize) {
+          const batch = directPaymentIds.slice(i, i + batchSize);
+          const { data, error } = await supabase
+            .from('payments')
+            .select('id, paciente_id, fecha_pago, monto_pago, metodo_pago, tratamiento_completado_id, moneda, monto_convertido, moneda_conversion, tasa_conversion, location_id')
+            .in('id', batch)
+            .gte('fecha_pago', startFilter);
+          if (error) throw error;
+          const filtered = (data || []).filter((p: PaymentRow) => {
+            const fp = new Date(p.fecha_pago).getTime();
+            return fp >= new Date(startFilter).getTime() &&
+              (!dateKeyRange || fp < new Date(endFilter).getTime()) &&
+              (!locationId || p.location_id === locationId);
+          });
+          allRows.push(...filtered);
+        }
+        return allRows;
+      })()
+      : [];
+
+    const payments = [...treatmentPayments, ...directPayments];
+    // Deduplicate by id (a payment can appear via both treatment and fee-split paths).
+    const seen = new Set<string>();
+    const uniquePayments = payments.filter((p) => {
+      if (seen.has(p.id)) return false;
+      seen.add(p.id);
+      return true;
+    });
+    uniquePayments.sort((a, b) => new Date(b.fecha_pago).getTime() - new Date(a.fecha_pago).getTime());
+
+    return cashOnly ? uniquePayments.filter(isCashLedgerEntry) : uniquePayments;
   }
 
   /**
@@ -1877,23 +1994,26 @@ export class ReportsService {
       const queryStartDate = startDate || new Date(new Date().setDate(new Date().getDate() - 30)).toISOString();
       const queryEndDate = endDate || new Date().toISOString();
 
+      const hasDoctorScope = Boolean(doctorEmail || doctorUserId);
       let treatmentIds: string[] | null = null;
+      let directPaymentIds: string[] | null = null;
+      let doctorPatientIds: string[] | null = null;
       let doctorName: string | null = null;
       
-      if (doctorEmail || doctorUserId) {
-        doctorName = await this.resolveDoctorName(doctorEmail, doctorUserId);
-        if (doctorName) {
-          const { data: treatments } = await supabase
-            .from('tratamientos_completados')
-            .select('id, patients!inner(doctor)')
-            .eq('patients.doctor', doctorName);
-          
-          treatmentIds = treatments?.map((t: { id: string }) => t.id) || null;
-        }
+      if (hasDoctorScope) {
+        const ctx = await this.resolveDoctorContext(doctorEmail, doctorUserId);
+        doctorName = ctx.doctorName;
+        if (!doctorName) return [];
+        treatmentIds = await this.getDoctorAssociatedTreatmentIds(doctorName);
+        directPaymentIds = await this.getDoctorAssociatedPaymentIds(ctx.doctorId);
+        doctorPatientIds = ctx.patientIds;
+        if (treatmentIds.length === 0 && directPaymentIds.length === 0 && doctorPatientIds.length === 0) return [];
       }
 
       let payments: PaymentRow[] = [];
 
+      // Payments linked to treatments the doctor is associated with
+      // (primary doctor or performed procedures), location-filtered.
       if (treatmentIds && treatmentIds.length > 0) {
         payments = await this.batchInQuery<PaymentRow>(
           'payments',
@@ -1902,25 +2022,34 @@ export class ReportsService {
           treatmentIds,
           (q) => q.gte('fecha_pago', queryStartDate).lte('fecha_pago', queryEndDate).eq('location_id', locationId)
         );
-        if (doctorName) {
-          const { data: doctorPatients } = await supabase
-            .from('patients')
-            .select('paciente_id')
-            .eq('doctor', doctorName);
-          const doctorPatientIds = (doctorPatients || []).map((p: { paciente_id: string }) => p.paciente_id);
-          if (doctorPatientIds.length > 0) {
-            const advances = await this.batchInQuery<PaymentRow>(
-              'payments',
-              'id, paciente_id, fecha_pago, monto_pago, metodo_pago, tratamiento_completado_id, moneda, monto_convertido, moneda_original, moneda_conversion, tasa_conversion',
-              'paciente_id',
-              doctorPatientIds,
-              (q) => q.is('tratamiento_completado_id', null).gte('fecha_pago', queryStartDate).lte('fecha_pago', queryEndDate).eq('location_id', locationId)
-            );
-            payments = [...payments, ...advances];
-          }
-        }
-        payments.sort((a, b) => new Date(b.fecha_pago).getTime() - new Date(a.fecha_pago).getTime());
-      } else {
+      }
+
+      // Payments directly tied to this doctor via doctor_fee_splits, location-filtered.
+      if (directPaymentIds && directPaymentIds.length > 0) {
+        const splitPayments = await this.batchInQuery<PaymentRow>(
+          'payments',
+          'id, paciente_id, fecha_pago, monto_pago, metodo_pago, tratamiento_completado_id, moneda, monto_convertido, moneda_original, moneda_conversion, tasa_conversion',
+          'id',
+          directPaymentIds,
+          (q) => q.gte('fecha_pago', queryStartDate).lte('fecha_pago', queryEndDate).eq('location_id', locationId)
+        );
+        payments = [...payments, ...splitPayments];
+      }
+
+      // Advance payments (no treatment linked) for this doctor's patients.
+      if (doctorName && doctorPatientIds && doctorPatientIds.length > 0) {
+        const advances = await this.batchInQuery<PaymentRow>(
+          'payments',
+          'id, paciente_id, fecha_pago, monto_pago, metodo_pago, tratamiento_completado_id, moneda, monto_convertido, moneda_original, moneda_conversion, tasa_conversion',
+          'paciente_id',
+          doctorPatientIds,
+          (q) => q.is('tratamiento_completado_id', null).gte('fecha_pago', queryStartDate).lte('fecha_pago', queryEndDate).eq('location_id', locationId)
+        );
+        payments = [...payments, ...advances];
+      }
+
+      if (!hasDoctorScope) {
+        // Admin / tech_support: all payments (location-filtered).
         const { data, error } = await supabase
           .from('payments')
           .select('id, paciente_id, fecha_pago, monto_pago, metodo_pago, tratamiento_completado_id, moneda, monto_convertido, moneda_original, moneda_conversion, tasa_conversion')
@@ -1931,6 +2060,8 @@ export class ReportsService {
         if (error) throw error;
         payments = (data || []) as PaymentRow[];
       }
+
+      payments.sort((a, b) => new Date(b.fecha_pago).getTime() - new Date(a.fecha_pago).getTime());
 
       payments = (payments || []).filter((p) => !isAdvanceConceptEntry(p)).map((p) => ({
         ...p,
@@ -2028,23 +2159,26 @@ export class ReportsService {
 
   static async getAllFinancialTransactions(doctorEmail?: string, doctorUserId?: string, locationId?: string): Promise<FinancialTransaction[]> {
     try {
+      const hasDoctorScope = Boolean(doctorEmail || doctorUserId);
       let treatmentIds: string[] | null = null;
+      let directPaymentIds: string[] | null = null;
+      let doctorPatientIds: string[] | null = null;
       let doctorName: string | null = null;
       
-      if (doctorEmail || doctorUserId) {
-        doctorName = await this.resolveDoctorName(doctorEmail, doctorUserId);
-        if (doctorName) {
-          const { data: treatments } = await supabase
-            .from('tratamientos_completados')
-            .select('id, patients!inner(doctor)')
-            .eq('patients.doctor', doctorName);
-          
-          treatmentIds = treatments?.map((t: { id: string }) => t.id) || null;
-        }
+      if (hasDoctorScope) {
+        const ctx = await this.resolveDoctorContext(doctorEmail, doctorUserId);
+        doctorName = ctx.doctorName;
+        if (!doctorName) return [];
+        treatmentIds = await this.getDoctorAssociatedTreatmentIds(doctorName);
+        directPaymentIds = await this.getDoctorAssociatedPaymentIds(ctx.doctorId);
+        doctorPatientIds = ctx.patientIds;
+        if (treatmentIds.length === 0 && directPaymentIds.length === 0 && doctorPatientIds.length === 0) return [];
       }
 
       let payments: PaymentRow[] = [];
 
+      // Payments linked to treatments the doctor is associated with
+      // (primary doctor or performed procedures), location-filtered.
       if (treatmentIds && treatmentIds.length > 0) {
         payments = await this.batchInQuery<PaymentRow>(
           'payments',
@@ -2053,25 +2187,34 @@ export class ReportsService {
           treatmentIds,
           (q) => q.eq('location_id', locationId)
         );
-        if (doctorName) {
-          const { data: doctorPatients } = await supabase
-            .from('patients')
-            .select('paciente_id')
-            .eq('doctor', doctorName);
-          const doctorPatientIds = (doctorPatients || []).map((p: { paciente_id: string }) => p.paciente_id);
-          if (doctorPatientIds.length > 0) {
-            const advances = await this.batchInQuery<PaymentRow>(
-              'payments',
-              'id, paciente_id, fecha_pago, monto_pago, metodo_pago, tratamiento_completado_id, moneda_original, moneda, monto_convertido, moneda_conversion, tasa_conversion',
-              'paciente_id',
-              doctorPatientIds,
-              (q) => q.is('tratamiento_completado_id', null).eq('location_id', locationId)
-            );
-            payments = [...payments, ...advances];
-          }
-        }
-        payments.sort((a, b) => new Date(b.fecha_pago).getTime() - new Date(a.fecha_pago).getTime());
-      } else {
+      }
+
+      // Payments directly tied to this doctor via doctor_fee_splits, location-filtered.
+      if (directPaymentIds && directPaymentIds.length > 0) {
+        const splitPayments = await this.batchInQuery<PaymentRow>(
+          'payments',
+          'id, paciente_id, fecha_pago, monto_pago, metodo_pago, tratamiento_completado_id, moneda_original, moneda, monto_convertido, moneda_conversion, tasa_conversion',
+          'id',
+          directPaymentIds,
+          (q) => q.eq('location_id', locationId)
+        );
+        payments = [...payments, ...splitPayments];
+      }
+
+      // Advance payments (no treatment linked) for this doctor's patients.
+      if (doctorName && doctorPatientIds && doctorPatientIds.length > 0) {
+        const advances = await this.batchInQuery<PaymentRow>(
+          'payments',
+          'id, paciente_id, fecha_pago, monto_pago, metodo_pago, tratamiento_completado_id, moneda_original, moneda, monto_convertido, moneda_conversion, tasa_conversion',
+          'paciente_id',
+          doctorPatientIds,
+          (q) => q.is('tratamiento_completado_id', null).eq('location_id', locationId)
+        );
+        payments = [...payments, ...advances];
+      }
+
+      if (!hasDoctorScope) {
+        // Admin / tech_support: all payments (location-filtered).
         const { data, error } = await supabase
           .from('payments')
           .select('id, paciente_id, fecha_pago, monto_pago, metodo_pago, tratamiento_completado_id, moneda_original, moneda, monto_convertido, moneda_conversion, tasa_conversion')
@@ -2080,6 +2223,8 @@ export class ReportsService {
         if (error) throw error;
         payments = (data || []) as PaymentRow[];
       }
+
+      payments.sort((a, b) => new Date(b.fecha_pago).getTime() - new Date(a.fecha_pago).getTime());
 
       payments = (payments || []).filter((p) => !isAdvanceConceptEntry(p)).map((p) => ({
         ...p,
@@ -2177,17 +2322,31 @@ export class ReportsService {
 
   static async getPaymentStatusSummary(doctorEmail?: string, doctorUserId?: string, locationId?: string): Promise<PaymentStatusSummary> {
     try {
-      let patientIds: string[] | null = null;
+      const hasDoctorScope = Boolean(doctorEmail || doctorUserId);
+      let doctorTreatmentIds: string[] | null = null;
+      let doctorName: string | null = null;
       
-      if (doctorEmail || doctorUserId) {
-        const doctorName = await this.resolveDoctorName(doctorEmail, doctorUserId);
-        if (doctorName) {
-          const { data: patients } = await supabase
-            .from('patients')
-            .select('paciente_id')
-            .eq('doctor', doctorName);
-          
-          patientIds = patients?.map((p: { paciente_id: string }) => p.paciente_id) || [];
+      if (hasDoctorScope) {
+        const ctx = await this.resolveDoctorContext(doctorEmail, doctorUserId);
+        doctorName = ctx.doctorName;
+        if (!doctorName) {
+          return {
+            paidFully: { count: 0, total: 0 },
+            partiallyPaid: { count: 0, total: 0 },
+            unpaid: { count: 0, total: 0 },
+            total: 0,
+            totalRevenue: 0,
+          };
+        }
+        doctorTreatmentIds = await this.getDoctorAssociatedTreatmentIds(doctorName);
+        if (doctorTreatmentIds.length === 0) {
+          return {
+            paidFully: { count: 0, total: 0 },
+            partiallyPaid: { count: 0, total: 0 },
+            unpaid: { count: 0, total: 0 },
+            total: 0,
+            totalRevenue: 0,
+          };
         }
       }
 
@@ -2198,8 +2357,8 @@ export class ReportsService {
           .order('paciente_id', { ascending: true })
           .order('id', { ascending: true })
           .range(from, to);
-        if (patientIds && patientIds.length > 0) {
-          q = q.in('paciente_id', patientIds);
+        if (doctorTreatmentIds && doctorTreatmentIds.length > 0) {
+          q = q.in('id', doctorTreatmentIds);
         }
         if (locationId) {
           q = q.eq('location_id', locationId);
