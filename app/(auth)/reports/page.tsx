@@ -1082,7 +1082,7 @@ export default function ReportsPage() {
           <div>
             <div className="rounded-2xl border border-slate-200 bg-white/80 dark:border-white/10 dark:bg-slate-900/50 backdrop-blur-sm p-4">
               <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between gap-x-6">
-            {/* Periodo pills */}
+            {/* Periodo pills | Desde/Hasta + Refresh (single toolbar row) */}
             <div className="flex flex-wrap items-center gap-3">
               <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
                 <FiCalendar className="h-4 w-4" />
@@ -1105,97 +1105,80 @@ export default function ReportsPage() {
                   </button>
                 ))}
               </div>
-            </div>
-
-            {/* Sucursal selector (admin only) */}
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
-                <span>Sucursal</span>
-              </div>
-              <div className="inline-flex rounded-full border border-slate-200/80 bg-white/70 p-0.5 dark:border-white/10 dark:bg-white/[0.04]">
+              <div className="flex items-center gap-3 ml-auto">
+                <label className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+                  <span>Desde</span>
+                  <input
+                    type="date"
+                    value={currentStartDate}
+                    onChange={(e) => {
+                      const newStart = e.target.value;
+                      if (!newStart) return;
+                      currentDatesRef.current.start = newStart;
+                      setActivePreset('custom');
+                      setCurrentStartDate(newStart);
+                    }}
+                    onBlur={() => {
+                      void commitCustomRange();
+                    }}
+                    className="h-9 w-[136px] rounded-xl border border-slate-200 bg-white/80 px-2.5 text-xs text-slate-900 backdrop-blur-sm dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-100 tabular-nums focus:outline-none focus:ring-1 focus:ring-teal-500/40"
+                    style={{ colorScheme: resolvedTheme }}
+                  />
+                </label>
+                <label className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+                  <span>Hasta</span>
+                  <input
+                    type="date"
+                    value={currentEndDate}
+                    onChange={(e) => {
+                      const newEnd = e.target.value;
+                      if (!newEnd) return;
+                      currentDatesRef.current.end = newEnd;
+                      setActivePreset('custom');
+                      setCurrentEndDate(newEnd);
+                    }}
+                    onBlur={() => {
+                      void commitCustomRange();
+                    }}
+                    className="h-9 w-[136px] rounded-xl border border-slate-200 bg-white/80 px-2.5 text-xs text-slate-900 backdrop-blur-sm dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-100 tabular-nums focus:outline-none focus:ring-1 focus:ring-teal-500/40"
+                    style={{ colorScheme: resolvedTheme }}
+                  />
+                </label>
                 <button
                   type="button"
-                  onClick={() => setSelectedLocationId(null)}
-                  aria-pressed={!selectedLocationId}
-                  className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                    !selectedLocationId
-                      ? 'bg-teal-500/15 text-teal-700 dark:text-teal-300'
-                      : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
-                  }`}
+                  onClick={handleRefresh}
+                  disabled={isRefreshing}
+                  aria-label="Actualizar reportes"
+                  title="Actualizar reportes"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white/80 text-slate-600 backdrop-blur-sm transition-colors hover:bg-slate-50 disabled:opacity-50 dark:border-white/10 dark:bg-slate-900/50 dark:text-slate-300 dark:hover:bg-white/[0.04]"
                 >
-                  Todas las sucursales
+                  <FiRefreshCw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
                 </button>
-                {clinics.map((clinic) => (
-                  <button
-                    key={clinic.id}
-                    type="button"
-                    onClick={() => setSelectedLocationId(clinic.id)}
-                    aria-pressed={selectedLocationId === clinic.id}
-                    className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                      selectedLocationId === clinic.id
-                        ? 'bg-teal-500/15 text-teal-700 dark:text-teal-300'
-                        : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    {clinic.name}
-                  </button>
-                ))}
               </div>
             </div>
 
-            {/* Date range + refresh (single inline-flex group) */}
-            <div className="flex flex-wrap items-center gap-3">
-              <label className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
-                <span>Desde</span>
-                <input
-                  type="date"
-                  value={currentStartDate}
-                  onChange={(e) => {
-                    const newStart = e.target.value;
-                    if (!newStart) return;
-                    currentDatesRef.current.start = newStart;
-                    setActivePreset('custom');
-                    setCurrentStartDate(newStart);
-                  }}
-                  onBlur={() => {
-                    void commitCustomRange();
-                  }}
-                  className="h-9 w-[136px] rounded-xl border border-slate-200 bg-white/80 px-2.5 text-xs text-slate-900 backdrop-blur-sm dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-100 tabular-nums focus:outline-none focus:ring-1 focus:ring-teal-500/40"
-                  style={{ colorScheme: resolvedTheme }}
-                />
-              </label>
-              <label className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
-                <span>Hasta</span>
-                <input
-                  type="date"
-                  value={currentEndDate}
-                  onChange={(e) => {
-                    const newEnd = e.target.value;
-                    if (!newEnd) return;
-                    currentDatesRef.current.end = newEnd;
-                    setActivePreset('custom');
-                    setCurrentEndDate(newEnd);
-                  }}
-                  onBlur={() => {
-                    void commitCustomRange();
-                  }}
-                  className="h-9 w-[136px] rounded-xl border border-slate-200 bg-white/80 px-2.5 text-xs text-slate-900 backdrop-blur-sm dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-100 tabular-nums focus:outline-none focus:ring-1 focus:ring-teal-500/40"
-                  style={{ colorScheme: resolvedTheme }}
-                />
-              </label>
-              <button
-                type="button"
-                onClick={handleRefresh}
-                disabled={isRefreshing}
-                aria-label="Actualizar reportes"
-                title="Actualizar reportes"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white/80 text-slate-600 backdrop-blur-sm transition-colors hover:bg-slate-50 disabled:opacity-50 dark:border-white/10 dark:bg-slate-900/50 dark:text-slate-300 dark:hover:bg-white/[0.04]"
-              >
-                <FiRefreshCw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
-              </button>
+            {/* Sucursal selector (admin/tech_support only) */}
+            {isAdminRole && (
+              <div className="flex flex-col items-start gap-1 pt-2 border-t border-slate-700/40 w-full">
+                <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+                  <span>Sucursal</span>
+                </div>
+                <select
+                  value={selectedLocationId || ''}
+                  onChange={(e) => setSelectedLocationId(e.target.value || null)}
+                  className="w-full rounded-xl border border-slate-200/80 bg-white/80 dark:border-white/10 dark:bg-white/[0.05] text-xs text-slate-900 dark:text-slate-100 px-3 py-2 focus:outline-none focus:ring-1 focus:ring-teal-500/40"
+                >
+                  <option value="">Todas las sucursales</option>
+                  {clinics.map((clinic) => (
+                    <option key={clinic.id} value={clinic.id}>
+                      {clinic.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             </div>
           </div>
-            </div>
           </div>
 
           <div>
