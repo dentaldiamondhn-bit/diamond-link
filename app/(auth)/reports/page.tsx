@@ -1043,8 +1043,8 @@ export default function ReportsPage() {
                 icon={<FiUsers />}
                 title="Pacientes Totales"
                 value={formatNumber(Math.floor(overviewSummary?.kpis.pacientes.value ?? 0), 0)}
-                change="Con transacciones en el período"
-                sparklineData={overviewSeries.map((point) => point.pacientesAtendidos)}
+                change="Registrados en el período"
+                sparklineData={overviewSeries.map((point) => point.pacientesRegistrados ?? point.pacientesAtendidos)}
                 sparklineColor="#38bdf8"
               />
               <StatTile
@@ -1062,7 +1062,7 @@ export default function ReportsPage() {
                   value={formatCurrency(overviewSummary?.kpis.outstandingBalances?.value ?? 0)}
                   change={
                     overviewSummary?.kpis.outstandingBalances
-                      ? `${overviewSummary.kpis.outstandingBalances.patientsWithBalance} pacientes con saldo pendiente`
+                      ? `${overviewSummary.kpis.outstandingBalances.patientsWithBalance} pacientes con saldo pendiente al cierre`
                       : 'Sin datos'
                   }
                   sparklineData={overviewSeries.map((point) => Math.max(0, point.facturado - point.ingresos))}

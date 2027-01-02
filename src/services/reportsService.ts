@@ -20,6 +20,7 @@ import {
   isGiftCertificateSettlementEntry,
   isNonCashSettlementEntry
 } from './paymentAdvance';
+import { getClinicTodayKey } from '../lib/reports/dateRange';
 
 const supabase = typeof window === 'undefined' ? createServiceClient() : browserSupabase;
 
@@ -44,6 +45,18 @@ function addDateKeyDays(dateKey: string, days: number): string {
   const date = new Date(`${dateKey}T00:00:00.000Z`);
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
+}
+
+function resolvePatientPeriodBounds(startDate?: string, endDate?: string): { periodStart: string; periodEnd: string } {
+  const periodEnd = toClinicDateKey(endDate) || getClinicTodayKey();
+  const periodStart = toClinicDateKey(startDate) || addDateKeyDays(periodEnd, -30);
+  return { periodStart, periodEnd };
+}
+
+function isDateWithinPeriod(value: string | null | undefined, periodStart: string, periodEnd: string): boolean {
+  if (!value) return false;
+  const dateKey = toClinicDateKey(value);
+  return Boolean(dateKey) && dateKey >= periodStart && dateKey <= periodEnd;
 }
 
 function enumerateDateKeys(startDate: string, endDate: string): string[] {
@@ -139,6 +152,24 @@ interface DoctorFeeSplitRow {
   specialist_amount_hnl: number;
   clinic_amount_hnl: number;
   payout_status: string;
+}
+
+interface OverviewTreatmentRow {
+  id: string;
+  fecha_cita: string;
+  paciente_id: string | null;
+}
+
+interface OverviewBilledDetailRow {
+  id?: string;
+  precio_final?: number | null;
+  cantidad?: number | null;
+  doctor_name?: string | null;
+  tratamiento_completado_id?: string | null;
+  tratamientos_completados?:
+    | { fecha_cita?: string | null; location_id?: string | null }
+    | Array<{ fecha_cita?: string | null; location_id?: string | null }>
+    | null;
 }
 
 // --- Internal accumulator types ---
@@ -277,6 +308,7 @@ export interface OverviewSummaryPoint {
   ingresos: number;
   facturado: number;
   pacientesAtendidos: number;
+  pacientesRegistrados?: number;
   tratamientosCompletados: number;
   tratamientosIndividuales: number;
   citasProgramadas: number;
@@ -448,6 +480,119 @@ export class ReportsService {
     return (splits || []).map((s) => s.payment_id).filter(Boolean);
   }
 
+  private static async getPatientRegistrationStats(
+    startDate: string,
+    endDate: string,
+    doctorId?: string | null,
+    doctorName?: string | null,
+    locationId?: string
+  ): Promise<{ total: number; byDay: Map<string, number> }> {
+    const rows = await fetchAllPages<{ paciente_id: string; fecha_inicio: string | null }>(
+      async (from, to) => {
+        let q = supabase
+          .from('patients')
+          .select('paciente_id, fecha_inicio')
+          .gte('fecha_inicio', startDate)
+          .lte('fecha_inicio', endDate)
+          .order('paciente_id', { ascending: true })
+          .range(from, to);
+        if (locationId) {
+          q = q.eq('location_id', locationId);
+        }
+        if (doctorId) {
+          q = q.eq('doctor_id', doctorId);
+        } else if (doctorName) {
+          q = q.eq('doctor', doctorName);
+        }
+        const { data, error } = await q;
+        if (error) throw error;
+        return (data || []) as { paciente_id: string; fecha_inicio: string | null }[];
+      }
+    );
+
+    const byDay = new Map<string, number>();
+    let total = 0;
+    for (const row of rows) {
+      const dateKey = toClinicDateKey(row.fecha_inicio);
+      if (!dateKey || dateKey < startDate || dateKey > endDate) continue;
+      total++;
+      byDay.set(dateKey, (byDay.get(dateKey) || 0) + 1);
+    }
+    return { total, byDay };
+  }
+
+  private static async getOverviewTreatmentRows(
+    startDate: string,
+    endDate: string,
+    doctorId?: string | null,
+    doctorName?: string | null,
+    locationId?: string
+  ): Promise<OverviewTreatmentRow[]> {
+    const hasDoctorFilter = Boolean(doctorId || doctorName);
+    const select = hasDoctorFilter
+      ? 'id, fecha_cita, paciente_id, patients!inner(doctor_id, doctor)'
+      : 'id, fecha_cita, paciente_id';
+    const endExclusive = `${addDateKeyDays(endDate, 1)}T00:00:00.000Z`;
+    const rows = await fetchAllPages<OverviewTreatmentRow>(async (from, to) => {
+      let q = supabase
+        .from('tratamientos_completados')
+        .select(select)
+        .gte('fecha_cita', `${startDate}T00:00:00.000Z`)
+        .lt('fecha_cita', endExclusive)
+        .order('id', { ascending: true })
+        .range(from, to);
+      if (doctorId) {
+        q = q.eq('patients.doctor_id', doctorId);
+      } else if (doctorName) {
+        q = q.eq('patients.doctor', doctorName);
+      }
+      if (locationId) {
+        q = q.eq('location_id', locationId);
+      }
+      const { data, error } = await q;
+      if (error) throw error;
+      return (data || []) as unknown as OverviewTreatmentRow[];
+    });
+    return rows.filter((row) => {
+      const dateKey = toDateOnlyKey(row.fecha_cita);
+      return dateKey >= startDate && dateKey <= endDate;
+    });
+  }
+
+  private static async getOverviewBilledDetails(
+    startDate: string,
+    endDate: string,
+    doctorName?: string | null,
+    locationId?: string
+  ): Promise<OverviewBilledDetailRow[]> {
+    const endExclusive = `${addDateKeyDays(endDate, 1)}T00:00:00.000Z`;
+    const rows = await fetchAllPages<OverviewBilledDetailRow>(async (from, to) => {
+      let q = supabase
+        .from('vista_tratamientos_realizados_detalles')
+        .select('id, precio_final, cantidad, doctor_name, tratamiento_completado_id, tratamientos_completados!inner(fecha_cita, location_id)')
+        .gte('tratamientos_completados.fecha_cita', `${startDate}T00:00:00.000Z`)
+        .lt('tratamientos_completados.fecha_cita', endExclusive)
+        .order('id', { ascending: true })
+        .range(from, to);
+      if (locationId) {
+        q = q.eq('tratamientos_completados.location_id', locationId);
+      }
+      if (doctorName) {
+        q = q.eq('doctor_name', doctorName);
+      }
+      const { data, error } = await q;
+      if (error) throw error;
+      return (data || []) as unknown as OverviewBilledDetailRow[];
+    });
+    return rows.filter((row) => {
+      const treatment = Array.isArray(row.tratamientos_completados)
+        ? row.tratamientos_completados[0]
+        : row.tratamientos_completados;
+      const dateKey = toDateOnlyKey(treatment?.fecha_cita);
+      return dateKey >= startDate && dateKey <= endDate;
+    });
+  }
+
   /**
    * Read-only RPC wrapper for the overview summary. Falls back to null on any
    * error so callers can keep using the TypeScript implementation.
@@ -482,8 +627,8 @@ export class ReportsService {
       const { data, error } = await supabase.rpc('get_reports_overview_summary', {
         p_start: startDate,
         p_end: endDate,
-        p_doctor_id: doctorId,
-        p_location_id: locationId,
+        p_doctor_id: doctorId ?? null,
+        p_location_id: locationId ?? null,
       });
       if (error) throw error;
       const payload = data as {
@@ -1639,18 +1784,17 @@ export class ReportsService {
 
   static async getPatientStats(startDate?: string, endDate?: string, doctorEmail?: string, doctorUserId?: string, locationId?: string): Promise<PatientStats> {
     try {
-      // Compute period bounds as date-only strings (YYYY-MM-DD) for comparison
-      // against patients.fecha_inicio (also stored as YYYY-MM-DD).
-      const periodStart = startDate || new Date(new Date().setDate(new Date().getDate() - 30)).toISOString().split('T')[0];
-      const periodEnd = endDate || new Date().toISOString().split('T')[0];
+      // Compute clinic-local period bounds as date-only strings (YYYY-MM-DD)
+      // for comparison against patients.fecha_inicio (also stored as YYYY-MM-DD).
+      const { periodStart, periodEnd } = resolvePatientPeriodBounds(startDate, endDate);
 
       // Query patients table directly, filtered by location_id, doctor_id, and
-      // fecha_inicio <= periodEnd (patients registered by end of period).
-      // Legacy rows with fecha_inicio IS NULL fall back to created_at for period
-      // filtering so they aren't silently dropped.
+      // fecha_inicio within [periodStart, periodEnd].
       let patientsQuery = supabase
         .from('patients')
-        .select('paciente_id, fecha_inicio, created_at, doctor_id, doctor')
+        .select('paciente_id, fecha_inicio, doctor_id, doctor')
+        .gte('fecha_inicio', periodStart)
+        .lte('fecha_inicio', periodEnd)
         .order('paciente_id', { ascending: true });
 
       if (locationId) {
@@ -1677,24 +1821,20 @@ export class ReportsService {
 
       if (patientsError) throw patientsError;
 
-      // Filter by period using fecha_inicio (or created_at fallback for legacy
-      // rows with no fecha_inicio). Patients registered by end of period are
-      // included; new vs returning depends on whether fecha_inicio falls within
-      // [periodStart, periodEnd].
+      // Filter by period using fecha_inicio within [periodStart, periodEnd].
+      // New vs returning depends on whether fecha_inicio falls within the range.
       const filteredPatients = (allPatients || []).filter((p) => {
-        const regDate = p.fecha_inicio || p.created_at;
-        return regDate && regDate <= periodEnd;
+        return isDateWithinPeriod(p.fecha_inicio, periodStart, periodEnd);
       });
 
       const totalPatients = filteredPatients.length;
 
-      // Classify patients by their registration date (fecha_inicio, or
-      // created_at as fallback for legacy rows with no fecha_inicio).
+      // Classify patients by their registration date (fecha_inicio).
       let newPatients = 0;
       let returningPatients = 0;
 
       for (const p of filteredPatients) {
-        const regDate = p.fecha_inicio || p.created_at;
+        const regDate = p.fecha_inicio;
         if (regDate && regDate >= periodStart && regDate <= periodEnd) {
           newPatients++;
         } else {
@@ -1716,17 +1856,17 @@ export class ReportsService {
 
   static async getPatientDemographics(startDate?: string, endDate?: string, doctorEmail?: string, doctorUserId?: string, locationId?: string) {
     try {
-      // Compute period end as date-only string (YYYY-MM-DD) for comparison
-      // against patients.fecha_inicio (also stored as YYYY-MM-DD).
-      const periodEnd = endDate || new Date().toISOString().split('T')[0];
+      // Compute clinic-local period bounds as date-only strings (YYYY-MM-DD)
+      // for comparison against patients.fecha_inicio (also stored as YYYY-MM-DD).
+      const { periodStart, periodEnd } = resolvePatientPeriodBounds(startDate, endDate);
 
       // Query patients table directly (consistent with getDetailedPatientAnalytics),
-      // filtered by location_id, doctor_id, and fecha_inicio <= periodEnd.
-      // Legacy rows with fecha_inicio IS NULL fall back to created_at for period
-      // filtering so they aren't silently dropped.
+      // filtered by location_id, doctor_id, and fecha_inicio within [periodStart, periodEnd].
       let patientsQuery = supabase
         .from('patients')
-        .select('paciente_id, edad, sexo, doctor_id, doctor, fecha_inicio, created_at')
+        .select('paciente_id, edad, sexo, doctor_id, doctor, fecha_inicio')
+        .gte('fecha_inicio', periodStart)
+        .lte('fecha_inicio', periodEnd)
         .order('paciente_id', { ascending: true });
 
       if (locationId) {
@@ -1758,15 +1898,11 @@ export class ReportsService {
         edad?: number;
         sexo?: string;
         fecha_inicio: string | null;
-        created_at: string | null;
       }[] | null;
 
-      // Filter by period using fecha_inicio (or created_at fallback for legacy
-      // rows with no fecha_inicio). Patients registered by end of period are
-      // included.
+      // Filter by period using fecha_inicio within [periodStart, periodEnd].
       const filteredPatients = (patients || []).filter((p) => {
-        const regDate = p.fecha_inicio || p.created_at;
-        return regDate && regDate <= periodEnd;
+        return isDateWithinPeriod(p.fecha_inicio, periodStart, periodEnd);
       });
 
       if (!filteredPatients.length) {
@@ -1856,11 +1992,32 @@ export class ReportsService {
     }
   }
 
-  static async getDetailedPatientAnalytics(startDate?: string, endDate?: string, doctorEmail?: string, doctorUserId?: string, locationId?: string): Promise<PatientAnalytics[]> {
+  static async getDetailedPatientAnalytics(
+    startDate?: string,
+    endDate?: string,
+    doctorEmail?: string,
+    doctorUserId?: string,
+    locationId?: string
+  ): Promise<PatientAnalytics[]> {
+    return this.buildDetailedPatientAnalytics(startDate, endDate, doctorEmail, doctorUserId, locationId, true);
+  }
+
+  private static async getAllPatientsAnalytics(locationId?: string, asOfDate?: string): Promise<PatientAnalytics[]> {
+    return this.buildDetailedPatientAnalytics(undefined, undefined, undefined, undefined, locationId, false, asOfDate);
+  }
+
+  private static async buildDetailedPatientAnalytics(
+    startDate?: string,
+    endDate?: string,
+    doctorEmail?: string,
+    doctorUserId?: string,
+    locationId?: string,
+    applyPeriodFilter = true,
+    asOfDate?: string
+  ): Promise<PatientAnalytics[]> {
     try {
-      // Compute period end as date-only string (YYYY-MM-DD) for comparison
-      // against patients.fecha_inicio (also stored as YYYY-MM-DD).
-      const periodEnd = endDate || new Date().toISOString().split('T')[0];
+      const { periodStart, periodEnd } = resolvePatientPeriodBounds(startDate, endDate);
+      const effectiveAsOfDate = asOfDate ? toClinicDateKey(asOfDate) : null;
 
       // Doctor scoping: prefer doctor_id (UUID -> doctors.id) for accuracy;
       // fall back to doctor name text match for backward compatibility.
@@ -1877,7 +2034,7 @@ export class ReportsService {
       const patients = await fetchAllPages<PatientRow>(async (from, to) => {
         let q = supabase
           .from('patients')
-          .select('paciente_id, nombre_completo, numero_identidad, telefono, doctor, doctor_id, fecha_inicio, created_at, edad, sexo, location_id')
+          .select('paciente_id, nombre_completo, numero_identidad, telefono, doctor, doctor_id, fecha_inicio, edad, sexo, location_id')
           .order('paciente_id', { ascending: true })
           .range(from, to);
         if (locationId) {
@@ -1888,25 +2045,28 @@ export class ReportsService {
         } else if (doctorName) {
           q = q.eq('doctor', doctorName);
         }
+        if (applyPeriodFilter) {
+          q = q.gte('fecha_inicio', periodStart).lte('fecha_inicio', periodEnd);
+        }
         const { data, error } = await q;
         if (error) throw error;
-        // Filter by period using fecha_inicio (or created_at fallback for legacy
-        // rows with no fecha_inicio). Patients registered by end of period are
-        // included.
-        const filtered = (data || []).filter((p) => {
-          const regDate = p.fecha_inicio || p.created_at;
-          return regDate && regDate <= periodEnd;
-        });
-        return filtered as PatientRow[];
+        const rows = (data || []) as PatientRow[];
+        if (!applyPeriodFilter) return rows;
+        // Defensive clinic-date guard on top of the database range filter.
+        return rows.filter((p) => isDateWithinPeriod(p.fecha_inicio, periodStart, periodEnd));
       });
 
       const treatments = await fetchAllPages<{ id: string; paciente_id: string; total_final: number; moneda?: string; monto_pagado: number; fecha_cita: string }>(
         async (from, to) => {
-          const { data, error } = await supabase
+          let q = supabase
             .from('tratamientos_completados')
             .select('id, paciente_id, total_final, moneda, monto_pagado, fecha_cita')
             .order('id', { ascending: true })
             .range(from, to);
+          if (effectiveAsOfDate) {
+            q = q.lt('fecha_cita', `${addDateKeyDays(effectiveAsOfDate, 1)}T00:00:00.000Z`);
+          }
+          const { data, error } = await q;
           if (error) throw error;
           return (data || []) as { id: string; paciente_id: string; total_final: number; moneda?: string; monto_pagado: number; fecha_cita: string }[];
         }
@@ -1923,11 +2083,15 @@ export class ReportsService {
       });
 
       const allPayments = await fetchAllPages<PaymentRow>(async (from, to) => {
-        const { data, error } = await supabase
+        let q = supabase
           .from('payments')
-          .select('id, paciente_id, tratamiento_completado_id, monto_pago, moneda, metodo_pago, monto_convertido, moneda_conversion, tasa_conversion')
+          .select('id, paciente_id, tratamiento_completado_id, fecha_pago, monto_pago, moneda, metodo_pago, monto_convertido, moneda_conversion, tasa_conversion')
           .order('id', { ascending: true })
           .range(from, to);
+        if (effectiveAsOfDate) {
+          q = q.lt('fecha_pago', `${addDateKeyDays(effectiveAsOfDate, 1)}T06:00:00.000Z`);
+        }
+        const { data, error } = await q;
         if (error) throw error;
         return (data || []) as PaymentRow[];
       });
@@ -1935,6 +2099,7 @@ export class ReportsService {
       const cashByTreatment = new Map<string, number>();
       const cashByPatient = new Map<string, number>();
       for (const p of (allPayments || []) as PaymentRow[]) {
+        if (effectiveAsOfDate && toClinicDateKey(p.fecha_pago) > effectiveAsOfDate) continue;
         if (!isCashLedgerEntry(p)) continue;
         const amount = this.paymentToHNL(p.monto_pago, p.moneda, p.monto_convertido, p.moneda_conversion, p.tasa_conversion);
         if (p.tratamiento_completado_id) {
@@ -1951,7 +2116,10 @@ export class ReportsService {
       }
 
       const patientAnalytics = patients?.map((patient: PatientRow) => {
-        const patientTreatments = treatments?.filter((t: { id: string; paciente_id: string; total_final: number; monto_pagado: number; fecha_cita: string }) => t.paciente_id === patient.paciente_id) || [];
+        const patientTreatments = treatments?.filter((t: { id: string; paciente_id: string; total_final: number; monto_pagado: number; fecha_cita: string }) =>
+          t.paciente_id === patient.paciente_id &&
+          (!effectiveAsOfDate || toDateOnlyKey(t.fecha_cita) <= effectiveAsOfDate)
+        ) || [];
         const patientPresupuestos = presupuestos?.filter((p: PresupuestoRow) => p.patient_id === patient.paciente_id) || [];
 
         const totalSpent = patientTreatments.reduce((sum: number, t: { total_final: number; moneda?: string }) => sum + this.toHNL(t.total_final || 0, t.moneda), 0);
@@ -2540,8 +2708,8 @@ export class ReportsService {
    * Reuses same logic as getDetailedPatientAnalytics: totalSpent (tratamientos_completados.total_final via toHNL)
    * minus totalPaid (cash-only via isCashLedgerEntry + paymentToHNL).
    */
-  static async getOutstandingBalancesSummary(): Promise<{ totalOutstandingHNL: number; patientsWithBalance: number }> {
-    const analytics = await this.getDetailedPatientAnalytics();
+  static async getOutstandingBalancesSummary(locationId?: string, asOfDate?: string): Promise<{ totalOutstandingHNL: number; patientsWithBalance: number }> {
+    const analytics = await this.getAllPatientsAnalytics(locationId, asOfDate);
     let totalOutstandingHNL = 0;
     let patientsWithBalance = 0;
     for (const p of analytics) {
@@ -2604,6 +2772,7 @@ export class ReportsService {
           ingresos: 0,
           facturado: 0,
           pacientesAtendidos: 0,
+          pacientesRegistrados: 0,
           tratamientosCompletados: 0,
           tratamientosIndividuales: 0,
           citasProgramadas: 0,
@@ -2615,38 +2784,104 @@ export class ReportsService {
     // Fast path: read-only SQL RPC computes KPIs + daily series server-side so
     // wide ranges (e.g. Año) never hit the 1,000-row PostgREST truncation.
     // Falls back to the TypeScript implementation when the RPC is unavailable.
-    const rpcPayload = await this.callOverviewSummaryRpc(currentStart, currentEnd, doctorId, locationId);
+    const rpcPayload = !hasDoctorScope || doctorId
+      ? await this.callOverviewSummaryRpc(currentStart, currentEnd, doctorId, locationId)
+      : null;
     if (rpcPayload) {
       const deltaPercent = (current: number, prior: number): number | null =>
         prior > 0 ? Number((((current - prior) / prior) * 100).toFixed(1)) : null;
 
-      // Count patients registered at the selected location (consistent with
-      // getDetailedPatientAnalytics), not patients via treatments at the
-      // location. This ensures Pacientes Totales matches the patient table
-      // even when patients have no treatments in the period at that location.
-      let pacientesAtLocation: number | null = null;
-      try {
-        let patientsCountQuery = supabase
-          .from('patients')
-          .select('paciente_id', { count: 'exact', head: true });
-        if (locationId) {
-          patientsCountQuery = patientsCountQuery.eq('location_id', locationId);
-        }
-        if (doctorId) {
-          patientsCountQuery = patientsCountQuery.eq('doctor_id', doctorId);
-        } else if (doctorName) {
-          patientsCountQuery = patientsCountQuery.eq('doctor', doctorName);
-        }
-        const { count, error: countError } = await patientsCountQuery;
-        if (!countError) {
-          pacientesAtLocation = count ?? null;
-        }
-      } catch {
-        // Ignore count errors; fall back to RPC value below.
+      const [
+        currentRegistrations,
+        priorRegistrations,
+        overviewTreatmentRows,
+        billedDetails,
+        doctorCurrentPayments,
+        doctorPriorPayments,
+        outstandingResult,
+      ] = await Promise.all([
+        this.getPatientRegistrationStats(currentStart, currentEnd, doctorId, doctorName, locationId),
+        this.getPatientRegistrationStats(priorStart, priorEnd, doctorId, doctorName, locationId),
+        this.getOverviewTreatmentRows(priorStart, currentEnd, doctorId, doctorName, locationId),
+        this.getOverviewBilledDetails(currentStart, currentEnd, doctorName, locationId),
+        hasDoctorScope ? this.getCashPaymentsInRange(currentStart, currentEnd, doctorEmail, doctorUserId, locationId) : Promise.resolve(null),
+        hasDoctorScope ? this.getCashPaymentsInRange(priorStart, priorEnd, doctorEmail, doctorUserId, locationId) : Promise.resolve(null),
+        !hasDoctorScope ? this.getOutstandingBalancesSummary(locationId, currentEnd) : Promise.resolve(null),
+      ]);
+
+      const pacientesValue = currentRegistrations.total;
+      const priorPacientesValue = priorRegistrations.total;
+
+      const currentTreatmentRows = overviewTreatmentRows.filter((row) => {
+        const key = toDateOnlyKey(row.fecha_cita);
+        return key >= currentStart && key <= currentEnd;
+      });
+      const priorTreatmentRows = overviewTreatmentRows.filter((row) => {
+        const key = toDateOnlyKey(row.fecha_cita);
+        return key >= priorStart && key <= priorEnd;
+      });
+      const treatmentPatientByTreatmentId = new Map<string, string>();
+      for (const row of overviewTreatmentRows) {
+        if (row.id && row.paciente_id) treatmentPatientByTreatmentId.set(row.id, row.paciente_id);
       }
 
-      const pacientesValue = pacientesAtLocation ?? rpcPayload.pacientes;
-      const priorPacientesValue = pacientesAtLocation ?? rpcPayload.prior_pacientes;
+      const treatmentCountsByDay = new Map<string, number>();
+      const treatmentPatientsByDay = new Map<string, Set<string>>();
+      for (const row of currentTreatmentRows) {
+        const date = toDateOnlyKey(row.fecha_cita);
+        if (!date) continue;
+        treatmentCountsByDay.set(date, (treatmentCountsByDay.get(date) || 0) + 1);
+        if (row.paciente_id) {
+          const patients = treatmentPatientsByDay.get(date) || new Set<string>();
+          patients.add(row.paciente_id);
+          treatmentPatientsByDay.set(date, patients);
+        }
+      }
+
+      const facturadoByDay = new Map<string, number>();
+      const individualTreatmentsByDay = new Map<string, number>();
+      for (const detail of billedDetails) {
+        const treatment = Array.isArray(detail.tratamientos_completados)
+          ? detail.tratamientos_completados[0]
+          : detail.tratamientos_completados;
+        const date = toDateOnlyKey(treatment?.fecha_cita);
+        if (!date || date < currentStart || date > currentEnd) continue;
+        const amount = this.toHNL(Number(detail.precio_final) || 0) * (Number(detail.cantidad) || 1);
+        facturadoByDay.set(date, (facturadoByDay.get(date) || 0) + amount);
+        individualTreatmentsByDay.set(date, (individualTreatmentsByDay.get(date) || 0) + 1);
+      }
+
+      let ingresosValue = rpcPayload.ingresos;
+      let priorIngresosValue = rpcPayload.prior_ingresos;
+      const doctorCashByDay = new Map<string, number>();
+      if (hasDoctorScope) {
+        ingresosValue = 0;
+        priorIngresosValue = 0;
+        for (const payment of doctorCurrentPayments || []) {
+          const date = toClinicDateKey(payment.fecha_pago);
+          if (date < currentStart || date > currentEnd) continue;
+          const amount = this.paymentToHNL(
+            payment.monto_pago,
+            payment.moneda,
+            payment.monto_convertido,
+            payment.moneda_conversion,
+            payment.tasa_conversion
+          );
+          doctorCashByDay.set(date, (doctorCashByDay.get(date) || 0) + amount);
+          ingresosValue += amount;
+        }
+        for (const payment of doctorPriorPayments || []) {
+          const date = toClinicDateKey(payment.fecha_pago);
+          if (date < priorStart || date > priorEnd) continue;
+          priorIngresosValue += this.paymentToHNL(
+            payment.monto_pago,
+            payment.moneda,
+            payment.monto_convertido,
+            payment.moneda_conversion,
+            payment.tasa_conversion
+          );
+        }
+      }
 
       const seriesByDate = new Map(rpcPayload.series.map((s) => [s.date, s]));
       const series: OverviewSummaryPoint[] = dateKeys.map((date) => {
@@ -2654,20 +2889,21 @@ export class ReportsService {
         return {
           date,
           label: formatOverviewLabel(date),
-          ingresos: s ? s.ingresos : 0,
-          facturado: s ? s.facturado : 0,
-          pacientesAtendidos: s ? s.pacientes_atendidos : 0,
-          tratamientosCompletados: s ? s.tratamientos_completados : 0,
-          tratamientosIndividuales: s ? s.tratamientos_completados : 0,
+          ingresos: hasDoctorScope ? Number((doctorCashByDay.get(date) || 0).toFixed(2)) : (s ? s.ingresos : 0),
+          facturado: Number((facturadoByDay.get(date) || 0).toFixed(2)),
+          pacientesAtendidos: treatmentPatientsByDay.get(date)?.size || 0,
+          pacientesRegistrados: currentRegistrations.byDay.get(date) || 0,
+          tratamientosCompletados: treatmentCountsByDay.get(date) || 0,
+          tratamientosIndividuales: individualTreatmentsByDay.get(date) || 0,
           citasProgramadas: s ? s.citas_programadas : 0,
-        } as OverviewSummaryPoint
+        };
       });
       const totalFacturado = series.reduce((sum, point) => sum + point.facturado, 0);
       const collectionInsight: OverviewSummaryInsight = totalFacturado > 0
         ? {
             type: 'opportunity',
             title: 'Efectividad de Cobranza',
-            description: `Se ha cobrado el ${((rpcPayload.ingresos / totalFacturado) * 100).toFixed(1)}% de lo facturado en el período (${formatHnl(rpcPayload.ingresos)} cobrado de ${formatHnl(totalFacturado)} facturado).`,
+            description: `Se ha cobrado el ${((ingresosValue / totalFacturado) * 100).toFixed(1)}% de lo facturado en el período (${formatHnl(ingresosValue)} cobrado de ${formatHnl(totalFacturado)} facturado).`,
           }
         : {
             type: 'opportunity',
@@ -2683,12 +2919,17 @@ export class ReportsService {
           description: 'Consulte el detalle de agenda por día en la vista de informes.',
         };
       } else {
-        const { data: eventsResult } = await supabase
+        let eventsQuery = supabase
           .from('events')
           .select('date, status, patient_id, dentist')
-          .gte('date', priorStart)
+          .gte('date', currentStart)
           .lt('date', nextAfterCurrent)
-          .neq('status', 'cancelled');
+          .neq('status', 'cancelled')
+          .eq('dentist', doctorName || '');
+        if (locationId) {
+          eventsQuery = eventsQuery.eq('location_id', locationId);
+        }
+        const { data: eventsResult } = await eventsQuery;
         const weekdayNames = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
         const weekdayCounts = new Map<number, number>();
         const eventRows = (eventsResult || []) as Array<{ date?: string; status?: string }>;
@@ -2730,12 +2971,17 @@ export class ReportsService {
         };
       }
 
-      // Outstanding balances come from the existing JS path (getDetailedPatientAnalytics,
-      // now paginated) so the Resumen KPIs and Cartera insight never drop to zero
-      // just because the SQL RPC hardcodes them.
-      const outstandingBalances = !hasDoctorScope
-        ? await this.getOutstandingBalancesSummary()
-        : { totalOutstandingHNL: 0, patientsWithBalance: 0 };
+      const outstandingBalances = outstandingResult || { totalOutstandingHNL: 0, patientsWithBalance: 0 };
+      const currentTreatmentCount = currentTreatmentRows.length;
+      const priorTreatmentCount = priorTreatmentRows.length;
+      const paidPatients = new Set<string>();
+      for (const payment of doctorCurrentPayments || []) {
+        const date = toClinicDateKey(payment.fecha_pago);
+        if (date < currentStart || date > currentEnd) continue;
+        const patientId = payment.paciente_id
+          || (payment.tratamiento_completado_id ? treatmentPatientByTreatmentId.get(payment.tratamiento_completado_id) : undefined);
+        if (patientId) paidPatients.add(String(patientId));
+      }
 
       const thirdInsight: OverviewSummaryInsight = !hasDoctorScope
         ? {
@@ -2748,17 +2994,17 @@ export class ReportsService {
         : {
             type: 'info',
             title: 'Resumen de Actividad',
-            description: `${rpcPayload.tratamientos} ${rpcPayload.tratamientos === 1 ? 'tratamiento completado' : 'tratamientos completados'} y ${pacientesValue} ${pacientesValue === 1 ? 'paciente con pagos' : 'pacientes con pagos'} en el período.`,
+            description: `${currentTreatmentCount} ${currentTreatmentCount === 1 ? 'tratamiento completado' : 'tratamientos completados'} y ${paidPatients.size} ${paidPatients.size === 1 ? 'paciente con pagos' : 'pacientes con pagos'} en el período.`,
           };
 
       return {
         kpis: {
-          ingresos: { value: rpcPayload.ingresos, deltaPercent: deltaPercent(rpcPayload.ingresos, rpcPayload.prior_ingresos) },
+          ingresos: { value: Number(ingresosValue.toFixed(2)), deltaPercent: deltaPercent(ingresosValue, priorIngresosValue) },
           pacientes: { value: pacientesValue, deltaPercent: deltaPercent(pacientesValue, priorPacientesValue) },
           tratamientos: {
-            value: rpcPayload.tratamientos,
-            deltaPercent: deltaPercent(rpcPayload.tratamientos, rpcPayload.prior_tratamientos),
-            promedio: rpcPayload.promedio,
+            value: currentTreatmentCount,
+            deltaPercent: deltaPercent(currentTreatmentCount, priorTreatmentCount),
+            promedio: currentTreatmentCount > 0 ? Number((ingresosValue / currentTreatmentCount).toFixed(2)) : 0,
           },
           ...(!hasDoctorScope
             ? {
@@ -2775,24 +3021,6 @@ export class ReportsService {
       };
     }
 
-    const facturadoStartIso = new Date(`${currentStart}T06:00:00.000Z`).toISOString();
-    const facturadoEndIso = new Date(`${nextAfterCurrent}T06:00:00.000Z`).toISOString();
-
-    const treatmentSelect = doctorName
-      ? 'id, fecha_cita, paciente_id, patients!inner(doctor)'
-      : 'id, fecha_cita, paciente_id';
-    let treatmentsQuery = supabase
-      .from('tratamientos_completados')
-      .select(treatmentSelect)
-      .gte('fecha_cita', priorStart)
-      .lt('fecha_cita', nextAfterCurrent);
-    if (doctorName) {
-      treatmentsQuery = treatmentsQuery.eq('patients.doctor', doctorName);
-    }
-    if (locationId) {
-      treatmentsQuery = treatmentsQuery.eq('location_id', locationId);
-    }
-
     let eventsQuery = supabase
       .from('events')
       .select('date, status, patient_id, dentist')
@@ -2806,42 +3034,29 @@ export class ReportsService {
       eventsQuery = eventsQuery.eq('location_id', locationId);
     }
 
-    let facturadoQuery = supabase
-      .from('vista_tratamientos_realizados_detalles')
-      .select('precio_final, cantidad, creado_en, doctor_name')
-      .gte('creado_en', facturadoStartIso)
-      .lt('creado_en', facturadoEndIso);
-    if (doctorName) {
-      facturadoQuery = facturadoQuery.eq('doctor_name', doctorName);
-    }
-
     const [
       currentPayments,
       priorPayments,
-      treatmentsResult,
+      treatmentRows,
       eventsResult,
-      facturadoResult,
+      billedDetails,
       outstandingResult,
+      currentRegistrations,
+      priorRegistrations,
     ] = await Promise.all([
       this.getCashPaymentsInRange(currentStart, currentEnd, doctorEmail, doctorUserId, locationId),
       this.getCashPaymentsInRange(priorStart, priorEnd, doctorEmail, doctorUserId, locationId),
-      treatmentsQuery,
+      this.getOverviewTreatmentRows(priorStart, currentEnd, doctorId, doctorName, locationId),
       eventsQuery,
-      facturadoQuery,
-      hasDoctorScope ? Promise.resolve(null) : this.getOutstandingBalancesSummary(),
+      this.getOverviewBilledDetails(currentStart, currentEnd, doctorName, locationId),
+      hasDoctorScope ? Promise.resolve(null) : this.getOutstandingBalancesSummary(locationId, currentEnd),
+      this.getPatientRegistrationStats(currentStart, currentEnd, doctorId, doctorName, locationId),
+      this.getPatientRegistrationStats(priorStart, priorEnd, doctorId, doctorName, locationId),
     ]);
 
-    if (treatmentsResult.error) {
-      console.error('Error fetching overview treatments:', treatmentsResult.error);
-      throw treatmentsResult.error;
-    }
     if (eventsResult.error) {
       console.error('Error fetching overview events:', eventsResult.error);
       throw eventsResult.error;
-    }
-    if (facturadoResult.error) {
-      console.error('Error fetching overview billed treatments:', facturadoResult.error);
-      throw facturadoResult.error;
     }
 
     const paymentAmount = (p: PaymentRow) =>
@@ -2860,19 +3075,17 @@ export class ReportsService {
 
     const facturadoByDay = new Map<string, number>();
     const individualTreatmentsByDay = new Map<string, number>();
-    for (const item of (facturadoResult.data || []) as Array<{ precio_final?: number; cantidad?: number; creado_en?: string }>) {
-      const date = toClinicDateKey(item.creado_en);
-      if (!date) continue;
-      const amount = this.toHNL(item.precio_final || 0) * (item.cantidad || 1);
+    for (const detail of billedDetails) {
+      const treatment = Array.isArray(detail.tratamientos_completados)
+        ? detail.tratamientos_completados[0]
+        : detail.tratamientos_completados;
+      const date = toDateOnlyKey(treatment?.fecha_cita);
+      if (!date || date < currentStart || date > currentEnd) continue;
+      const amount = this.toHNL(Number(detail.precio_final) || 0) * (Number(detail.cantidad) || 1);
       facturadoByDay.set(date, (facturadoByDay.get(date) || 0) + amount);
       individualTreatmentsByDay.set(date, (individualTreatmentsByDay.get(date) || 0) + 1);
     }
 
-    const treatmentRows = (treatmentsResult.data || []) as Array<{
-      id?: string;
-      fecha_cita?: string;
-      paciente_id?: string;
-    }>;
     const eventRows = (eventsResult.data || []) as Array<{
       date?: string;
       status?: string;
@@ -2892,17 +3105,11 @@ export class ReportsService {
       const key = toClinicDateKey(row.date);
       return key >= currentStart && key <= currentEnd;
     });
-    const priorEvents = eventRows.filter((row) => {
-      const key = toClinicDateKey(row.date);
-      return key >= priorStart && key <= priorEnd;
-    });
 
     const treatmentPatientByTreatmentId = new Map<string, string>();
     const currentTreatmentCounts = new Map<string, number>();
     const currentPatientsByDay = new Map<string, Set<string>>();
-    const currentPatientIds = new Set<string>();
     const addCurrentPatient = (date: string, patientId: string) => {
-      currentPatientIds.add(patientId);
       const patients = currentPatientsByDay.get(date) || new Set<string>();
       patients.add(patientId);
       currentPatientsByDay.set(date, patients);
@@ -2927,15 +3134,6 @@ export class ReportsService {
       addCurrentPatient(date, String(event.patient_id));
     }
 
-    const priorPatientIds = new Set<string>();
-    for (const row of priorTreatments) {
-      if (row.paciente_id) priorPatientIds.add(String(row.paciente_id));
-    }
-    for (const event of priorEvents) {
-      if (!attendedStatuses.has(String(event.status || '').toLowerCase())) continue;
-      if (event.patient_id) priorPatientIds.add(String(event.patient_id));
-    }
-
     const currentAppointmentsByDay = new Map<string, number>();
     for (const event of currentEvents) {
       if (String(event.status || '').toLowerCase() === 'cancelled') continue;
@@ -2949,8 +3147,8 @@ export class ReportsService {
       (sum, key) => sum + (priorByDay.get(key) || 0),
       0
     );
-    const currentPacientes = currentPatientIds.size;
-    const priorPacientes = priorPatientIds.size;
+    const currentPacientes = currentRegistrations.total;
+    const priorPacientes = priorRegistrations.total;
     const currentTratamientos = currentTreatments.length;
     const priorTratamientos = priorTreatments.length;
     const promedioTratamiento = currentTratamientos > 0
@@ -2966,6 +3164,7 @@ export class ReportsService {
       ingresos: Number((cashByDay.get(date) || 0).toFixed(2)),
       facturado: Number((facturadoByDay.get(date) || 0).toFixed(2)),
       pacientesAtendidos: currentPatientsByDay.get(date)?.size || 0,
+      pacientesRegistrados: currentRegistrations.byDay.get(date) || 0,
       tratamientosCompletados: currentTreatmentCounts.get(date) || 0,
       tratamientosIndividuales: individualTreatmentsByDay.get(date) || 0,
       citasProgramadas: currentAppointmentsByDay.get(date) || 0,
@@ -3395,7 +3594,7 @@ export class ReportsService {
       if (patientIds.length === 0) return { count: 0, totalOutstandingHNL: 0 };
 
       // Get outstanding balances for these patients
-      const analytics = await this.getDetailedPatientAnalytics();
+      const analytics = await this.getAllPatientsAnalytics();
       const patientAnalyticsMap = new Map(analytics.map(p => [p.paciente_id, p]));
       
       let count = 0;
