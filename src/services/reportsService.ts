@@ -21,6 +21,14 @@ import {
   isNonCashSettlementEntry
 } from './paymentAdvance';
 import { getClinicTodayKey } from '../lib/reports/dateRange';
+import {
+  applyOptionalLocationFilter,
+  dedupeById,
+  fetchDoctorAssociatedPaymentIds,
+  fetchDoctorAssociatedTreatmentIds,
+  fetchTreatmentsByIds,
+  type TreatmentStatusRow,
+} from '../lib/reports/doctorScope';
 
 const supabase = typeof window === 'undefined' ? createServiceClient() : browserSupabase;
 
@@ -446,24 +454,7 @@ export class ReportsService {
    * else, so both sources are combined.
    */
   private static async getDoctorAssociatedTreatmentIds(doctorName?: string | null): Promise<string[]> {
-    if (!doctorName) return [];
-    const ids = new Set<string>();
-
-    const { data: primaryTreatments } = await supabase
-      .from('tratamientos_completados')
-      .select('id')
-      .eq('patients.doctor', doctorName);
-    for (const t of (primaryTreatments || [])) ids.add(t.id);
-
-    const { data: itemTreatments } = await supabase
-      .from('vista_tratamientos_realizados_detalles')
-      .select('tratamiento_completado_id')
-      .eq('doctor_name', doctorName);
-    for (const row of (itemTreatments || [])) {
-      if (row.tratamiento_completado_id) ids.add(row.tratamiento_completado_id);
-    }
-
-    return Array.from(ids);
+    return fetchDoctorAssociatedTreatmentIds(supabase, doctorName);
   }
 
   /**
@@ -472,12 +463,7 @@ export class ReportsService {
    * split even if they are not the patient's primary doctor.
    */
   private static async getDoctorAssociatedPaymentIds(doctorId?: string | null): Promise<string[]> {
-    if (!doctorId) return [];
-    const { data: splits } = await supabase
-      .from('doctor_fee_splits')
-      .select('payment_id')
-      .eq('doctor_id', doctorId);
-    return (splits || []).map((s) => s.payment_id).filter(Boolean);
+    return fetchDoctorAssociatedPaymentIds(supabase, doctorId);
   }
 
   private static async getPatientRegistrationStats(
@@ -774,12 +760,14 @@ export class ReportsService {
       : endDate;
     let treatmentIds: string[] | null = null;
     let directPaymentIds: string[] | null = null;
+    let doctorPatientIds: string[] = [];
     if (hasDoctorScope) {
       const ctx = await this.resolveDoctorContext(doctorEmail, doctorUserId);
       if (!ctx.doctorName) return [];
       treatmentIds = await this.getDoctorAssociatedTreatmentIds(ctx.doctorName);
       directPaymentIds = await this.getDoctorAssociatedPaymentIds(ctx.doctorId);
-      if (treatmentIds.length === 0 && directPaymentIds.length === 0) return [];
+      doctorPatientIds = ctx.patientIds || [];
+      if (treatmentIds.length === 0 && directPaymentIds.length === 0 && doctorPatientIds.length === 0) return [];
     }
 
     if (!treatmentIds && !directPaymentIds) {
@@ -845,14 +833,27 @@ export class ReportsService {
       })()
       : [];
 
-    const payments = [...treatmentPayments, ...directPayments];
-    // Deduplicate by id (a payment can appear via both treatment and fee-split paths).
-    const seen = new Set<string>();
-    const uniquePayments = payments.filter((p) => {
-      if (seen.has(p.id)) return false;
-      seen.add(p.id);
-      return true;
-    });
+    const advancePayments: PaymentRow[] = hasDoctorScope && doctorPatientIds.length > 0
+      ? await this.batchInQuery<PaymentRow>(
+        'payments',
+        'id, paciente_id, fecha_pago, monto_pago, metodo_pago, tratamiento_completado_id, moneda, monto_convertido, moneda_conversion, tasa_conversion',
+        'paciente_id',
+        doctorPatientIds,
+        (q) => {
+          const withStart = q.is('tratamiento_completado_id', null).gte('fecha_pago', startFilter);
+          let filtered = dateKeyRange
+            ? withStart.lt('fecha_pago', endFilter)
+            : withStart.lte('fecha_pago', endFilter);
+          if (locationId) {
+            filtered = filtered.eq('location_id', locationId);
+          }
+          return filtered;
+        }
+      )
+      : [];
+
+    const payments = [...treatmentPayments, ...directPayments, ...advancePayments];
+    const uniquePayments = dedupeById(payments);
     uniquePayments.sort((a, b) => new Date(b.fecha_pago).getTime() - new Date(a.fecha_pago).getTime());
 
     return cashOnly ? uniquePayments.filter(isCashLedgerEntry) : uniquePayments;
@@ -1563,15 +1564,17 @@ export class ReportsService {
 
       const treatmentRows: DoctorPerformanceTreatment[] = [];
       for (let from = 0; ; from += pageSize) {
-        const { data, error } = await supabase
-          .from('tratamientos_completados')
-          .select(treatmentSelect)
-          .gte('fecha_cita', startKey)
-          .lt('fecha_cita', nextAfterEndKey)
-          .order('fecha_cita', { ascending: true })
-          .order('id', { ascending: true })
-          .eq('location_id', locationId)
-          .range(from, from + pageSize - 1);
+        const treatmentQuery = applyOptionalLocationFilter(
+          supabase
+            .from('tratamientos_completados')
+            .select(treatmentSelect)
+            .gte('fecha_cita', startKey)
+            .lt('fecha_cita', nextAfterEndKey)
+            .order('fecha_cita', { ascending: true })
+            .order('id', { ascending: true }),
+          locationId
+        );
+        const { data, error } = await treatmentQuery.range(from, from + pageSize - 1);
 
         if (error) throw error;
 
@@ -1623,15 +1626,17 @@ export class ReportsService {
 
       const eventRows: DoctorPerformanceAppointment[] = [];
       for (let from = 0; ; from += pageSize) {
-        const { data, error } = await supabase
-          .from('events')
-          .select('date, status, dentist')
-          .gte('date', startKey)
-          .lt('date', nextAfterEndKey)
-          .order('date', { ascending: true })
-          .order('id', { ascending: true })
-          .eq('location_id', locationId)
-          .range(from, from + pageSize - 1);
+        const eventQuery = applyOptionalLocationFilter(
+          supabase
+            .from('events')
+            .select('date, status, dentist')
+            .gte('date', startKey)
+            .lt('date', nextAfterEndKey)
+            .order('date', { ascending: true })
+            .order('id', { ascending: true }),
+          locationId
+        );
+        const { data, error } = await eventQuery.range(from, from + pageSize - 1);
 
         if (error) throw error;
 
@@ -2272,7 +2277,7 @@ export class ReportsService {
           'id, paciente_id, fecha_pago, monto_pago, metodo_pago, tratamiento_completado_id, moneda, monto_convertido, moneda_original, moneda_conversion, tasa_conversion',
           'tratamiento_completado_id',
           treatmentIds,
-          (q) => q.gte('fecha_pago', queryStartDate).lte('fecha_pago', queryEndDate).eq('location_id', locationId)
+          (q) => applyOptionalLocationFilter(q.gte('fecha_pago', queryStartDate).lte('fecha_pago', queryEndDate), locationId)
         );
       }
 
@@ -2283,7 +2288,7 @@ export class ReportsService {
           'id, paciente_id, fecha_pago, monto_pago, metodo_pago, tratamiento_completado_id, moneda, monto_convertido, moneda_original, moneda_conversion, tasa_conversion',
           'id',
           directPaymentIds,
-          (q) => q.gte('fecha_pago', queryStartDate).lte('fecha_pago', queryEndDate).eq('location_id', locationId)
+          (q) => applyOptionalLocationFilter(q.gte('fecha_pago', queryStartDate).lte('fecha_pago', queryEndDate), locationId)
         );
         payments = [...payments, ...splitPayments];
       }
@@ -2295,24 +2300,27 @@ export class ReportsService {
           'id, paciente_id, fecha_pago, monto_pago, metodo_pago, tratamiento_completado_id, moneda, monto_convertido, moneda_original, moneda_conversion, tasa_conversion',
           'paciente_id',
           doctorPatientIds,
-          (q) => q.is('tratamiento_completado_id', null).gte('fecha_pago', queryStartDate).lte('fecha_pago', queryEndDate).eq('location_id', locationId)
+          (q) => applyOptionalLocationFilter(q.is('tratamiento_completado_id', null).gte('fecha_pago', queryStartDate).lte('fecha_pago', queryEndDate), locationId)
         );
         payments = [...payments, ...advances];
       }
 
       if (!hasDoctorScope) {
         // Admin / tech_support: all payments (location-filtered).
-        const { data, error } = await supabase
-          .from('payments')
-          .select('id, paciente_id, fecha_pago, monto_pago, metodo_pago, tratamiento_completado_id, moneda, monto_convertido, moneda_original, moneda_conversion, tasa_conversion')
-          .gte('fecha_pago', queryStartDate)
-          .lte('fecha_pago', queryEndDate)
-          .eq('location_id', locationId)
-          .order('fecha_pago', { ascending: false });
+        const paymentsQuery = applyOptionalLocationFilter(
+          supabase
+            .from('payments')
+            .select('id, paciente_id, fecha_pago, monto_pago, metodo_pago, tratamiento_completado_id, moneda, monto_convertido, moneda_original, moneda_conversion, tasa_conversion')
+            .gte('fecha_pago', queryStartDate)
+            .lte('fecha_pago', queryEndDate),
+          locationId
+        );
+        const { data, error } = await paymentsQuery.order('fecha_pago', { ascending: false });
         if (error) throw error;
         payments = (data || []) as PaymentRow[];
       }
 
+      payments = dedupeById(payments);
       payments.sort((a, b) => new Date(b.fecha_pago).getTime() - new Date(a.fecha_pago).getTime());
 
       payments = (payments || []).filter((p) => !isAdvanceConceptEntry(p)).map((p) => ({
@@ -2437,7 +2445,7 @@ export class ReportsService {
           'id, paciente_id, fecha_pago, monto_pago, metodo_pago, tratamiento_completado_id, moneda_original, moneda, monto_convertido, moneda_conversion, tasa_conversion',
           'tratamiento_completado_id',
           treatmentIds,
-          (q) => q.eq('location_id', locationId)
+          (q) => applyOptionalLocationFilter(q, locationId)
         );
       }
 
@@ -2448,7 +2456,7 @@ export class ReportsService {
           'id, paciente_id, fecha_pago, monto_pago, metodo_pago, tratamiento_completado_id, moneda_original, moneda, monto_convertido, moneda_conversion, tasa_conversion',
           'id',
           directPaymentIds,
-          (q) => q.eq('location_id', locationId)
+          (q) => applyOptionalLocationFilter(q, locationId)
         );
         payments = [...payments, ...splitPayments];
       }
@@ -2460,22 +2468,25 @@ export class ReportsService {
           'id, paciente_id, fecha_pago, monto_pago, metodo_pago, tratamiento_completado_id, moneda_original, moneda, monto_convertido, moneda_conversion, tasa_conversion',
           'paciente_id',
           doctorPatientIds,
-          (q) => q.is('tratamiento_completado_id', null).eq('location_id', locationId)
+          (q) => applyOptionalLocationFilter(q.is('tratamiento_completado_id', null), locationId)
         );
         payments = [...payments, ...advances];
       }
 
       if (!hasDoctorScope) {
         // Admin / tech_support: all payments (location-filtered).
-        const { data, error } = await supabase
-          .from('payments')
-          .select('id, paciente_id, fecha_pago, monto_pago, metodo_pago, tratamiento_completado_id, moneda_original, moneda, monto_convertido, moneda_conversion, tasa_conversion')
-          .eq('location_id', locationId)
-          .order('fecha_pago', { ascending: false });
+        const paymentsQuery = applyOptionalLocationFilter(
+          supabase
+            .from('payments')
+            .select('id, paciente_id, fecha_pago, monto_pago, metodo_pago, tratamiento_completado_id, moneda_original, moneda, monto_convertido, moneda_conversion, tasa_conversion'),
+          locationId
+        );
+        const { data, error } = await paymentsQuery.order('fecha_pago', { ascending: false });
         if (error) throw error;
         payments = (data || []) as PaymentRow[];
       }
 
+      payments = dedupeById(payments);
       payments.sort((a, b) => new Date(b.fecha_pago).getTime() - new Date(a.fecha_pago).getTime());
 
       payments = (payments || []).filter((p) => !isAdvanceConceptEntry(p)).map((p) => ({
@@ -2602,23 +2613,25 @@ export class ReportsService {
         }
       }
 
-      const treatments = await fetchAllPages<{ total_final: number; monto_pagado: number; paciente_id: string }>(async (from, to) => {
-        let q = supabase
-          .from('tratamientos_completados')
-          .select('total_final, monto_pagado, paciente_id')
-          .order('paciente_id', { ascending: true })
-          .order('id', { ascending: true })
-          .range(from, to);
-        if (doctorTreatmentIds && doctorTreatmentIds.length > 0) {
-          q = q.in('id', doctorTreatmentIds);
-        }
-        if (locationId) {
-          q = q.eq('location_id', locationId);
-        }
-        const { data, error } = await q;
-        if (error) throw error;
-        return (data || []) as { total_final: number; monto_pagado: number; paciente_id: string }[];
-      });
+      let treatments: TreatmentStatusRow[];
+      if (doctorTreatmentIds && doctorTreatmentIds.length > 0) {
+        treatments = await fetchTreatmentsByIds(supabase, doctorTreatmentIds, locationId);
+      } else {
+        treatments = await fetchAllPages<TreatmentStatusRow>(async (from, to) => {
+          let q = supabase
+            .from('tratamientos_completados')
+            .select('total_final, monto_pagado, paciente_id')
+            .order('paciente_id', { ascending: true })
+            .order('id', { ascending: true })
+            .range(from, to);
+          if (locationId) {
+            q = q.eq('location_id', locationId);
+          }
+          const { data, error } = await q;
+          if (error) throw error;
+          return (data || []) as TreatmentStatusRow[];
+        });
+      }
 
       const categories = {
         paid: { count: 0, total: 0 },
