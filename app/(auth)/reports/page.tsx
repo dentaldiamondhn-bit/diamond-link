@@ -289,6 +289,20 @@ function StatTile({
   );
 }
 
+function formatNetFlowChange(netFlow: OverviewSummary['kpis']['netFlow']): string {
+  if (!netFlow) return 'Sin datos de comisiones';
+  if (netFlow.totalDeductions <= 0) {
+    return 'Sin comisiones de tarjeta ni honorarios en el período';
+  }
+  if (netFlow.cardFees > 0 && netFlow.specialistFees > 0) {
+    return `Ingresos − tarjeta ${formatCurrency(netFlow.cardFees)} · honorarios ${formatCurrency(netFlow.specialistFees)}`;
+  }
+  if (netFlow.cardFees > 0) {
+    return `Ingresos − comisiones de tarjeta ${formatCurrency(netFlow.cardFees)}; sin honorarios`;
+  }
+  return `Ingresos − honorarios ${formatCurrency(netFlow.specialistFees)}; sin comisiones de tarjeta`;
+}
+
 function AnimatedChart({ children }: { children: React.ReactNode }) {
   return <div>{children}</div>;
 }
@@ -1072,8 +1086,8 @@ export default function ReportsPage() {
                 <StatTile
                   icon={<FiDollarSign />}
                   title="Flujo Neto"
-                  value={formatCurrency(overviewSummary?.kpis.ingresos.value ?? 0)}
-                  change="Sin fuente de egresos configurada"
+                  value={formatCurrency(overviewSummary?.kpis.netFlow?.value ?? 0)}
+                  change={formatNetFlowChange(overviewSummary?.kpis.netFlow)}
                 />
               )}
             </div>

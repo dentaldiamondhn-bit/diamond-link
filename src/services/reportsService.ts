@@ -29,6 +29,12 @@ import {
   fetchTreatmentsByIds,
   type TreatmentStatusRow,
 } from '../lib/reports/doctorScope';
+import {
+  calculateCardProcessingFee,
+  calculateNetFlow,
+  getCardProcessingFeeRate,
+  type NetFlowTotals,
+} from '../lib/reports/netFlow';
 
 const supabase = typeof window === 'undefined' ? createServiceClient() : browserSupabase;
 
@@ -327,6 +333,7 @@ export interface OverviewSummary {
     ingresos: OverviewSummaryDeltaKpi;
     pacientes: OverviewSummaryDeltaKpi;
     tratamientos: OverviewSummaryTratamientosKpi;
+    netFlow?: NetFlowTotals;
     outstandingBalances?: {
       value: number;
       totalOutstandingHNL: number;
@@ -772,19 +779,23 @@ export class ReportsService {
 
     if (!treatmentIds && !directPaymentIds) {
       // No doctor scope: admin / tech_support see all payments (location-filtered).
-      let query = supabase
-        .from('payments')
-        .select('id, paciente_id, fecha_pago, monto_pago, metodo_pago, tratamiento_completado_id, moneda, monto_convertido, moneda_conversion, tasa_conversion')
-        .gte('fecha_pago', startFilter);
-      query = dateKeyRange
-        ? query.lt('fecha_pago', endFilter)
-        : query.lte('fecha_pago', endFilter);
-      if (locationId) {
-        query = query.eq('location_id', locationId);
-      }
-      const { data, error } = await query.order('fecha_pago', { ascending: false });
-      if (error) throw error;
-      const rows = (data || []) as PaymentRow[];
+      const rows = await fetchAllPages<PaymentRow>(async (from, to) => {
+        let query = supabase
+          .from('payments')
+          .select('id, paciente_id, fecha_pago, monto_pago, metodo_pago, tratamiento_completado_id, moneda, monto_convertido, moneda_conversion, tasa_conversion')
+          .gte('fecha_pago', startFilter);
+        query = dateKeyRange
+          ? query.lt('fecha_pago', endFilter)
+          : query.lte('fecha_pago', endFilter);
+        if (locationId) {
+          query = query.eq('location_id', locationId);
+        }
+        const { data, error } = await query
+          .order('id', { ascending: true })
+          .range(from, to);
+        if (error) throw error;
+        return (data || []) as PaymentRow[];
+      });
       return cashOnly ? rows.filter(isCashLedgerEntry) : rows;
     }
 
@@ -2380,21 +2391,8 @@ export class ReportsService {
         const tc = p.tratamiento_completado_id ? treatmentsMap.get(p.tratamiento_completado_id) : undefined;
         const pacienteId = tc?.paciente_id || p.paciente_id;
         const tratamiento = esPagoAdelantado ? 'Pago Adelantado' : (tc ? (treatmentItemsMap.get(tc.id) || 'Tratamiento') : 'Tratamiento');
-        const metodoPago = (p.metodo_pago || 'Efectivo').toLowerCase();
         const amount = this.paymentToHNL(p.monto_pago, p.moneda, p.monto_convertido, p.moneda_conversion, p.tasa_conversion);
-        
-        let deductionPercent = 0;
-        if (metodoPago === 'tarjeta_credito' || metodoPago === 'tarjeta_debito') {
-          deductionPercent = 2.95;
-        } else if (metodoPago === 'extra_bac_3meses') {
-          deductionPercent = 6;
-        } else if (metodoPago === 'extra_bac_6meses') {
-          deductionPercent = 8;
-        } else if (metodoPago === 'extra_bac_9meses') {
-          deductionPercent = 10;
-        }
-        
-        const totalNeto = amount * (1 - deductionPercent / 100);
+        const totalNeto = amount * (1 - getCardProcessingFeeRate(p.metodo_pago));
         const monedaOriginal = p.moneda_original || p.moneda || 'HNL';
         const moneda = p.moneda || 'HNL';
         return {
@@ -2546,21 +2544,8 @@ export class ReportsService {
         const tc = p.tratamiento_completado_id ? treatmentsMap.get(p.tratamiento_completado_id) : undefined;
         const pacienteId = tc?.paciente_id || p.paciente_id;
         const tratamiento = esPagoAdelantado ? 'Pago Adelantado' : (tc ? (treatmentItemsMap.get(tc.id) || 'Tratamiento') : 'Tratamiento');
-        const metodoPago = (p.metodo_pago || 'Efectivo').toLowerCase();
         const amount = this.paymentToHNL(p.monto_pago, p.moneda, p.monto_convertido, p.moneda_conversion, p.tasa_conversion);
-        
-        let deductionPercent = 0;
-        if (metodoPago === 'tarjeta_credito' || metodoPago === 'tarjeta_debito') {
-          deductionPercent = 2.95;
-        } else if (metodoPago === 'extra_bac_3meses') {
-          deductionPercent = 6;
-        } else if (metodoPago === 'extra_bac_6meses') {
-          deductionPercent = 8;
-        } else if (metodoPago === 'extra_bac_9meses') {
-          deductionPercent = 10;
-        }
-        
-        const totalNeto = amount * (1 - deductionPercent / 100);
+        const totalNeto = amount * (1 - getCardProcessingFeeRate(p.metodo_pago));
         const monedaOriginal = p.moneda_original || p.moneda || 'HNL';
         const moneda = p.moneda || 'HNL';
         return {
@@ -2734,6 +2719,58 @@ export class ReportsService {
     return { totalOutstandingHNL: Number(totalOutstandingHNL.toFixed(2)), patientsWithBalance };
   }
 
+  private static async getOverviewNetFlow(
+    grossIncome: number,
+    cashPayments: PaymentRow[],
+    allScopedPayments: PaymentRow[],
+    options: { hasDoctorScope: boolean; doctorId?: string | null; doctorName?: string | null }
+  ): Promise<NetFlowTotals> {
+    const cardFees = cashPayments.reduce((sum, payment) => {
+      const amount = this.paymentToHNL(
+        payment.monto_pago,
+        payment.moneda,
+        payment.monto_convertido,
+        payment.moneda_conversion,
+        payment.tasa_conversion
+      );
+      return sum + calculateCardProcessingFee(amount, payment.metodo_pago);
+    }, 0);
+
+    const paymentIds = Array.from(new Set(selectFeeSplitPaymentIds(allScopedPayments)));
+    let specialistFees = 0;
+    const hasSplitScope = !options.hasDoctorScope || Boolean(options.doctorId || options.doctorName);
+    if (paymentIds.length > 0 && hasSplitScope) {
+      try {
+        const splits = await this.batchInQuery<{ specialist_amount_hnl: number | string | null }>(
+          'doctor_fee_splits',
+          'specialist_amount_hnl',
+          'payment_id',
+          paymentIds,
+          options.hasDoctorScope
+            ? (q) => (
+                options.doctorId
+                  ? q.eq('doctor_id', options.doctorId)
+                  : q.eq('doctor_name', options.doctorName)
+              )
+            : undefined
+        );
+        specialistFees = splits.reduce(
+          (sum, split) => sum + (Number(split.specialist_amount_hnl) || 0),
+          0
+        );
+      } catch (error) {
+        const code = (error as { code?: string } | null)?.code;
+        if (code === '42P01') {
+          console.warn('doctor_fee_splits table not found; excluding honorarios from net flow');
+        } else {
+          console.error('Error fetching fee splits for net flow:', error);
+        }
+      }
+    }
+
+    return calculateNetFlow({ grossIncome, cardFees, specialistFees });
+  }
+
   /**
    * Consolidated Resumen overview: inclusive current/prior KPI windows,
    * ascending daily series, and three deterministic live insights.
@@ -2778,6 +2815,7 @@ export class ReportsService {
           ingresos: { value: 0, deltaPercent: null },
           pacientes: { value: 0, deltaPercent: null },
           tratamientos: { value: 0, deltaPercent: null, promedio: 0 },
+          netFlow: calculateNetFlow({ grossIncome: 0, cardFees: 0, specialistFees: 0 }),
         },
         series: dateKeys.map((date) => ({
           date,
@@ -2809,7 +2847,7 @@ export class ReportsService {
         priorRegistrations,
         overviewTreatmentRows,
         billedDetails,
-        doctorCurrentPayments,
+        currentScopedPayments,
         doctorPriorPayments,
         outstandingResult,
       ] = await Promise.all([
@@ -2817,10 +2855,11 @@ export class ReportsService {
         this.getPatientRegistrationStats(priorStart, priorEnd, doctorId, doctorName, locationId),
         this.getOverviewTreatmentRows(priorStart, currentEnd, doctorId, doctorName, locationId),
         this.getOverviewBilledDetails(currentStart, currentEnd, doctorName, locationId),
-        hasDoctorScope ? this.getCashPaymentsInRange(currentStart, currentEnd, doctorEmail, doctorUserId, locationId) : Promise.resolve(null),
+        this.fetchPaymentsInRange(currentStart, currentEnd, false, doctorEmail, doctorUserId, locationId),
         hasDoctorScope ? this.getCashPaymentsInRange(priorStart, priorEnd, doctorEmail, doctorUserId, locationId) : Promise.resolve(null),
         !hasDoctorScope ? this.getOutstandingBalancesSummary(locationId, currentEnd) : Promise.resolve(null),
       ]);
+      const currentCashPayments = currentScopedPayments.filter(isCashLedgerEntry);
 
       const pacientesValue = currentRegistrations.total;
       const priorPacientesValue = priorRegistrations.total;
@@ -2870,7 +2909,7 @@ export class ReportsService {
       if (hasDoctorScope) {
         ingresosValue = 0;
         priorIngresosValue = 0;
-        for (const payment of doctorCurrentPayments || []) {
+        for (const payment of currentCashPayments) {
           const date = toClinicDateKey(payment.fecha_pago);
           if (date < currentStart || date > currentEnd) continue;
           const amount = this.paymentToHNL(
@@ -2988,7 +3027,7 @@ export class ReportsService {
       const currentTreatmentCount = currentTreatmentRows.length;
       const priorTreatmentCount = priorTreatmentRows.length;
       const paidPatients = new Set<string>();
-      for (const payment of doctorCurrentPayments || []) {
+      for (const payment of currentCashPayments) {
         const date = toClinicDateKey(payment.fecha_pago);
         if (date < currentStart || date > currentEnd) continue;
         const patientId = payment.paciente_id
@@ -3010,6 +3049,13 @@ export class ReportsService {
             description: `${currentTreatmentCount} ${currentTreatmentCount === 1 ? 'tratamiento completado' : 'tratamientos completados'} y ${paidPatients.size} ${paidPatients.size === 1 ? 'paciente con pagos' : 'pacientes con pagos'} en el período.`,
           };
 
+      const netFlow = await this.getOverviewNetFlow(
+        Number(ingresosValue.toFixed(2)),
+        currentCashPayments,
+        currentScopedPayments,
+        { hasDoctorScope, doctorId, doctorName }
+      );
+
       return {
         kpis: {
           ingresos: { value: Number(ingresosValue.toFixed(2)), deltaPercent: deltaPercent(ingresosValue, priorIngresosValue) },
@@ -3019,6 +3065,7 @@ export class ReportsService {
             deltaPercent: deltaPercent(currentTreatmentCount, priorTreatmentCount),
             promedio: currentTreatmentCount > 0 ? Number((ingresosValue / currentTreatmentCount).toFixed(2)) : 0,
           },
+          netFlow,
           ...(!hasDoctorScope
             ? {
                 outstandingBalances: {
@@ -3048,7 +3095,7 @@ export class ReportsService {
     }
 
     const [
-      currentPayments,
+      currentScopedPayments,
       priorPayments,
       treatmentRows,
       eventsResult,
@@ -3057,7 +3104,7 @@ export class ReportsService {
       currentRegistrations,
       priorRegistrations,
     ] = await Promise.all([
-      this.getCashPaymentsInRange(currentStart, currentEnd, doctorEmail, doctorUserId, locationId),
+      this.fetchPaymentsInRange(currentStart, currentEnd, false, doctorEmail, doctorUserId, locationId),
       this.getCashPaymentsInRange(priorStart, priorEnd, doctorEmail, doctorUserId, locationId),
       this.getOverviewTreatmentRows(priorStart, currentEnd, doctorId, doctorName, locationId),
       eventsQuery,
@@ -3066,6 +3113,7 @@ export class ReportsService {
       this.getPatientRegistrationStats(currentStart, currentEnd, doctorId, doctorName, locationId),
       this.getPatientRegistrationStats(priorStart, priorEnd, doctorId, doctorName, locationId),
     ]);
+    const currentPayments = currentScopedPayments.filter(isCashLedgerEntry);
 
     if (eventsResult.error) {
       console.error('Error fetching overview events:', eventsResult.error);
@@ -3256,6 +3304,12 @@ export class ReportsService {
       };
     }
 
+    const netFlow = await this.getOverviewNetFlow(
+      Number(currentIngresos.toFixed(2)),
+      currentPayments,
+      currentScopedPayments,
+      { hasDoctorScope, doctorId, doctorName }
+    );
     const kpis: OverviewSummary['kpis'] = {
       ingresos: {
         value: Number(currentIngresos.toFixed(2)),
@@ -3270,6 +3324,7 @@ export class ReportsService {
         deltaPercent: deltaPercent(currentTratamientos, priorTratamientos),
         promedio: promedioTratamiento,
       },
+      netFlow,
     };
     if (!hasDoctorScope) {
       kpis.outstandingBalances = {
